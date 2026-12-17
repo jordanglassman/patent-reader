@@ -87,3 +87,7 @@ The [regression tests](test_historical.py) check recovery of the original cached
 ## Recent application regression sample
 
 [Version 4 checks](evidence/recent100/README.md) cover dotted claim ranges and MathML padding. Preserve unconfirmed trailing lists as ordinary items. The second printed-label verifier supports deeper indentation and lower rows, and only promotes terminal items when every printed paragraph agrees. Missing, duplicated or out-of-order readings cannot clear existing diagnostics.
+
+### Small capitals in US8293508B2
+
+The saved revision `a675e6332e5fcd97b1739b99ed949a5c1e6e325be5845aa26a5a296923b2fbc7` had eleven unsupported inline elements in the two book references in source block `p-0031`. Visual review of PDF page 13, column 7 confirms full-size initials and smaller capitals. The HTML already supplies uppercase letters inside `smallcaps`. Preserve all characters, spaces, child nodes and source paths in `small_caps` nodes. For uppercase runs the reader uses 75% type to approximate the printed proportions. Mixed-case runs use the browser's small-caps variant. Rich copies include inline styling while plain copies retain the literal source. The `smallcaps-1` cache suffix triggers local reprocessing for affected inputs only. No re-download is required.

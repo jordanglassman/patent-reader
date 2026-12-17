@@ -337,3 +337,56 @@ def test_dotted_cancelled_range():
     assert sequence_status([('01-78', '1.-78. (canceled)')]) == 'ordered with grouped range'
     for label in ['01-77', '02-78', '01']:
         assert not sequence_status([(label, '1.-78. (canceled)')]).startswith('ordered')
+
+
+def test_synthetic_small_caps_do_not_hide_unknown_elements():
+    data = ID + section('description', '<p>A<smallcaps>b<i>c</i> </smallcaps>D<unknown>X</unknown></p>')
+    doc = normalize(data, 'US0A')
+    assert next(doc.walk('paragraph')).content() == 'Abc DX'
+    caps, = doc.walk('small_caps')
+    assert next(caps.walk('italic')).content() == 'c'
+    assert [d.location.rsplit('/', 1)[-1] for d in doc.diagnostics
+            if d.code == 'unsupported_element'] == ['unknown']
+
+
+def test_saved_small_caps_upgrade_preserves_text_and_structure(tmp_path):
+    import json
+    from patent_reader.cache import Cache
+    from patent_reader.service import Reader
+
+    root = Path('runs/m3-pair')
+    if not (root/'index.sqlite3').exists():
+        pytest.skip('Local cache absent')
+    original = Cache(root)
+    edition = 'US8293508B2'
+    revision = 'a675e6332e5fcd97b1739b99ed949a5c1e6e325be5845aa26a5a296923b2fbc7'
+    record = original.find(edition, revision)
+    if not record:
+        pytest.skip('Original small-caps revision absent')
+    assert record['html']['sha256'] == 'ed55b9d53649c38a3b5780843816d2b3f81e87aae2b2cdfe757e066df0db84d6'
+    assert record['pdf']['sha256'] == '8cc6872bcacab15296b41d53402dc7b16b8a8784987ad24ef19631a87e65cd6c'
+    cache = Cache(tmp_path)
+    for ref in [record['html'], record['pdf'], record['text'], *record['drawings']['sheets']]:
+        assert cache.put(original.read(ref['sha256'])) == ref['sha256']
+    before = json.loads(cache.read(record['text']['sha256']))
+    assert [d['code'] for d in before['diagnostics']] == ['unsupported_element'] * 11
+    record.pop('revision')
+    assert cache.publish(record) == revision
+    reader = Reader(cache, offline=True)
+    result = reader.open(edition)
+    assert result['status']['text'] == 'ready'
+    assert result['revision'] != revision
+    assert reader.open(edition)['revision'] == result['revision']
+    assert cache.find(edition, revision)['text'] == record['text']
+    after = json.loads(cache.read(result['text']['sha256']))
+    assert not after['diagnostics']
+    # Reviewed PDF page 13, column 7. Only the eleven inline kinds should change.
+    def restore(node):
+        if node['kind'] == 'small_caps':
+            node['kind'] = 'unsupported'
+            yield node['source_path']
+        for child in node['children']:
+            yield from restore(child)
+    changed = [path for section in after['sections'] for path in restore(section)]
+    assert changed == [d['location'] for d in before['diagnostics']]
+    assert after['sections'] == before['sections']

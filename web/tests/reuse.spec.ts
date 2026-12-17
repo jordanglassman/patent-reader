@@ -361,3 +361,36 @@ test('US2000000A opens the drawing and preserves incomplete claim 2 with a PDF w
   await page.getByRole('button', { name: 'PDF', exact: true }).click()
   await expect(page.locator('.pdfViewer canvas')).toHaveCount(3)
 })
+
+test('US8293508B2 preserves small capitals in the reader and rich copies', async ({ page }) => {
+  await setup(page)
+  const id = 'US8293508B2'
+  test.skip(
+    !(await page.getByLabel('Library').locator('option').filter({ hasText: id }).count()),
+    'Requires the local small-caps grant',
+  )
+  await open(page, id)
+  await expect(page.locator('.warning')).toHaveCount(0)
+  const caps = page.locator('#description .small_caps')
+  await expect(caps).toHaveCount(11)
+  await expect(caps.first()).toHaveCSS('font-size', '12px')
+  const row = page.locator('.copyRow').filter({ has: page.locator('.small_caps') })
+  await row.getByRole('button', { name: 'Copy paragraph', exact: true }).click()
+  await expect(page.locator('.reuseStatus')).toHaveText('Copied paragraph')
+  const clip = await page.evaluate(() => (window as any).store)
+  expect(clip.plain).toContain('DICTIONARY OF MICROBIOLOGY AND MOLECULAR BIOLOGY, 2D ED.')
+  expect(clip.plain).toContain('THE HARPER COLLINS DICTIONARY OF BIOLOGY')
+  expect(clip.html.match(/font-size: 75%/g)).toHaveLength(11)
+  expect(clip.html).toContain('D<span style="font-size: 75%;">ICTIONARY OF </span>M')
+  await caps.first().scrollIntoViewIfNeeded()
+  await row.screenshot({ path: '../runs/smallcaps-reader.png' })
+  // Start well inside the run so the first character stays outside the selection.
+  await caps.first().evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  await caps.first().hover({ position: { x: 12, y: 6 } })
+  await page.mouse.down()
+  await caps.first().hover({ position: { x: 48, y: 6 } })
+  await page.mouse.up()
+  await expect(page.locator('.reuseStatus')).toHaveText('Copied selection')
+  const selected = await page.evaluate(() => (window as any).store)
+  expect(selected.html).toContain('<span style="font-size: 75%;">' + selected.plain + '</span>')
+})

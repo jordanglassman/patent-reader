@@ -126,7 +126,7 @@ class Reader:
 
     def _text(self, record: dict, edition: str, data: bytes) -> None:
         pdf_sha256 = record.get('pdf', {}).get('sha256')
-        version = google_html.text_version(edition, record['html']['sha256'], pdf_sha256)
+        version = google_html.text_version(edition, record['html']['sha256'], pdf_sha256, data)
         old = record.get('text', {})
         can_check = bool(pdf_sha256 and edition.endswith(('A1', 'A9'))
                          and paragraph_labels.HEADER_FONT.is_file())

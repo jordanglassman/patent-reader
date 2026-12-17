@@ -69,8 +69,9 @@ export function formats(range: Range, selectedText?: string) {
     const common = range.commonAncestorContainer
     let parent = common instanceof Element ? common : common.parentElement
     while (parent?.matches('b,i,u,sub,sup,span')) {
-      if (!parent.matches('span')) {
+      if (!parent.matches('span') || parent.matches('.small_caps')) {
         const wrapper = document.createElement(parent.localName)
+        if (parent instanceof HTMLSpanElement) wrapper.style.cssText = parent.style.cssText
         wrapper.append(...box.childNodes)
         box.append(wrapper)
       }

@@ -14,8 +14,11 @@ from .reviewed_labels import REVIEWS, LabelReview, join_continuations, review_di
 VERSION = 'google-html-4'
 
 
-def text_version(edition: str, digest: str, pdf_sha256: str | None) -> str:
+def text_version(edition: str, digest: str, pdf_sha256: str | None, data: bytes) -> str:
     base = f'{VERSION}:{digest}'
+    # Only invalidate editions that can contain the newly supported inline tag.
+    if re.search(rb'<smallcaps\b', data, re.I):
+        base += ':smallcaps-1'
     if historical.reviewed_pair(edition, digest, pdf_sha256):
         return f'{base}:historical-1:{pdf_sha256}'
     review = REVIEWS.get((edition, digest, pdf_sha256)) if pdf_sha256 else None
@@ -28,6 +31,7 @@ BLOCKS = {
     'claim-text': 'claim_part', 'abstract': 'paragraph',
 }
 TAGS = {
+    'smallcaps': 'small_caps',
     'heading': 'heading', 'p': 'paragraph', 'b': 'bold', 'strong': 'bold',
     'u': 'underline', 'i': 'italic', 'em': 'italic', 'sup': 'superscript', 'sub': 'subscript',
     'pre': 'preformatted', 'br': 'break', 'figure-callout': 'figure_reference',
@@ -170,7 +174,7 @@ def normalize(raw: bytes | None, expected: str, *, pdf_sha256: str | None = None
     """Require a resolved edition. Never substitute a related grant or application."""
     data = raw or b''
     digest = hashlib.sha256(data).hexdigest() if data else None
-    doc = Document(expected, digest, text_version(expected, digest or 'missing', pdf_sha256))
+    doc = Document(expected, digest, text_version(expected, digest or 'missing', pdf_sha256, data))
     if not data or data.lstrip().startswith(b'%PDF-'):
         doc.warn('structured_text_unavailable', expected)
         return doc

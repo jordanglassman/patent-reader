@@ -135,6 +135,17 @@ function renderBlock(n: Block, mode: 'plain' | 'literal' | 'grouped'): React.Rea
     )
   }
   const children = n.children.map((child) => renderBlock(child, mode))
+  if (n.kind === 'small_caps') {
+    // The source can already be uppercase, with full-size initials outside the tag.
+    // Keep the literal characters intact for selection, copying and Folio offsets.
+    const text = headingText(n)
+    const style = text === text.toUpperCase() ? { fontSize: '75%' } : { fontVariant: 'small-caps' }
+    return (
+      <span key={n.id} id={n.id} className="small_caps" style={style}>
+        {children}
+      </span>
+    )
+  }
   if (n.kind === 'table')
     return (
       <div className="table" key={n.id}>
