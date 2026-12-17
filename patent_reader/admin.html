@@ -232,6 +232,40 @@
     #notice.error {
       color: #972e17;
     }
+    .views {
+      margin-top: 18px;
+      gap: 6px;
+    }
+    .views [aria-pressed='true'] {
+      background: #006c66;
+      color: white;
+      border-color: #006c66;
+    }
+    .breakdown {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 2fr auto;
+      align-items: center;
+      gap: 12px;
+      margin: 18px 0;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+    }
+    .breakdown span {
+      text-align: left;
+      overflow-wrap: anywhere;
+    }
+    progress {
+      width: 100%;
+      min-width: 0;
+      accent-color: #00766e;
+      height: 14px;
+    }
+    #missing {
+      color: #972e17;
+    }
+    #cacheView p {
+      margin-top: 8px;
+    }
     @media (max-width: 720px) {
       nav,
       main {
@@ -289,76 +323,119 @@
         <small>Disk space free</small><strong id="free">—</strong><small id="total"></small>
       </div>
     </div>
-    <section>
-      <div class="row">
-        <div>
-          <h2>Reader invitations</h2>
-          <p id="policy"></p>
+    <div class="tools views" role="group" aria-label="Dashboard view">
+      <button id="accessButton" aria-pressed="true" aria-controls="accessView">Access</button>
+      <button id="cacheButton" aria-pressed="false" aria-controls="cacheView">Cache</button>
+    </div>
+    <div id="accessView">
+      <section>
+        <div class="row">
+          <div>
+            <h2>Reader invitations</h2>
+            <p id="policy"></p>
+          </div>
+          <button id="pause" disabled>Pause admissions</button>
         </div>
-        <button id="pause" disabled>Pause admissions</button>
-      </div>
-      <form>
-        <label
-          >Private label (optional)<input
-            maxlength="80"
-            id="label"
-            placeholder="e.g. Personal tablet"
-            autocomplete="off"
-        /></label>
-        <label
-          >Link expires in<select id="hours">
-            <option value="1">1 hour</option>
-            <option value="24" selected>24 hours</option>
-            <option value="72">3 days</option>
-            <option value="168">7 days</option>
-            <option value="720">30 days</option>
-          </select></label
-        >
-        <button class="primary" id="create" disabled>Create invitation</button>
-      </form>
-      <div id="result" hidden>
-        <strong>Single-use reader link</strong>
-        <div class="tools">
-          <input id="link" aria-label="Invitation link" readonly /><button
-            id="copy"
-            class="primary"
+        <form>
+          <label
+            >Private label (optional)<input
+              maxlength="80"
+              id="label"
+              placeholder="e.g. Personal tablet"
+              autocomplete="off"
+          /></label>
+          <label
+            >Link expires in<select id="hours">
+              <option value="1">1 hour</option>
+              <option value="24" selected>24 hours</option>
+              <option value="72">3 days</option>
+              <option value="168">7 days</option>
+              <option value="720">30 days</option>
+            </select></label
           >
-            Copy link</button
-          ><button id="dismiss">Dismiss</button>
+          <button class="primary" id="create" disabled>Create invitation</button>
+        </form>
+        <div id="result" hidden>
+          <strong>Single-use reader link</strong>
+          <div class="tools">
+            <input id="link" aria-label="Invitation link" readonly /><button
+              id="copy"
+              class="primary"
+            >
+              Copy link</button
+            ><button id="dismiss">Dismiss</button>
+          </div>
+          <p id="hint" role="status">Copy it now. The server cannot retrieve this link later.</p>
         </div>
-        <p id="hint" role="status">Copy it now. The server cannot retrieve this link later.</p>
+      </section>
+      <section>
+        <div class="row">
+          <h2>Invitations &amp; browsers</h2>
+          <select id="filter" aria-label="Filter access records">
+            <option value="">All records</option>
+            <option>Pending</option>
+            <option>Admitted</option>
+            <option>Expired</option>
+          </select>
+        </div>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Label</th>
+                <th>Status</th>
+                <th>Last active</th>
+                <th>Expires</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p id="empty" hidden>No records in this view.</p>
+        <p>
+          Times are local. Admitted browsers renew for 90 days with use. Revoking access blocks
+          future requests.
+        </p>
+      </section>
+    </div>
+    <div id="cacheView" hidden>
+      <div class="stats">
+        <div><small>Storage used</small><strong id="used">—</strong><small id="files"></small></div>
+        <div>
+          <small>Saved revisions</small><strong id="revisions">—</strong
+          ><small>Across all editions</small>
+        </div>
+        <div>
+          <small>Cache hit rate</small><strong id="rate">—</strong><small id="opens"></small>
+        </div>
+        <div>
+          <small>Opened in 30 days</small><strong id="recent">—</strong><small id="unknown"></small>
+        </div>
       </div>
-    </section>
-    <section>
-      <div class="row">
-        <h2>Invitations &amp; browsers</h2>
-        <select id="filter" aria-label="Filter access records">
-          <option value="">All records</option>
-          <option>Pending</option>
-          <option>Admitted</option>
-          <option>Expired</option>
-        </select>
-      </div>
-      <div class="scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>Label</th>
-              <th>Status</th>
-              <th>Last active</th>
-              <th>Expires</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-      </div>
-      <p id="empty" hidden>No records in this view.</p>
-      <p>
-        Times are local. Admitted browsers renew for 90 days with use. Revoking access blocks future
-        requests.
-      </p>
-    </section>
+      <section>
+        <h2>Storage by file type</h2>
+        <p>File sizes include every saved revision. Shared files count once.</p>
+        <div class="breakdown" id="breakdown"></div>
+        <p id="missing" role="status"></p>
+        <p id="unreferenced" hidden>
+          Unreferenced files have no link in the cache index. Some may still be processing. Nothing
+          is deleted automatically.
+        </p>
+      </section>
+      <section>
+        <h2>Cache activity</h2>
+        <p id="activity"></p>
+        <p>
+          A hit means the reader opened an edition without contacting a source, even if only part of
+          the document was available. Failed opens, manual retries and refreshes are excluded.
+        </p>
+        <p>
+          Recent use counts distinct editions with access data. The cache keeps only the latest open time per
+          edition, without a visitor ID. Earlier activity is unknown.
+        </p>
+      </section>
+    </div>
   </main>
   <script nonce="NONCE">
     const el = (id) => document.getElementById(id)
@@ -374,7 +451,7 @@
       return (
         (n / 1024 ** i).toLocaleString(undefined, { maximumFractionDigits: 1 }) +
         ' ' +
-        ['B', 'KB', 'MB', 'GB', 'TB'][i]
+        ['B', 'KiB', 'MiB', 'GiB', 'TiB'][i]
       )
     }
     function notice(text, error = false) {
@@ -398,6 +475,7 @@
       el('create').disabled = busy || !snapshot || snapshot.paused || !el('result').hidden
       el('pause').disabled = busy || !snapshot
       el('refresh').disabled = busy
+      el('cacheButton').disabled = busy
     }
     function dismiss() {
       latest = undefined
@@ -454,6 +532,58 @@
       }
       el('empty').hidden = body.rows.length > 0
     }
+    function showCache(c) {
+      const count = c.hits + c.misses
+      el('used').textContent = bytes(c.cacheBytes)
+      el('files').textContent = c.files.toLocaleString() + ' unique files + index'
+      el('revisions').textContent = c.revisions.toLocaleString()
+      el('recent').textContent = c.unknown === c.editions ? '—' : c.recent + ' of ' + (c.editions - c.unknown)
+      el('unknown').textContent = c.unknown + ' without access data'
+      el('rate').textContent = count
+        ? (c.hits / count).toLocaleString(undefined, { style: 'percent', maximumFractionDigits: 1 })
+        : '—'
+      el('opens').textContent = count ? c.hits + ' of ' + count + ' opens' : 'No opens recorded'
+      el('activity').textContent = count
+        ? 'Since ' + date(c.since) + ' · ' + c.hits + ' hits · ' + c.misses + ' misses'
+        : 'Tracking starts with the first successful regular open.'
+      const labels = {
+        html: 'Source HTML',
+        text: 'Reader text',
+        pdf: 'Verified PDFs',
+        preview: 'PDF previews',
+        drawings: 'Drawing sheets',
+        figures: 'Figure data',
+        folio: 'Folio maps',
+        shared: 'Shared across types',
+        index: 'SQLite index',
+        unreferenced: 'Unreferenced',
+      }
+      const chart = el('breakdown')
+      chart.replaceChildren()
+      for (const [kind, size] of Object.entries(c.sizes).sort((a, b) => b[1] - a[1])) {
+        const label = document.createElement('span')
+        label.textContent = labels[kind]
+        const bar = document.createElement('progress')
+        bar.setAttribute('aria-label', labels[kind])
+        bar.max = c.cacheBytes
+        bar.value = size
+        const amount = document.createElement('strong')
+        amount.textContent = bytes(size)
+        chart.append(label, bar, amount)
+      }
+      el('missing').textContent = c.missing
+        ? 'Missing files referenced by the index · ' + c.missing
+        : ''
+      el('unreferenced').hidden = !c.sizes.unreferenced
+    }
+    function selectView(cache) {
+      el('accessView').hidden = cache
+      el('cacheView').hidden = !cache
+      el('accessButton').setAttribute('aria-pressed', String(!cache))
+      el('cacheButton').setAttribute('aria-pressed', String(cache))
+    }
+    el('accessButton').onclick = () => selectView(false)
+    el('cacheButton').onclick = () => run(async () => selectView(true))
     async function refresh() {
       const s = (snapshot = await api('status'))
       if (latest && !s.entries.some((e) => e.id === latest && e.state === 'Pending')) dismiss()
@@ -470,6 +600,7 @@
         ? 'Paused. Pending links cannot be used. Existing browsers keep access.'
         : 'Invite only. Each link admits one browser.'
       rows()
+      if (!el('cacheView').hidden) showCache(await api('cache'))
     }
     el('filter').onchange = rows
     el('refresh').onclick = () => run(async () => {})

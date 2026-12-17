@@ -2,10 +2,12 @@
 from contextlib import closing
 import hashlib
 import json
+import logging
 import os
 from pathlib import Path
 import re
 import sqlite3
+import time
 from tempfile import NamedTemporaryFile
 
 
@@ -23,6 +25,27 @@ class Cache:
                 revision TEXT PRIMARY KEY, edition TEXT NOT NULL, number TEXT NOT NULL,
                 manifest BLOB NOT NULL)''')
             db.execute('CREATE INDEX IF NOT EXISTS by_number ON revisions(number)')
+
+            db.execute("""CREATE TABLE IF NOT EXISTS edition_access (
+                edition TEXT PRIMARY KEY, last_open INTEGER NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS cache_usage (
+                id INTEGER PRIMARY KEY CHECK(id=1), since INTEGER NOT NULL,
+                hits INTEGER NOT NULL, misses INTEGER NOT NULL)""")
+
+    def record_open(self, edition: str, hit: bool | None) -> None:
+        """Persist only the latest edition access and aggregate regular opens."""
+        now = int(time.time())
+        try:
+            with closing(sqlite3.connect(self.index, timeout=0.25)) as db, db:
+                db.execute("""INSERT INTO edition_access VALUES (?, ?)
+                    ON CONFLICT(edition) DO UPDATE SET last_open=max(last_open, excluded.last_open)""",
+                    (edition, now))
+                if hit is not None:
+                    db.execute("""INSERT INTO cache_usage VALUES (1, ?, ?, ?)
+                        ON CONFLICT(id) DO UPDATE SET hits=hits+excluded.hits,
+                        misses=misses+excluded.misses""", (now, int(hit), int(not hit)))
+        except sqlite3.Error:
+            logging.getLogger(__name__).warning('Could not record aggregate cache usage')
 
     def editions(self) -> list[str]:
         with closing(sqlite3.connect(self.index)) as db:

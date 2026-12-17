@@ -364,3 +364,26 @@ def test_invalid_inputs_are_not_classified_as_foreign(reader):
         assert response.status_code == 422
         assert isinstance(response.json()['detail'], str)
     reader.fetch.assert_not_called()
+
+
+def test_cache_access_and_hit_accounting(reader, tmp_path, monkeypatch):
+    from patent_reader.cache_stats import inventory
+    from patent_reader import cache
+    monkeypatch.setattr(cache.time, 'time', lambda: 100)
+    api = LocalClient(reader)
+    assert request(api, 'US1A', 'cached').status_code == 404
+    assert inventory(reader.cache)['since'] is None
+    first = request(api, 'US1234567').json()
+    assert request(api, first['edition'], 'cached').json() == first
+    assert request(api, first['edition'], 'retry').status_code == 200
+    assert request(api, first['edition'], 'refresh').status_code == 200
+    stats = inventory(Cache(tmp_path))
+    assert stats['hits'] == stats['misses'] == stats['recent'] == 1
+    assert stats['since'] == 100 and stats['unknown'] == 0
+    monkeypatch.setattr(cache.time, 'time', lambda: 31*86400)
+    assert api.get(first['pdf']['href']).status_code == 200
+    assert inventory(reader.cache)['recent'] == 0
+    reader.offline = True
+    assert request(api, first['edition']).status_code == 200
+    stats = inventory(reader.cache)
+    assert stats['hits'] == 2 and stats['recent'] == 1

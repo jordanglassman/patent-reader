@@ -37,6 +37,7 @@ def test_reader_is_never_operator(site):
     assert guest.get('/v1/library').status_code == 200
     assert 'Create invitation' not in guest.get('/admin').text
     assert guest.get('/admin/status').status_code == 401
+    assert guest.get('/admin/cache').status_code == 401
     for path in ['pause', 'resume', 'revoke/1', 'invitations', 'logout']:
         assert guest.post('/admin/'+path, headers=HEADERS).status_code == 401
     code = activate(store, operator)
@@ -93,3 +94,16 @@ def test_expiry(site, monkeypatch):
     assert guest.post('/admin/activate', headers=HEADERS, content=code).status_code == 403
     monkeypatch.setattr(admin.time, 'time', lambda: 100+admin.LIFETIME)
     assert operator.get('/admin/status').status_code == 401
+
+
+def test_cache_statistics_are_aggregate_only(site, tmp_path):
+    store, operator, guest = site
+    cache = Cache(tmp_path/'cache')
+    cache.publish(dict(edition='synthetic-private', number='secret-number'))
+    cache.record_open('synthetic-private', True)
+    assert guest.get('/admin/cache').status_code == 401
+    activate(store, operator)
+    result = operator.get('/admin/cache')
+    assert 'no-store' in result.headers['cache-control']
+    assert result.json()['recent'] == result.json()['hits'] == 1
+    assert 'synthetic-private' not in result.text and 'secret-number' not in result.text

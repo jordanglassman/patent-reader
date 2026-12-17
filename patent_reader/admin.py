@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from .cache import Cache
+from .cache_stats import inventory
 from .invitations import DAY, Invitations, fingerprint, token
 
 COOKIE = '__Host-reader-admin'
@@ -96,6 +97,8 @@ def dispatch(store: Invitations, cache: Cache, method: str, path: str, cookie: s
     if method == 'GET':
         if path in ('/admin', '/admin/'):
             return page('admin.html')
+        if path == '/admin/cache':
+            return JSONResponse(inventory(cache))
         if path == '/admin/status':
             return JSONResponse(summary(store, cache))
     if method != 'POST':

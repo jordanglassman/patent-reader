@@ -45,6 +45,7 @@ class Reader:
             if record.get('preview') and self.cache.read(record['preview']['sha256']) is None:
                 record.pop('preview')
                 record.pop('pdf_issue', None)
+            contacted_source = False
             html_data = None
             online = not self.offline and mode != 'cached'
             edition = record.get('edition')
@@ -58,6 +59,7 @@ class Reader:
                 preview_cached = kind == 'pdf' and record.get('preview') and mode == 'open'
                 if online and ((data is None and not preview_cached) or mode == 'refresh' or retry_text):
                     try:
+                        contacted_source = True
                         result = self.fetch(edition or key, kind)
                         if kind == 'html':
                             resolved, metadata = sources.inspect_html(result.data, edition or key)
@@ -112,11 +114,13 @@ class Reader:
                     state in ('ready', 'confirmed_absent') and status[k] not in ('ready', 'confirmed_absent') for k, state in self.status(old).items())):
                 previous = self.previous_intact(old)
                 if previous:
+                    self.cache.record_open(edition, None)
                     return self.describe(old, dict(errors, refresh='previous_revision_retained'))
             if old and dict(record, revision=old['revision']) == old:
                 record['revision'] = old['revision']
             else:
                 record['revision'] = self.cache.publish(record)
+            self.cache.record_open(edition, not contacted_source if mode in ('open', 'cached') else None)
             return self.describe(record, errors)
 
     def previous_intact(self, record: dict) -> bool:

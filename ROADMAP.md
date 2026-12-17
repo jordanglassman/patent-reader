@@ -96,13 +96,18 @@ The current fallback uses evidence about the file, with no publication date cuto
 
 ### Cache management and privacy
 
-These ideas are saved for later review. No milestone is assigned.
+- [x] Phase 1 · [Cache accounting](DEPLOYMENT.md#cache-accounting). Verify deduplication across revisions, missing references, persistent access times and hit counts, operator isolation and mobile layout. Implemented locally.
+- [ ] Phase 2 · Preview manual cleanup and verify that files referenced by retained revisions survive deletion.
+- [ ] Phase 3 · Add configurable size limits, a free disk reserve and automatic eviction.
+- [ ] Phase 4 · Reprocess saved inputs after processor upgrades without new downloads.
+- [ ] Phase 6 · Evaluate object storage and a separate database if usage warrants it.
+
 
 - [ ] Move the cache to a permanent application data directory and preserve existing documents during migration.
 - [ ] Add Library controls to delete individual documents or multiple documents at once.
-- [ ] Show the disk space used by the active cache.
+- [x] Show the disk space used by the active cache in the administrator dashboard.
 - [ ] Add a button to refresh a document from its sources while retaining the last usable revision if retrieval fails.
-- [ ] Offer a private session that leaves no persistent document cache or reading history in Patent Reader.
+- [ ] Phase 5 · Offer a private session that leaves no persistent document cache or reading history in Patent Reader.
 
 ### Random testing
 
