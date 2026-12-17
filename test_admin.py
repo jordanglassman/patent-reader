@@ -1,0 +1,95 @@
+"""Synthetic hosted operator and reader separation, without external traffic."""
+import pytest
+from fastapi.testclient import TestClient
+
+from patent_reader import admin
+from patent_reader.api import create_app
+from patent_reader.cache import Cache
+from patent_reader.invitations import DAY, Invitations
+from patent_reader.service import Reader
+
+ORIGIN = 'https://reader.example'
+HEADERS = {'origin': ORIGIN}
+
+
+@pytest.fixture
+def site(tmp_path):
+    store = Invitations(tmp_path/'access.db', ORIGIN)
+    app = create_app(Reader(Cache(tmp_path/'cache'), offline=True), access=store)
+    return store, TestClient(app, base_url=ORIGIN), TestClient(app, base_url=ORIGIN)
+
+
+def activate(store, client):
+    code = admin.issue(store).split('#')[1]
+    response = client.post('/admin/activate', headers=HEADERS, content=code)
+    assert response.status_code == 204
+    assert all(s in response.headers['set-cookie'] for s in ('Secure', 'HttpOnly', 'SameSite=strict'))
+    assert code.encode() not in store.path.read_bytes()
+    assert client.cookies[admin.COOKIE].encode() not in store.path.read_bytes()
+    return code
+
+
+def test_reader_is_never_operator(site):
+    store, operator, guest = site
+    invite = store.issue().split('#')[1]
+    assert guest.post('/admin/activate', headers=HEADERS, content=invite).status_code == 403
+    assert guest.post('/access/redeem', headers=HEADERS, content=invite).status_code == 204
+    assert guest.get('/v1/library').status_code == 200
+    assert 'Create invitation' not in guest.get('/admin').text
+    assert guest.get('/admin/status').status_code == 401
+    for path in ['pause', 'resume', 'revoke/1', 'invitations', 'logout']:
+        assert guest.post('/admin/'+path, headers=HEADERS).status_code == 401
+    code = activate(store, operator)
+    assert guest.post('/admin/activate', headers=HEADERS, content=code).status_code == 403
+    assert operator.get('/v1/library').status_code == 401
+    assert 'Create invitation' in operator.get('/admin').text
+    assert operator.post('/admin/pause').status_code == 403
+    assert operator.post('/admin/pause', headers={'origin':'https://elsewhere.example'}).status_code == 403
+    assert operator.get('http://reader.example/admin/status').status_code == 403
+    assert operator.get('/admin/pause').status_code == 405
+    key = operator.cookies[admin.COOKIE]
+    assert operator.post('/admin/logout', headers=HEADERS).status_code == 204
+    operator.cookies.set(admin.COOKIE, key)
+    assert operator.get('/admin/status').status_code == 401
+
+
+def test_policy_activity_and_revocation(site):
+    store, operator, guest = site
+    activate(store, operator)
+    def post(path, **data):
+        return operator.post('/admin/'+path, headers=HEADERS, json=data)
+    for data in (dict(hours=True), dict(hours=0), dict(hours=2161), dict(hours=1, label='x'*81),
+                 dict(hours=24, admin=True)):
+        assert post('invitations', **data).status_code == 422
+    link = post('invitations', hours=3, label='Tablet').json()['url']
+    assert link.startswith(ORIGIN+'/invite#')
+    view = operator.get('/admin/status')
+    assert 'no-store' in view.headers['cache-control']
+    row, = view.json()['entries']
+    assert set(row) == {'id','label','state','expiry','activity'}
+    assert row['label']=='Tablet' and row['state']=='Pending'
+    assert abs(row['expiry']-view.json()['now']-10800) <= 1
+    def redeem():
+        return guest.post('/access/redeem', headers=HEADERS, content=link.split('#')[1])
+    assert post('pause').status_code == 204
+    assert redeem().status_code == 403
+    assert post('resume').status_code == 204
+    assert redeem().status_code == 204
+    post('pause')
+    assert guest.get('/v1/library').status_code == 200
+    data = operator.get('/admin/status').json()
+    assert data['activeDay']==1 and data['entries'][0]['state']=='Admitted'
+    assert data['free']>0 and data['cacheBytes']>0 and data['editions']==0
+    assert post('revoke/1').status_code == 204
+    assert guest.get('/v1/library').status_code == 401
+
+
+def test_expiry(site, monkeypatch):
+    store, operator, guest = site
+    monkeypatch.setattr(admin.time, 'time', lambda: 100)
+    code = admin.issue(store).split('#')[1]
+    activate(store, operator)
+    monkeypatch.setattr(admin.time, 'time', lambda: 100+DAY)
+    assert guest.post('/admin/activate', headers=HEADERS, content=code).status_code == 403
+    monkeypatch.setattr(admin.time, 'time', lambda: 100+admin.LIFETIME)
+    assert operator.get('/admin/status').status_code == 401

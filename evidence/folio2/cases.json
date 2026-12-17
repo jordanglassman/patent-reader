@@ -1,0 +1,111 @@
+{
+  "processor": "ad0aec763503d41a30bfac86a5d1df5e537aea3c86ab439d992484e0b30af601",
+  "cases": {
+    "US4548249": {
+      "edition": "US4548249A",
+      "status": "identity_unverified"
+    },
+    "US5159751": {
+      "edition": "US5159751A",
+      "pages": 5,
+      "status": "no_scan_map",
+      "cold_s": 0.976,
+      "warm_ms": 0.62
+    },
+    "US5679388": {
+      "edition": "US5679388A",
+      "status": "identity_unverified"
+    },
+    "US6037895": {
+      "edition": "US6037895A",
+      "pages": 29,
+      "status": "mapped",
+      "cold_s": 2.544,
+      "warm_ms": 1.16
+    },
+    "US6962155": {
+      "edition": "US6962155B1",
+      "pages": 20,
+      "status": "mapped",
+      "cold_s": 1.724,
+      "warm_ms": 0.88
+    },
+    "US7019912": {
+      "edition": "US7019912B2",
+      "pages": 13,
+      "status": "mapped",
+      "cold_s": 1.095,
+      "warm_ms": 1.17
+    },
+    "US7625077": {
+      "edition": "US7625077B2",
+      "pages": 13,
+      "status": "mapped",
+      "cold_s": 1.787,
+      "warm_ms": 1.63
+    },
+    "US8086509": {
+      "edition": "US8086509B2",
+      "pages": 47,
+      "status": "mapped",
+      "cold_s": 4.769,
+      "warm_ms": 1.56
+    },
+    "US8975923": {
+      "edition": "US8975923B2",
+      "pages": 10,
+      "status": "mapped",
+      "cold_s": 1.251,
+      "warm_ms": 0.78
+    },
+    "US9359325": {
+      "edition": "US9359325B2",
+      "pages": 25,
+      "status": "mapped",
+      "cold_s": 3.5,
+      "warm_ms": 1.52
+    },
+    "US9542677": {
+      "edition": "US9542677B1",
+      "pages": 21,
+      "status": "mapped",
+      "cold_s": 2.746,
+      "warm_ms": 1.4
+    },
+    "US10156944": {
+      "edition": "US10156944B2",
+      "pages": 20,
+      "status": "mapped",
+      "cold_s": 1.605,
+      "warm_ms": 0.84
+    },
+    "US10927914": {
+      "edition": "US10927914B2",
+      "pages": 11,
+      "status": "mapped",
+      "cold_s": 1.051,
+      "warm_ms": 0.78
+    },
+    "US11290754": {
+      "edition": "US11290754B2",
+      "pages": 33,
+      "status": "mapped",
+      "cold_s": 2.992,
+      "warm_ms": 1.04
+    },
+    "US11531991": {
+      "edition": "US11531991B1",
+      "pages": 11,
+      "status": "mapped",
+      "cold_s": 0.936,
+      "warm_ms": 0.76
+    },
+    "US12341614": {
+      "edition": "US12341614B2",
+      "pages": 16,
+      "status": "mapped",
+      "cold_s": 1.81,
+      "warm_ms": 1.06
+    }
+  }
+}

@@ -1,0 +1,88 @@
+"""Extract original bilevel page images from the M1 USPTO PDF collection."""
+import argparse
+import hashlib
+import json
+import subprocess
+import tempfile
+from pathlib import Path
+
+from PIL import Image
+
+from detect import barcode, classify, density, label, legacy_label
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def extract(pdf, dest):
+    info = subprocess.check_output(['pdfinfo', str(pdf)], timeout=15).decode()
+    fields = dict(line.split(':', 1) for line in info.splitlines() if ':' in line)
+    count = int(fields['Pages'])
+    if not 0 < count <= 500 or int(fields['Page rot']) != 0:
+        raise ValueError('Review page count or rotation')
+    listing = subprocess.check_output(['pdfimages', '-list', str(pdf)], timeout=30)
+    rows = [line.split() for line in listing.splitlines()[2:]]
+    if len(rows) != count or any(
+        int(r[0]) != i or r[2] != b'image' or r[7] != b'1' or
+        int(r[3]) >= int(r[4]) or int(r[3])*int(r[4]) > 30000000
+        for i, r in enumerate(rows, 1)
+    ):
+        raise ValueError('Expected one portrait bilevel scan per page')
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run(['pdfimages', str(pdf), str(Path(tmp)/'scan')], check=True, timeout=120)
+        scans = sorted(Path(tmp).glob('scan-*.pbm'))
+        if len(scans) != count:
+            raise ValueError('Incomplete image extraction')
+        return inspect_scans(scans, pdf, dest)
+
+
+def inspect_scans(scans, pdf, dest):
+    labels, densities = [], []
+    for i, path in enumerate(scans):
+        with Image.open(path) as image:
+            if i == 0:
+                cover = barcode(image)
+            labels.append(label(image))
+            densities.append(density(image))
+    pages, warning = classify(labels, densities, cover)
+    if not any(labels) and not cover and pages:
+        for page in pages:
+            with Image.open(scans[page-1]) as image:
+                labels[page-1] = legacy_label(image)
+        if any(labels):
+            pages, warning = classify(labels, densities, cover)
+    dest.mkdir()
+    result = dict(pdf_sha256=digest(pdf), page_count=len(scans), warning=warning,
+                  labels=labels, sheets=[])
+    for page in pages:
+        target = dest / f'page-{page:04}.png'
+        with Image.open(scans[page-1]) as image:
+            image.save(target)
+            with Image.open(target) as check:
+                if check.size != image.size or check.tobytes() != image.tobytes():
+                    raise ValueError('Pixel mismatch')
+            result['sheets'].append(dict(page=page, printed=labels[page-1], pixels=image.size,
+                                         file=target.name, sha256=digest(target)))
+    (dest/'index.json').write_text(json.dumps(result, indent=2))
+    return result
+
+
+def batch(root, output):
+    output.mkdir(parents=True)
+    for pdf in sorted(root.glob('US*/uspto.pdf')):
+        key = pdf.parent.name
+        try:
+            result = extract(pdf, output/key)
+            print(key, len(result['sheets']), result['warning'], flush=True)
+        except (ValueError, OSError, subprocess.SubprocessError) as exc:
+            print(key, 'REVIEW', exc, flush=True)
+            (output/f'{key}.error').write_text(str(exc))
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('root', type=Path)
+    parser.add_argument('output', type=Path)
+    args = parser.parse_args()
+    batch(args.root, args.output)

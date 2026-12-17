@@ -1,0 +1,1 @@
+"""Offline patent document processing."""

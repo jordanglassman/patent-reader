@@ -1,0 +1,169 @@
+"""Loopback and invitation-only API factories. GET routes never contact an upstream."""
+import os
+import subprocess
+import sys
+import shutil
+from pathlib import Path
+from typing import Literal
+
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi import FastAPI, HTTPException, Request, Response
+from pydantic import BaseModel, Field
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from .cache import Cache
+from .admission import authorize
+from .invitations import Invitations
+from .figures import sheet_figures
+from .folio import scan_map
+from .representative import representative
+from .pdf_pages import render_page
+from .contract import Manifest
+from .service import Reader, Unresolved
+from .sources import UnsupportedJurisdiction
+
+
+class OpenRequest(BaseModel):
+    identifier: str = Field(min_length=1, max_length=1024)
+    mode: Literal['open', 'cached', 'retry', 'refresh'] = 'open'
+
+
+def configure_pdf_tools() -> None:
+    """macOS launch agents typically inherit only the system executable paths."""
+    if sys.platform == 'darwin':
+        paths = os.environ.get('PATH', os.defpath).split(os.pathsep)
+        for folder in ('/opt/homebrew/bin', '/usr/local/bin'):
+            if folder not in paths and Path(folder).is_dir():
+                paths.append(folder)
+        os.environ['PATH'] = os.pathsep.join(paths)
+    tools = ('pdfinfo', 'pdftoppm', 'pdfimages', 'tesseract')
+    missing = [name for name in tools if not shutil.which(name)]
+    if missing:
+        raise RuntimeError('Missing hosted PDF tools on PATH: ' + ', '.join(missing))
+
+
+def create_hosted_app() -> FastAPI:
+    configure_pdf_tools()
+    return create_app(access=Invitations.configured())
+
+
+def create_app(reader: Reader | None = None, *, access: Invitations | None = None) -> FastAPI:
+    if access is None and any(name in os.environ for name in (
+            'PATENT_READER_ACCESS_DB', 'PATENT_READER_ORIGIN')):
+        raise RuntimeError('Hosted settings require patent_reader.api:create_hosted_app')
+    if reader is None:
+        root = Path(os.environ.get('PATENT_READER_CACHE', 'runs/cache'))
+        reader = Reader(Cache(root), offline=os.environ.get('PATENT_READER_OFFLINE') == '1')
+    app = FastAPI(title='Patent Reader', version='1', swagger_ui_oauth2_redirect_url=None,
+                  docs_url=None, redoc_url=None)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=[access.host] if access else ['127.0.0.1', 'localhost'])
+
+    @app.middleware('http')
+    async def guard(request: Request, call_next):
+        origin = request.headers.get('origin')
+        if origin and origin != str(request.base_url).rstrip('/'):
+            return Response(status_code=403)
+        if access:
+            response = await authorize(access, request, call_next, reader.cache)
+            response.headers['X-Robots-Tag'] = 'noindex, nofollow, nosnippet'
+            response.headers['Referrer-Policy'] = 'no-referrer'
+            response.headers['X-Frame-Options'] = 'DENY'
+        else:
+            response = await call_next(request)
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        response.headers['Cache-Control'] = 'private, no-store'
+        return response
+
+    @app.get('/v1/library')
+    def library() -> dict:
+        if access:
+            return dict(offline=reader.offline, editions=[], privateLibrary=True)
+        return dict(offline=reader.offline, editions=reader.cache.editions())
+
+    @app.post('/v1/documents', response_model=Manifest, response_model_exclude_unset=True)
+    def open_document(body: OpenRequest) -> dict:
+        try:
+            mode = body.mode
+            if access and not reader.offline and mode in ('cached', 'refresh'):
+                mode = 'open'
+            return reader.open(body.identifier, mode)
+        except UnsupportedJurisdiction as exc:
+            raise HTTPException(422, dict(code='non_us', publication=exc.publication)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except LookupError as exc:
+            raise HTTPException(404, 'Not cached') from exc
+        except Unresolved as exc:
+            raise HTTPException(502, exc.args[0]) from exc
+        except OSError as exc:
+            raise HTTPException(503, 'Local storage unavailable') from exc
+
+    @app.get('/v1/documents/{edition}/{revision}/{asset}')
+    def get_asset(edition: str, revision: str, asset: str) -> Response:
+        record = reader.cache.find(edition, revision)
+        if record is None:
+            raise HTTPException(404)
+        if asset == 'representative':
+            if not record.get('pdf') or not (record.get('drawings') or {}).get('sheets'):
+                raise HTTPException(404)
+            try:
+                match = representative(reader.cache, record)
+            except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                raise HTTPException(503, 'Cover comparison unavailable') from exc
+            return JSONResponse(dict(pdfSha256=record['pdf']['sha256'], match=match))
+        if asset == 'folio':
+            if not record.get('text') or not record.get('pdf'):
+                raise HTTPException(404)
+            try:
+                mapping = scan_map(reader.cache, record)
+            except (ImportError, OSError, ValueError, subprocess.SubprocessError) as exc:
+                raise HTTPException(422, 'Could not align the printed columns') from exc
+            return Response(mapping, media_type='application/json') if mapping else Response(status_code=204)
+        if asset in ('text', 'pdf', 'preview'):
+            ref = record.get(asset)
+            mime = 'application/json' if asset == 'text' else 'application/pdf'
+        else:
+            ref = next((s for s in record.get('drawings', {}).get('sheets', [])
+                        if asset == f"sheet-{s['page']}"), None)
+            mime = 'image/png'
+        if not ref:
+            raise HTTPException(404)
+        data = reader.cache.read(ref['sha256'])
+        if data is None:
+            raise HTTPException(409, 'Damaged or missing artifact. Reopen to repair.')
+        return Response(data, media_type=mime)
+
+    @app.get('/v1/documents/{edition}/{revision}/figures/{page}')
+    def get_figures(edition: str, revision: str, page: int) -> dict:
+        record = reader.cache.find(edition, revision)
+        if not record or not record.get('pdf'):
+            raise HTTPException(404)
+        sheet = next((s for s in (record.get('drawings') or {}).get('sheets', [])
+                      if s['page'] == page), None)
+        if not sheet:
+            raise HTTPException(404)
+        png = reader.cache.read(sheet['sha256'])
+        if png is None:
+            raise HTTPException(409, 'Missing or damaged drawing sheet')
+        try:
+            figures = sheet_figures(reader.cache, sheet['sha256'], png)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            raise HTTPException(503, 'Local figure recognition unavailable') from exc
+        return dict(pdfSha256=record['pdf']['sha256'], page=page, figures=figures)
+
+    @app.get('/v1/documents/{edition}/{revision}/{asset}/pages/{page}')
+    def get_page(edition: str, revision: str, asset: str, page: int) -> Response:
+        if page < 1 or asset not in ('pdf', 'preview'):
+            raise HTTPException(404)
+        pdf = get_asset(edition, revision, asset)
+        try:
+            image = render_page(bytes(pdf.body), page)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            raise HTTPException(422, 'Cannot render this PDF page locally') from exc
+        return Response(image, media_type='image/png')
+
+    dist = Path(__file__).resolve().parents[1] / 'web' / 'dist'
+    if (dist / 'index.html').is_file():
+        app.mount('/', StaticFiles(directory=dist, html=True), name='reader')
+    return app

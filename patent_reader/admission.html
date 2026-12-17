@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow,nosnippet">
+<title>Private access</title>
+<link rel="icon" href="data:,">
+<style nonce="NONCE">
+body {margin:0; min-height:100dvh; display:grid; place-items:center; background:#f4f8f8;
+  color:#142f40; font:16px/1.5 system-ui,sans-serif}
+main {width:min(82vw,360px); padding:32px; box-sizing:border-box; background:white;
+  border:1px solid #d9e1e4; border-radius:14px}
+h1 {font:600 27px Georgia,serif; margin:0}
+p {color:#506672}
+button {font:inherit; font-weight:600; color:white; background:#006d67; border:none;
+  padding:10px 16px; border-radius:6px; width:100%; cursor:pointer}
+button:disabled {opacity:.6}
+</style>
+<main>
+<h1>Private access</h1>
+<p role="status">Open your invitation link to continue.</p>
+<button hidden>Enter Patent Reader</button>
+</main>
+<script nonce="NONCE">
+const code = location.pathname === '/invite' ? location.hash.slice(1) : ''
+history.replaceState(null, '', '/')
+const button = document.querySelector('button')
+const message = document.querySelector('p')
+if (/^[\w-]{43}$/.test(code)) {
+  button.hidden = false
+  message.textContent = 'Use this one-time invitation on this browser? You’ll stay signed in on this device.'
+  button.onclick = async () => {
+    button.disabled = true
+    try {
+      const response = await fetch('/access/redeem', {
+        method:'POST', headers:{'Content-Type':'text/plain'}, body:code
+      })
+      if (response.ok) return location.replace('/')
+      message.textContent = 'This invitation is unavailable, expired, or already used. Ask for a new link.'
+    } catch {
+      message.textContent = 'Connection interrupted. Reload to check access or try again.'
+      button.disabled = false
+    }
+  }
+}
+</script>
+</html>

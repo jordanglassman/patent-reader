@@ -1,0 +1,381 @@
+import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { Citations } from './folio/CitationBar'
+import type { Index, Mark } from './folio/reader'
+import { Fragment, useCallback, useMemo, useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  BookOpen,
+  FileText,
+  Images,
+  File,
+  ArrowRight,
+  FolderOpen,
+  PanelLeft,
+  Shuffle,
+} from 'lucide-react'
+import { IssueBanner, Offline } from './IssueBanner'
+import { documentIssue, safeIdentifier, type Issue } from './issues'
+import { RequestFailure, read, type Manifest, type DocumentTree } from './model'
+import { EditionTools } from './EditionTools'
+import { TextPane } from './TextPane'
+import { FigureContext, useFigures, type Target } from './figures'
+import { Drawings } from './Drawings'
+import { Pages } from './Pages'
+import { pickEdition } from './randomEdition'
+import testEditions from './randomEditions.json'
+import '@fontsource-variable/inter/index.css'
+import './style.css'
+
+const names = ['Text', 'Drawings', 'PDF']
+const icons = [FileText, Images, File]
+function Workspace({ doc, tree }: { doc: Manifest; tree?: DocumentTree }) {
+  const [visible, setVisible] = useState(() => {
+    if (!tree && (doc.pdf || doc.preview)) return [2]
+    if (
+      doc.preview ||
+      (doc.pdf && !doc.drawings?.sheets.length && doc.status.drawings !== 'confirmed_absent')
+    )
+      return [0, 2]
+    if (!doc.pdf && !doc.drawings?.sheets.length) return [0]
+    return [0, 1]
+  })
+  const figures = useFigures(doc)
+  const [request, setRequest] = useState<{ item: Target }>()
+  function jump(item: Target) {
+    setVisible((v) => (v.includes(1) ? v : [...v, 1].sort()))
+    setRequest({ item })
+  }
+  // The visible flex weights 42:28 give a 60:40 split with PDF hidden.
+  const [widths, setWidths] = useState([42, 28, 30])
+  const [pdf, setPdf] = useState<PDFDocumentProxy | null>()
+  const [index, setIndex] = useState<Index>()
+  const [guide, setGuide] = useState(true)
+  const [marks, setMarks] = useState<Mark[]>([])
+  const show = useCallback((next: Mark[]) => {
+    setMarks((prev) => (!prev.length && !next.length ? prev : next))
+    if (next.length) setVisible((v) => (v.includes(1) ? [0, 1, 2] : [0, 2]))
+  }, [])
+  function toggle(i: number) {
+    setVisible((v) =>
+      v.includes(i) ? (v.length > 1 ? v.filter((j) => j !== i) : v) : [...v, i].sort(),
+    )
+  }
+  function shift(i: number, delta: number, original: number[]) {
+    const j = visible[visible.indexOf(i) + 1]
+    const next = original.slice()
+    const change = Math.max(14 - original[i], Math.min(original[j] - 14, delta))
+    next[i] += change
+    next[j] -= change
+    setWidths(next)
+  }
+  return (
+    <>
+      <div className="bar">
+        <EditionTools edition={doc.edition} />
+        <span className="short">{doc.metadata?.title}</span>
+        <div className="toggles">
+          {names.map((name, i) => {
+            const Icon = icons[i]
+            return (
+              <button key={name} aria-pressed={visible.includes(i)} onClick={() => toggle(i)}>
+                <Icon />
+                {name}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      {tree && doc.pdf && /^US\d+(?:A|B[12])$/.test(doc.edition) && (
+        <Citations
+          doc={doc}
+          pdf={pdf}
+          show={show}
+          index={index}
+          setIndex={setIndex}
+          guide={guide}
+          setGuide={setGuide}
+          revealText={() => {
+            setGuide(true)
+            setVisible((v) => (v.includes(0) ? v : [0, ...v]))
+          }}
+        />
+      )}
+      <main>
+        {names.map((name, i) => {
+          const Icon = icons[i]
+          const shown = visible.includes(i)
+          return (
+            <Fragment key={name}>
+              <div
+                className="pane"
+                aria-label={name}
+                role="region"
+                hidden={!shown}
+                style={{ flex: widths[i] }}
+              >
+                <div className="mobile">
+                  <Icon />
+                  {name}
+                </div>
+                {i === 0 ? (
+                  <FigureContext.Provider value={{ links: figures.links, jump }}>
+                    <TextPane doc={doc} tree={tree} guide={guide ? index : undefined} />
+                  </FigureContext.Provider>
+                ) : i === 1 ? (
+                  <Drawings doc={doc} figures={figures} request={request} />
+                ) : (
+                  <Pages doc={doc} marks={marks} onReady={setPdf} />
+                )}
+              </div>
+              {shown && visible.at(-1) !== i && (
+                <div
+                  role="separator"
+                  aria-orientation="vertical"
+                  tabIndex={0}
+                  aria-label={'Resize ' + name}
+                  className="divider"
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
+                      shift(i, e.key === 'ArrowLeft' ? -2 : 2, widths)
+                  }}
+                  onPointerDown={(e) => {
+                    const target = e.currentTarget
+                    target.setPointerCapture(e.pointerId)
+                    const start = e.clientX
+                    const scale =
+                      visible.reduce((sum, k) => sum + widths[k], 0) /
+                      target.parentElement!.clientWidth
+                    target.onpointermove = (event) =>
+                      shift(i, (event.clientX - start) * scale, widths)
+                    target.onlostpointercapture = () => {
+                      target.onpointermove = null
+                    }
+                  }}
+                />
+              )}
+            </Fragment>
+          )
+        })}
+      </main>
+    </>
+  )
+}
+
+function App() {
+  const [privateLibrary, setPrivateLibrary] = useState(false)
+  const [saved, setSaved] = useState<string[]>([])
+  const [offline, setOffline] = useState(true)
+  const [doc, setDoc] = useState<Manifest>()
+  const [tree, setTree] = useState<DocumentTree>()
+  const [error, setError] = useState<Issue>()
+  const warning = useMemo(() => (doc ? documentIssue(doc, tree) : undefined), [doc, tree])
+  const [busy, setBusy] = useState(false)
+  const [query, setQuery] = useState('')
+  const pending = useRef<AbortController | null>(null)
+  const previousRandom = useRef('')
+  const candidates = useMemo(() => {
+    if (offline) return saved.filter((id) => id !== doc?.edition)
+    const cached = new Set(saved)
+    const fresh = testEditions.filter((id) => !cached.has(id))
+    return fresh.length ? fresh : testEditions.filter((id) => id !== doc?.edition)
+  }, [offline, saved, doc?.edition])
+  function openRandom() {
+    if (busy || !candidates.length) return
+    const choices =
+      candidates.length > 1 ? candidates.filter((id) => id !== previousRandom.current) : candidates
+    const identifier = pickEdition(choices)
+    previousRandom.current = identifier
+    setQuery(identifier)
+    void open(identifier)
+  }
+  async function open(identifier: string, mode = 'open', existing = saved) {
+    pending.current?.abort()
+    const controller = (pending.current = new AbortController())
+    setError(undefined)
+    setBusy(true)
+    try {
+      const d = await read<Manifest>('/v1/documents', { identifier, mode }, controller.signal)
+      let t: DocumentTree | undefined
+      if (d.text) {
+        try {
+          const data = await read<DocumentTree>(d.text.href, undefined, controller.signal)
+          if (data.schema !== 1 || data.edition !== d.edition) throw Error()
+          t = data
+        } catch (e) {
+          if (!controller.signal.aborted)
+            setError({
+              doc: d,
+              stage: 'Load normalized text',
+              action: 'Open the edition and inspect the Text pane.',
+              messages: ['The reader could not load matching text. Reopen the document to retry.'],
+              expected: 'Show structured text for the selected edition.',
+              details: [
+                e instanceof RequestFailure
+                  ? 'HTTP ' + e.status
+                  : 'Text request, schema or edition check failed',
+              ],
+            })
+        }
+      }
+      if (controller.signal.aborted) return
+      setDoc(d)
+      setTree(t)
+      setQuery('')
+      const library = Array.from(new Set([...existing, d.edition]))
+      setSaved(library)
+      if (privateLibrary)
+        localStorage.setItem('privateLibrary', JSON.stringify(library))
+      localStorage.setItem('lastEdition', d.edition)
+      document.title = d.edition + ' · Patent Reader'
+    } catch (e) {
+      if (!controller.signal.aborted)
+        setError({
+          requested: (e instanceof RequestFailure && e.foreignPublication) || safeIdentifier(identifier),
+          foreignPublication: e instanceof RequestFailure ? e.foreignPublication : undefined,
+          stage: 'Open document',
+          action:
+            'Submit the requested identifier using POST /v1/documents with mode ' + mode + '.',
+          messages: [
+            e instanceof RequestFailure
+              ? e.message
+              : 'The reader could not open this document. Check that the local server is running.',
+          ],
+          expected:
+            'Open the requested edition when available or explain why it cannot be retrieved.',
+          details: [
+            e instanceof RequestFailure
+              ? 'HTTP ' + e.status + ' ' + e.detail
+              : 'Local request failed',
+          ],
+        })
+    } finally {
+      if (!controller.signal.aborted) setBusy(false)
+    }
+  }
+  useEffect(() => {
+    read<{ offline: boolean; editions: string[]; privateLibrary?: boolean }>('/v1/library')
+      .then(({ offline, editions, privateLibrary }) => {
+        if (privateLibrary) {
+          setPrivateLibrary(true)
+          const stored: unknown = JSON.parse(localStorage.getItem('privateLibrary') || '[]')
+          if (Array.isArray(stored))
+            editions = stored.filter(
+              (id) => typeof id === 'string' && /^US[0-9]+(?:A[19]?|B[12])$/.test(id),
+            )
+        }
+        setSaved(editions)
+        setOffline(offline)
+        const last = localStorage.getItem('lastEdition') ?? ''
+        if (editions.length && !pending.current)
+          void open(editions.includes(last) ? last : editions[0], 'cached', editions)
+      })
+      .catch(() =>
+        setError({
+          stage: 'Library startup',
+          messages: ['The reader could not load your library. Check the local server and reload.'],
+          action: 'Load the reader and inspect GET /v1/library.',
+          expected: 'List cached editions.',
+          details: [],
+        }),
+      )
+  }, [])
+  return (
+    <Offline.Provider value={offline}>
+      <header>
+        <div className="brand">
+          <BookOpen />
+          Patent Reader
+        </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (query.trim()) void open(query)
+          }}
+        >
+          <input
+            aria-label="Patent number or URL"
+            placeholder="US patent number, publication or Google Patents URL"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            required
+          />
+          <button disabled={busy}>
+            Open <ArrowRight />
+          </button>
+          {!privateLibrary && (
+            <button
+              type="button"
+              className="randomOpen"
+              aria-label="Random"
+              title={
+                offline
+                  ? 'Open another random saved document'
+                  : 'Random grant or published application (50/50). Applications favor the newest sample.'
+              }
+              disabled={busy || !candidates.length}
+              onClick={openRandom}
+            >
+              <Shuffle aria-hidden="true" />
+              <span>Random</span>
+            </button>
+          )}
+        </form>
+        <label className="picker library">
+          <FolderOpen />
+          Library
+          <select aria-label="Library" value="" onChange={(e) => open(e.target.value, 'cached')}>
+            <option value="" disabled>
+              {privateLibrary ? 'Recently opened here' : 'Cached documents'}
+            </option>
+            {saved.map((id) => (
+              <option key={id}>{id}</option>
+            ))}
+          </select>
+        </label>
+        {privateLibrary && (
+          <button
+            onClick={async () => {
+              if (
+                !window.confirm(
+                  'Forget this browser and clear local history and figure labels? You’ll need a new invitation.',
+                )
+              )
+                return
+              const response = await fetch('/access/forget', { method: 'POST' })
+              if (response.ok) {
+                localStorage.clear()
+                window.location.replace('/')
+              } else window.alert('Could not forget this browser. Please try again.')
+            }}
+          >
+            Forget this browser
+          </button>
+        )}
+        <span className="state">{offline ? 'Offline' : 'Online'}</span>
+      </header>
+      {busy && (
+        <div role="status" className="busy">
+          Opening document…
+        </div>
+      )}
+      {error && <IssueBanner issue={error} dismiss={() => setError(undefined)} />}
+      {warning && doc && (
+        <IssueBanner issue={warning} retry={!busy ? () => open(doc.edition, 'retry') : undefined} />
+      )}
+      {doc ? (
+        <Workspace key={doc.revision} doc={doc} tree={tree} />
+      ) : (
+        !busy && (
+          <div className="empty">
+            <PanelLeft size={40} />
+            <h1>Open a patent</h1>
+            {offline
+              ? 'Choose a cached edition from the library. Online retrieval is disabled.'
+              : 'Enter a US grant number, publication number or Google Patents URL above.'}
+          </div>
+        )
+      )}
+    </Offline.Provider>
+  )
+}
+createRoot(document.getElementById('root')!).render(<App />)

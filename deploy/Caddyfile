@@ -1,0 +1,16 @@
+{
+	servers {
+		protocols h1 h2
+	}
+}
+
+www.citedref.com {
+	redir https://citedref.com{uri} permanent
+}
+
+citedref.com {
+	request_body {
+		max_size 16KB
+	}
+	reverse_proxy 127.0.0.1:8000
+}

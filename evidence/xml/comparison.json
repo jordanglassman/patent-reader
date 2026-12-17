@@ -1,0 +1,54 @@
+[
+  {
+    "edition": "US20180000016A1",
+    "dtd": "v4.4 2014-04-03",
+    "date": "20180104",
+    "date_matches": true,
+    "xml_claims": 11,
+    "html_claims": 11,
+    "differing_claim_positions": [
+      7
+    ],
+    "same_label_and_compact_text": 11,
+    "paragraphs_different_after_compacting": [],
+    "xml_passages_found_elsewhere_in_html": [],
+    "xml_paragraphs": 138,
+    "html_paragraphs": 138,
+    "same_position_text_matches": 130,
+    "xml_tables": 1,
+    "html_tables": 4,
+    "xml_term_extension": null
+  },
+  {
+    "edition": "US8672134B2",
+    "dtd": "v4.4 2013-05-16",
+    "date": "20140318",
+    "date_matches": true,
+    "xml_claims": 43,
+    "html_claims": 43,
+    "differing_claim_positions": [],
+    "same_label_and_compact_text": 43,
+    "paragraphs_different_after_compacting": [
+      12,
+      13,
+      51,
+      52,
+      70,
+      78
+    ],
+    "xml_passages_found_elsewhere_in_html": [
+      12,
+      13,
+      51,
+      52,
+      70,
+      78
+    ],
+    "xml_paragraphs": 95,
+    "html_paragraphs": 95,
+    "same_position_text_matches": 88,
+    "xml_tables": 0,
+    "html_tables": 0,
+    "xml_term_extension": "476"
+  }
+]

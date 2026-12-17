@@ -1,0 +1,75 @@
+"""Synthetic layout checks plus visually reviewed local drawing sheets."""
+from pathlib import Path
+import shutil
+from unittest.mock import Mock
+
+from PIL import Image, ImageDraw
+import pytest
+
+from patent_reader import figures
+from patent_reader.cache import Cache
+from patent_reader.service import Reader
+from test_api import LocalClient
+
+
+def test_synthetic_rotated_labels_and_low_confidence():
+    tsv = ('level\tblock_num\tpar_num\tline_num\tleft\ttop\twidth\theight\tconf\ttext\n'
+           '5\t1\t1\t1\t10\t50\t10\t20\t91\tFIG.\n'
+           '5\t1\t1\t1\t20\t50\t10\t20\t89\t4B\n')
+    assert figures.labels(tsv, (100, 200), 270) == [('4B', .3, .8)]
+    assert figures.labels(tsv.replace('89', '44'), (100, 200), 0) == []
+    assert figures.labels(tsv.replace('4B', '4B below'), (100, 200), 0) == []
+
+
+@pytest.mark.parametrize('vertical', [True, False])
+def test_synthetic_shared_bounds_and_continuous_ink(vertical):
+    image = Image.new('L', (500, 500), 255)
+    pen = ImageDraw.Draw(image)
+    pen.rectangle((100, 100, 200, 200), fill=0)
+    pen.rectangle((100, 300, 200, 400), fill=0)
+    hits = [('4A', .3, .3), ('4B', .3, .7)]
+    if not vertical:
+        image = image.transpose(Image.Transpose.TRANSPOSE)
+        hits = [(label, y, x) for label, x, y in hits]
+    bounds = figures.regions(image, hits)
+    axis = int(vertical)
+    assert bounds['4A'][axis]+bounds['4A'][axis+2] < bounds['4B'][axis]
+    assert figures.regions(image, hits[:1]) == {}
+    assert figures.regions(Image.new('L', image.size, 0), hits) == {}
+
+
+def test_only_manifest_sheets_can_be_analyzed_and_cache_is_versioned(tmp_path, monkeypatch):
+    cache = Cache(tmp_path)
+    sha = cache.put(b'synthetic')
+    revision = cache.publish(dict(edition='fixture', number='fixture', pdf=dict(sha256=sha),
+                                  drawings=dict(sheets=[dict(page=3, sha256=sha)])))
+    client = LocalClient(Reader(cache, offline=True))
+    detector = Mock(return_value=[dict(label='4A', box=None)])
+    monkeypatch.setattr(figures, 'detect', detector)
+    base = f'/v1/documents/fixture/{revision}/figures/'
+    assert client.get(base+'4').status_code == 404
+    detector.assert_not_called()
+    for _ in range(2):
+        assert client.get(base+'3').json() == dict(pdfSha256=sha, page=3, figures=detector.return_value)
+    detector.assert_called_once_with(b'synthetic')
+    monkeypatch.setattr(figures, 'VERSION', 'next')
+    assert client.get(base+'3').status_code == 200
+    assert detector.call_count == 2
+    (cache.blobs/sha).write_bytes(b'corrupt')
+    assert client.get(base+'3').status_code == 409
+
+
+@pytest.mark.parametrize('sha,upper,lower', [
+    # US8429346B1 page 3 and US20230008565A1 page 12 (sideways lettering).
+    ('33f0b5c7fe84e4b91d7679f8bd0488e70d8649b7294ccedbb61bca3a659de736', '2', '3'),
+    ('29ee9eb964c47cae5dc2577755d8295bc3668d9d6b9825735db721298e585d89', '11B', '11A'),
+])
+def test_reviewed_shared_sheets(sha, upper, lower):
+    path = Path('runs/m3-pair/objects') / sha
+    if not path.is_file() or not shutil.which('tesseract'):
+        pytest.skip('Local verified sheet and Tesseract required')
+    png = Cache(path.parent.parent).read(sha)
+    boxes = {f['label']: f['box'] for f in figures.detect(png)}
+    assert set(boxes) == {upper, lower}
+    assert boxes[upper][1] + boxes[upper][3]/2 < .4
+    assert boxes[lower][1] + boxes[lower][3]/2 > .6

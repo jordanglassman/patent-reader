@@ -1,0 +1,11 @@
+set -eu
+umask 077
+dir=$(mktemp -d runs/admin-test.XXXXXX)
+openssl req -x509 -newkey rsa:2048 -nodes -keyout "$dir/key" -out "$dir/cert" -days 1 -subj '/CN=127.0.0.1' 2>/dev/null
+export PATENT_READER_OFFLINE=1 PATENT_READER_CACHE="$dir/cache" PATENT_READER_ORIGIN=https://127.0.0.1:18678 PATENT_READER_ACCESS_DB="$dir/access.db"
+.venv/bin/python -m uvicorn patent_reader.api:create_hosted_app --factory --port 18678 --host 127.0.0.1 --ssl-keyfile "$dir/key" --ssl-certfile "$dir/cert" --no-access-log &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true' EXIT
+sleep 2
+kill -0 "$pid"
+.venv/bin/python -m patent_reader.admin create | node web/tests/admin.mjs

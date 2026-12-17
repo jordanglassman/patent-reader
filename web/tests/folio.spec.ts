@@ -1,0 +1,455 @@
+import { test, expect, type Page } from '@playwright/test'
+
+async function lookup(page: Page, value: string) {
+  const input = page.getByLabel('Column and line')
+  await input.fill(value)
+  await input.press('Enter')
+}
+test('Folio uses the exact displayed text, highlights the PDF and rejects gaps', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('.coverage')).toContainText('Partial coverage')
+  await lookup(page, '1:20')
+  await expect(page.locator('.folio output')).toHaveText('col. 1, l. 20')
+  const mark = page.locator('.pages figure').nth(13).locator('.folioMark')
+  await expect(mark).toBeInViewport()
+  const selected = await page.evaluate(() => {
+    const r = Array.from(CSS.highlights.get('folio')!)[0] as Range
+    const s = getSelection()!
+    s.removeAllRanges()
+    s.addRange(r)
+    return r.toString()
+  })
+  expect(selected).toBe('using artificial intelligence in predicting patient outcome to')
+  await expect(page.locator('.folio output')).toHaveText('col. 1, l. 20')
+  await page.getByRole('button', { name: 'Show in PDF' }).click()
+  await expect(mark).toBeInViewport()
+  await page.getByRole('region', { name: 'PDF' }).getByTitle('Zoom in').click()
+  await expect(mark).toBeInViewport()
+  await lookup(page, '2:67-3:1')
+  await expect(page.locator('.folio output')).toHaveText('col. 2, l. 67-col. 3, l. 1')
+  await expect(page.locator('.folioMark')).toHaveCount(2)
+  await lookup(page, '1:9-10')
+  await expect(page.locator('.folio')).toContainText('No reliable match')
+  await expect(page.locator('.folioMark')).toHaveCount(0)
+  await expect(page.locator('.folio output')).toHaveCount(0)
+  await lookup(page, 'col. 1, ll. 19-20')
+  await expect(page.locator('.folioMark')).toHaveCount(2)
+  await page.getByLabel('Library').selectOption('US20040000001A1')
+  await expect(page.locator('.folio')).toHaveCount(0)
+  await expect(page.locator('.folioMark')).toHaveCount(0)
+})
+test('reviewed grant samples work in both directions', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('.coverage')).toBeVisible()
+  // Each grant may need a cold rebuild after the matcher changes.
+  test.setTimeout(90_000)
+  for (const [id, phrase] of [
+    ['US12500000B2', 'using artificial intelligence in predicting patient outcome to'],
+    ['US12600000B2', 'area for setting up the stacked workpieces'],
+    ['US8326735B2', 'An exotic product could have one or more'],
+    ['US8429346B1', 'managing data in a storage environment'],
+    ['US8734792B2', 'anti-CD22 monoclonal antibodies'],
+  ]) {
+    if (!(await page.getByLabel('Library').locator('option').filter({ hasText: id }).count())) continue
+    await page.getByLabel('Library').selectOption(id)
+    await expect(page.locator('.bar strong')).toHaveText(id)
+    await expect(page.locator('.coverage')).toContainText('Partial coverage', { timeout: 15_000 })
+    await lookup(page, '1:20')
+    expect(await page.evaluate(() => Array.from(CSS.highlights.get('folio')!)[0].toString())).toContain(
+      phrase,
+    )
+    await page.evaluate(() => {
+      const range = Array.from(CSS.highlights.get('folio')!)[0] as Range
+      const selection = getSelection()!
+      selection.removeAllRanges()
+      selection.addRange(range)
+    })
+    await expect(page.locator('.folioMark')).toHaveCount(0)
+    await expect(page.locator('.folio output')).toHaveText('col. 1, l. 20')
+  }
+})
+
+test('electronic grant matches the standalone Folio text-layer fixture', async ({ page }) => {
+  const { readFileSync, existsSync } = await import('node:fs')
+  const { createHash } = await import('node:crypto')
+  const root = '../runs/folio-source/.sites-checkout/tests/data/'
+  test.skip(!existsSync(root + 'swing.json'), 'Requires local Folio source fixtures')
+  const grant = JSON.parse(readFileSync(root + 'swing.json', 'utf8'))
+  const pdf = readFileSync(root + 'US6368227B1-text.pdf')
+  const body = await page.evaluate(
+    (html) => new DOMParser().parseFromString(html, 'text/html').body.textContent,
+    grant.html,
+  )
+  // Synthetic API envelope around the exact Folio grant text and source PDF.
+  const base = '/v1/documents/' + grant.id + '/fixture/'
+  const text = {
+    edition: grant.id,
+    schema: 1,
+    diagnostics: [],
+    sections: [
+      {
+        kind: 'description',
+        id: 'description',
+        attributes: {},
+        children: [{ kind: 'text', id: 'text', text: body, children: [] }],
+      },
+    ],
+  }
+  await page.route('**/v1/documents', (route) =>
+    route.fulfill({
+      json: {
+        edition: grant.id,
+        revision: 'fixture',
+        complete: false,
+        status: {},
+        errors: {},
+        pdf: { href: base + 'pdf', sha256: createHash('sha256').update(pdf).digest('hex') },
+        text: { href: base + 'text', warnings: [] },
+      },
+    }),
+  )
+  await page.route('**/fixture/text', (route) => route.fulfill({ json: text }))
+  await page.route('**/fixture/folio', (route) => route.fulfill({ status: 204 }))
+  await page.route('**/fixture/pdf', (route) =>
+    route.fulfill({ body: pdf, contentType: 'application/pdf' }),
+  )
+  await page.goto('/')
+  await expect(page.locator('.coverage')).toContainText('lines mapped')
+  await lookup(page, '2:5')
+  await expect(page.locator('.folio output')).toHaveText('col. 2, l. 5')
+  expect(await page.evaluate(() => Array.from(CSS.highlights.get('folio')!)[0].toString())).toContain(
+    'could be replaced with another substantially horizontal',
+  )
+})
+
+test('selecting a word gives its citation without opening PDF and can copy just the citation', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (s: string) => {
+          ;(window as any).citation = s
+        },
+      },
+    })
+  })
+  await page.goto('/')
+  await expect(page.locator('.coverage')).toContainText('Partial coverage')
+  await page.locator('#description-body').evaluate((el) => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    const phrase = 'using artificial intelligence'
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const pos = n.textContent!.indexOf(phrase)
+      if (pos < 0) continue
+      getSelection()!.setBaseAndExtent(n, pos + phrase.length, n, pos)
+      return
+    }
+    throw Error('Missing reviewed excerpt')
+  })
+  await expect(page.locator('.folio output')).toHaveText('col. 1, l. 20')
+  await expect(page.getByRole('region', { name: 'PDF' })).toBeHidden()
+  await page.getByTitle('Copy citation').click()
+  expect(await page.evaluate(() => (window as any).citation)).toBe('col. 1, l. 20')
+  await page.getByRole('button', { name: 'Show in PDF' }).click()
+  await expect(page.locator('.folioMark')).toBeInViewport()
+  await page.getByRole('separator').last().press('ArrowLeft')
+  await expect(page.locator('.folioMark')).toBeInViewport()
+  const visible = await page.evaluate(() => {
+    const range = Array.from(CSS.highlights.get('folio')!)[0] as Range
+    const box = range.getBoundingClientRect()
+    const pane = document.querySelector('.reading')!.getBoundingClientRect()
+    return box.top >= pane.top && box.bottom <= pane.bottom
+  })
+  expect(visible).toBe(true)
+})
+
+test('synthetic fingerprint corruption disables citation lookup', async ({ page }) => {
+  await page.route('**/folio', async (route) => {
+    const response = await route.fetch()
+    const data = await response.json()
+    data.textSha256 = 'a'.repeat(64)
+    await route.fulfill({ response, json: data })
+  })
+  await page.goto('/')
+  await expect(page.locator('.coverage')).toContainText('does not match')
+  await expect(page.getByLabel('Column and line')).toBeDisabled()
+  await expect(page.locator('.folioMark')).toHaveCount(0)
+})
+
+test('margin labels follow printed anchors through reflow and stay outside selectable text', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const toggle = page.getByRole('checkbox', { name: 'Margin labels' })
+  await expect(toggle).toBeChecked()
+  await expect(toggle).toBeEnabled()
+  const marker = page.locator('.marginGuide [data-column="1"][data-line="20"]')
+  await expect(marker).toBeAttached()
+  await expect(page.locator('.marginGuide [data-column="1"][data-line="5"]')).toHaveCount(0)
+  await expect(page.locator('article .marginGuide')).toHaveCount(0)
+  await lookup(page, '1:20')
+  async function aligned() {
+    await expect(marker).toBeInViewport()
+    await expect
+      .poll(() =>
+        marker.evaluate((el) => {
+          const range = Array.from(CSS.highlights.get('folio')!)[0] as Range
+          const start = range.getClientRects()[0]
+          const box = el.getBoundingClientRect()
+          if (box.right >= start.left) return Infinity
+          return Math.abs(box.top + box.height / 2 - start.top - start.height / 2)
+        }),
+      )
+      .toBeLessThan(3)
+  }
+  await aligned()
+  await page.getByTitle('Text size').click()
+  await aligned()
+  await page.getByRole('button', { name: 'PDF', exact: true }).click()
+  await aligned()
+  await page.getByRole('separator').press('ArrowLeft')
+  await aligned()
+  await page.getByRole('region', { name: 'Text' }).screenshot({ path: '../runs/folio-margin.png' })
+  await toggle.uncheck()
+  await expect(page.locator('.marginGuide')).toHaveCount(0)
+  await expect(page.locator('.folio output')).toHaveText('col. 1, l. 20')
+  await toggle.check()
+  await aligned()
+  await expect(page.locator('.marginGuide .newColumn[data-column="3"]')).toHaveCount(1)
+  await page.getByLabel('Library').selectOption('US20040000001A1')
+  await expect(toggle).toHaveCount(0)
+  await expect(page.locator('.marginGuide')).toHaveCount(0)
+})
+
+test('coverage help explains the current count and gaps and dismisses without moving text', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const info = page.getByRole('button', { name: 'Explain citation coverage' })
+  const note = page.getByRole('note', { name: 'Citation coverage' })
+  await expect(info).toBeVisible()
+  const count = (await page.locator('.coverage').innerText()).match(/[0-9,]+/)![0]
+  const before = await page.locator('article h1').boundingBox()
+  await info.click()
+  await expect(note).toContainText(count + ' printed PDF lines')
+  await expect(note).toContainText('check the original PDF')
+  await expect(note).toBeInViewport({ ratio: 0.99 })
+  expect(await page.locator('article h1').boundingBox()).toEqual(before)
+  await page.keyboard.press('Escape')
+  await expect(note).toBeHidden()
+  await info.press('Enter')
+  await expect(note).toBeVisible()
+  await page.locator('article h1').click()
+  await expect(note).toBeHidden()
+})
+
+test('amber gaps explain unmapped text and navigate both ways across reflow', async ({ page }) => {
+  await page.goto('/')
+  const bars = page.locator('.gapBar')
+  const first = bars.first()
+  const info = page.getByRole('button', { name: 'Explain citation coverage' })
+  const help = page.getByRole('note', { name: 'Citation coverage' })
+  const next = help.getByRole('button', { name: 'Next gap' })
+  const prev = help.getByRole('button', { name: 'Previous gap' })
+  await expect(first).toBeAttached()
+  expect(await bars.count()).toBeGreaterThan(2)
+  await expect(page.locator('article .gapBar')).toHaveCount(0)
+  await first.locator('button').click()
+  await expect(help).toContainText('Amber bars')
+  await expect(first).toHaveAttribute('data-active', 'true')
+  await expect(first.locator('button')).toHaveAttribute('title', /Check the original PDF/)
+  await next.click()
+  async function aligned(i: number) {
+    const icon = bars.nth(i).locator('button')
+    await expect(icon).toBeInViewport()
+    await expect(bars.nth(i)).toHaveAttribute('data-active', 'true')
+    await expect
+      .poll(() =>
+        icon.evaluate((el) => {
+          const r = (Array.from(CSS.highlights.get('folioGap')!)[0] as Range).cloneRange()
+          r.collapse(true)
+          return Math.abs(el.getBoundingClientRect().top - r.getBoundingClientRect().top)
+        }),
+      )
+      .toBeLessThan(4)
+  }
+  await aligned(1)
+  await page.getByRole('region', { name: 'Text' }).screenshot({ path: '../runs/gap-guide.png' })
+  await prev.click()
+  await aligned(0)
+  await page.keyboard.press('Escape')
+  await expect(help).toBeHidden()
+  await page.getByTitle('Text size').click()
+  await info.click()
+  await next.click()
+  await aligned(0)
+  await page.keyboard.press('Escape')
+  await page.getByRole('checkbox', { name: 'Margin labels' }).uncheck()
+  await expect(bars).toHaveCount(0)
+  await info.click()
+  await next.click()
+  await aligned(0)
+  await page.keyboard.press('Escape')
+  await page.getByLabel('Library').selectOption('US20040000001A1')
+  await expect(bars).toHaveCount(0)
+  expect(await page.evaluate(() => CSS.highlights.has('folioGap'))).toBe(false)
+})
+
+test('US8429346B1 page 9 distinguishes approximate positions from gaps', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('.coverage')).toBeVisible()
+  const library = page.getByLabel('Library')
+  test.skip(
+    !(await library.locator('option').filter({ hasText: 'US8429346B1' }).count()),
+    'Local fixture absent',
+  )
+  await library.selectOption('US8429346B1')
+  await expect(page.locator('.bar strong')).toHaveText('US8429346B1')
+  await expect(page.locator('.coverage')).toContainText('Partial coverage')
+  await lookup(page, '2:9-10')
+  await expect(page.locator('.folio output')).toHaveText('col. 2, ll. 9-10')
+  const selected = await page.evaluate(() => {
+    const range = Array.from(CSS.highlights.get('folio')!)[0] as Range
+    const selection = getSelection()!
+    selection.removeAllRanges()
+    selection.addRange(range)
+    return range.toString()
+  })
+  expect(selected).toContain('receiving a storage access request, a respective host computer')
+  await expect(page.locator('.folioMark')).toHaveCount(0)
+  await expect(page.locator('.folio output')).toHaveText('col. 2, ll. 9-10')
+  await page.evaluate(() => {
+    const nodes = document.createTreeWalker(
+      document.querySelector('#description-body')!,
+      NodeFilter.SHOW_TEXT,
+    )
+    const phrase = 'the client has access to the shared'
+    while (nodes.nextNode()) {
+      const node = nodes.currentNode
+      const start = node.textContent!.indexOf(phrase)
+      if (start < 0) continue
+      getSelection()!.setBaseAndExtent(node, start, node, start + phrase.length)
+      return
+    }
+    throw Error('Missing disputed passage')
+  })
+  await expect(page.locator('.folio output')).toHaveText('≈ col. 2, l. 15')
+  await expect(page.locator('.marginGuide [data-column="2"][data-line="15"]')).toHaveAttribute(
+    'data-approximate',
+    'true',
+  )
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (s: string) => {
+          ;(window as any).citation = s
+        },
+      },
+    }),
+  )
+  await page.getByTitle('Copy citation').click()
+  expect(await page.evaluate(() => (window as any).citation)).toBe('≈ col. 2, l. 15')
+  await page.getByRole('button', { name: 'Show in PDF' }).click()
+  await expect(page.locator('.folioMark')).toHaveCount(1)
+  for (const [query, count] of [
+    ['2:15', 1],
+    ['2:12', 2],
+    ['2:10-20', 10],
+  ] as const) {
+    await lookup(page, query)
+    await expect(page.locator('.folio output')).toHaveText(
+      query === '2:10-20' ? '≈ col. 2, ll. 10-20' : '≈ col. 2, l. ' + query.slice(2),
+    )
+    await expect(page.locator('.folio')).toContainText('Approximate · ±1 line')
+    await expect(page.locator('.folioMark')).toHaveCount(count)
+  }
+  const passage = await page.evaluate(() => Array.from(CSS.highlights.get('folio')!)[0].toString())
+  expect(passage).toContain('servers are able to promptly retrieve data')
+  expect(passage).toContain('A storage area network can also be logically divided into')
+  await lookup(page, '2:20')
+  await expect(page.locator('.folio output')).toHaveText('col. 2, l. 20')
+})
+
+test('a scan map cannot assign text to a column absent from that page', async ({ page }) => {
+  await page.route('**/folio', async (route) => {
+    const response = await route.fetch()
+    const data = await response.json()
+    data.headers[0].left += 2
+    data.headers[0].right += 2
+    await route.fulfill({ response, json: data })
+  })
+  await page.goto('/')
+  await expect(page.locator('.coverage')).toContainText('does not match the printed column headers')
+  await expect(page.getByLabel('Column and line')).toBeDisabled()
+})
+
+test('office action ranges select text, highlight the PDF and clear stale results', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('.coverage')).toContainText('lines mapped')
+  const output = page.locator('.folio output')
+  const marks = page.locator('.folioMark')
+  const selection = () => page.evaluate(() => getSelection()?.toString() || '')
+  let expected = ''
+  for (const query of [
+    'col. 3, ll. 45-47',
+    'C3L45—47',
+    '(see column 3, lines 45 through 47).',
+    '3:45-47',
+  ]) {
+    await lookup(page, query)
+    await expect(output).toHaveText('col. 3, ll. 45-47')
+    await expect(marks).toHaveCount(3)
+    await expect.poll(selection).not.toBe('')
+    if (!expected)
+      expected = await page.evaluate(() => Array.from(CSS.highlights.get('folio')!)[0].toString())
+    expect(await selection()).toBe(expected)
+    await expect(marks.first()).toBeInViewport()
+  }
+  await lookup(page, 'Col 2, line 67 to Column 3 line 1')
+  await expect(output).toHaveText('col. 2, l. 67-col. 3, l. 1')
+  await expect(marks).toHaveCount(2)
+  await expect.poll(selection).not.toBe('')
+  for (const [query, note] of [
+    ['3:45, 47', 'Enter one range'],
+    ['3:47-45', 'before its start'],
+    ['col. 1 lines 9–10', 'No reliable match'],
+  ]) {
+    await lookup(page, query)
+    await expect(page.locator('.folio')).toContainText(note)
+    await expect(output).toHaveCount(0)
+    await expect(marks).toHaveCount(0)
+    expect(await page.evaluate(() => CSS.highlights.has('folio'))).toBe(false)
+    expect(
+      await page.evaluate(() =>
+        document.querySelector('article')!.contains(getSelection()?.anchorNode ?? null),
+      ),
+    ).toBe(false)
+  }
+})
+
+test('long examiner range retains the approximate qualifier across pages', async ({ page }) => {
+  await page.goto('/')
+  const library = page.getByLabel('Library')
+  await expect(page.locator('.coverage')).toContainText('lines mapped')
+  test.skip(
+    !(await library.locator('option').filter({ hasText: 'US8326735B2' }).count()),
+    'Local fixture absent',
+  )
+  await library.selectOption('US8326735B2')
+  await expect(page.locator('.bar strong')).toHaveText('US8326735B2')
+  await expect(page.locator('.coverage')).toContainText('lines mapped')
+  await lookup(page, 'col. 4, l. 12-col. 5, l. 7')
+  await expect(page.locator('.folio output')).toHaveText('≈ col. 4, l. 12-col. 5, l. 7')
+  await expect(page.locator('.pages figure:has(.folioMark)')).toHaveCount(2)
+  await expect
+    .poll(() => page.evaluate(() => getSelection()?.toString().length ?? 0))
+    .toBeGreaterThan(100)
+})
+
+test('a missing PDF worker ends the citation check even with PDF hidden', async ({ page }) => {
+  await page.route('**/pdf.worker*.mjs', (route) => route.fulfill({ status: 404 }))
+  await page.goto('/')
+  await expect(page.locator('.coverage')).toContainText('The PDF failed to load')
+  await expect(page.getByLabel('Column and line')).toBeDisabled()
+})

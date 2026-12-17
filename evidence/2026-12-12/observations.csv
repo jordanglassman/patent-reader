@@ -1,0 +1,25 @@
+cohort,input,key,uspto,uspto_text_bytes,google,google_text_bytes,edition,title,publicationDate,inventor,abstract,description,claims,declared,numbered,tables_math,listed,decoded_unique,issue
+historical,US1A,US1A,4,0,4,12779,US1A,Locomotive steam-engine for rail and other roads,1836-07-13,John Ruggles,0,12345,0,,0,0,3,3,"missing section, check claims"
+historical,US1000000A,US1000000A,3,0,3,6433,US1000000A,Vehicle-tire.,1911-08-08,Francis H Holton,0,5296,0,,0,0,1,1,"missing section, check claims"
+historical,US2000000A,US2000000A,3,0,3,10734,US2000000A,Vehicle wheel construction,1935-04-30,Ledwinka Joseph,0,10201,0,,0,0,1,1,"missing section, check claims"
+historical,US3000000A,US3000000A,10,0,10,49036,US3000000A,Automatic reading system,1961-09-12,Kenneth R Eldredge,0,47637,0,,0,0,4,4,"missing section, check claims"
+historical,US4000000A,US4000000A,6,0,6,24200,US4000000A,Process for recycling asphalt-aggregate compositions,1976-12-28,Robert L. Mendenhall,1120,19195,1889,10,10,0,1,1,
+historical,US5000000A,US5000000A,17,0,17,73540,US5000000A,Ethanol production by Escherichia coli strains co-expressing Zymomonas PDC and ADH genes,1991-03-19,Lonnie O. Ingram,375,68112,1530,7,7,23,4,4,
+early_app,US20010000001A1,US20010000001A1,6,0,6,33059,US20010000001A1,Solvent mixture for use in a vapor degreaser and method of cleaning an article in a vapor degreaser utilizing said solvent,2001-03-15,Lawrence Clark,713,27150,3538,16,16,7,0,0,check images
+early_app,US20010000002A1,US20010000002A1,23,0,23,82850,US20010000002A1,Process for detecting and correcting a fiber orientation cross direction profile change,2001-03-15,Wolfgang Ruf,838,64228,14317,33,33,30,10,10,
+early_app,2002/0000001,US20020000001,12,0,12,23883,US20020000001A1,"Headwear assembly with reversible crown and detachable, reversible single or dual visor",2002-01-03,Mona Hall McKenzie,1348,17578,3150,7,7,2,8,8,
+early_app,US20030000001A1,US20030000001A1,25,0,25,60676,US20030000001A1,Multi-phase headset for pilots,2003-01-02,Thomas McDonald,1130,40699,16162,73,73,0,16,16,
+early_app,US20040000001A1,US20040000001A1,7,0,7,13077,US20040000001A1,Collapsible swimsuit,2004-01-01,David Holland,263,9564,2150,10,10,0,5,5,
+early_app,https://patents.google.com/patent/US20050000001A1/en,US20050000001A1,16,0,16,32106,US20050000001A1,Novelty jeans,2005-01-06,Tina Goldkind,504,22925,6392,20,20,0,11,11,
+recent_grant,12500000,US12500000,26,0,missing,,US12500000B2,Systems and methods for predicting patient outcome to cancer therapy,2025-12-16,Parag Jain,580,83119,10251,18,18,0,12,0,"check images, check PDFs"
+recent_grant,12550000,US12550000,36,0,missing,,US12550000B2,Method and apparatus for handling segmentation in a wireless communication,2026-02-10,Aneesh Narendra Deshmukh,1068,87288,10947,20,20,2,19,0,"check images, check PDFs"
+recent_grant,12600000,US12600000,15,0,missing,,US12600000B2,Workpiece conveying wheeled platform and working system,2026-04-14,Hiroki Tsuruta,644,27781,4674,6,6,0,9,0,"check images, check PDFs"
+recent_grant,12650000,US12650000,15,0,missing,,US12650000B2,Project path of travel of blade on a motor grader,2026-06-09,Joel D. Banninga,891,53671,8969,20,20,0,6,0,"check images, check PDFs"
+recent_grant,12700000,US12700000,35,0,missing,,US12700000B2,Artificial intelligence (AI) engine for dynamic content distribution and management,2026-08-04,Atul Kumar Agrawal,910,113560,13570,20,20,0,16,0,"check images, check PDFs"
+recent_grant,12750000,US12750000,39,0,missing,,US12750000B2,Synergistic tracking integrated photovoltaic and concentrating cogeneration solar energy harvesting system,2026-09-29,Mithra Sankrithi,1073,107569,20765,20,20,0,21,0,"check images, check PDFs"
+recent_app,US20260000001A1,US20260000001A1,27,0,missing,,US20260000001A1,Assist system for working machine and method of assisting working machine,2026-01-01,Mitsuru SHINOZAKI,937,94493,7012,16,16,0,12,0,"check images, check PDFs"
+recent_app,US20260050000A1,US20260050000A1,37,0,missing,,US20260050000A1,Sample processing and registration system and method,2026-02-19,Sean Cantrell,944,57952,5454,16,16,0,27,0,"check images, check PDFs"
+recent_app,2026/0100000,US20260100000,30,0,missing,,US20260100000A1,Systems and methods for generation and visualization of personalized three-dimensional spectacles models,2026-04-09,Dee Celeste Goldberg,947,97147,12299,20,20,30,13,0,"check images, check PDFs"
+recent_app,US20260150000A1,US20260150000A1,19,0,missing,,US20260150000A1,Tcp traffic latency improvement,2026-05-28,Zhenlei Wang,854,40522,9304,20,20,13,11,0,"check images, check PDFs"
+recent_app,US20260200000A1,US20260200000A1,18,0,missing,,US20260200000A1,Power source enclosure,2026-07-16,Didier Borrego,372,33620,5161,20,20,0,11,0,"check images, check PDFs"
+recent_app,US20260250000A1,US20260250000A1,13,0,missing,,US20260250000A1,Electric Propulsion System Architecture,2026-08-27,James Angelo ELDER,910,39862,6317,20,20,0,5,0,"check images, check PDFs"

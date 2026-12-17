@@ -1,0 +1,91 @@
+# Proposed architecture
+
+**For review.** [M1](ROADMAP.md) has first-pass retrieval evidence. The [M2 offline adapter](NORMALIZATION.md) uses Python and lxml for structured Google Patents HTML. The [M3 service](LOCAL_API.md) uses FastAPI, HTTPX, SQLite and immutable filesystem objects. It reuses the M1 Poppler and Tesseract command-line tools for PDF identity checks and drawing extraction. Review distribution terms before bundling those binaries. Provider reliability remains under review. Design for one local reader and keep deployment choices reversible.
+
+## Local browser implementation
+
+The [M4 reader](READER.md) uses React, strict TypeScript and Vite. FastAPI serves static files alongside the versioned API. Each document revision owns its pane state. On resize the reader restores the relative position in the visible block or page. PDF.js draws nearby pages on demand and releases offscreen canvas buffers. Fonts, icons, the worker and scan decoders ship locally. The text renderer maps known node types to HTML and MathML without injecting provider HTML. Native selection operates on this tree.
+
+The reader builds issue reports locally from the versioned manifest and text diagnostics. It groups repeated warnings and includes representative source paths for reproduction. Clipboard access occurs only on user action. No reporting service is involved.
+
+[M5 selection and copying](web/src/clipboard.ts) uses the browser’s selected range for completed mouse gestures and a separate whole-target range for button actions. Programmatic selections cannot trigger automatic copying. A detached copy removes control elements and internal identifiers. Rich HTML retains MathML and semantic elements. The plain-text path converts math to a linear form and uses browser layout to extract paragraph breaks and table separators. Clipboard writes stay in the browser. The manual copy handler applies only to an unchanged reader-selected range.
+
+## Data flow and ownership
+
+1. **Reader → local API.** Serve built assets and API on one loopback origin. Use Vite during development. Parse a Google Patents URL as an identifier, never as an arbitrary fetch target. Resolve a specific US publication, including kind code when verified. Keep an application publication and its grant distinct.
+2. **Resolver → acquisition.** Check the local manifest first. On a miss, ask provider adapters for individual artifacts. Each returns bytes and provenance or a classified failure. Validate identity against the requested edition before combining sources. Quarantine conflicts. Track pending, ready, confirmed absent and failed states per artifact so the reader can open partial results.
+3. **Acquisition → local storage.** Stream bounded downloads to temporary files, verify format and checksum, then atomically publish immutable files by content hash. Commit references in SQLite after files exist. Record source locator without secrets, retrieval time, identity, media type, digest and validation result. A failed refresh leaves the previous verified revision available.
+4. **Structured source → document model.** Parse into ordered sections, claims, paragraphs, text runs, inline formatting, math, table cells and figure references. Preserve source labels separately from stable node IDs. Bind IDs and text offsets to a revision. Retain original bytes and source locations for audit. Derive HTML, navigation and clipboard output from the same tree. Sanitize markup, disable external entity loading and flag unsupported elements.
+5. **Visual assets → reader.** Serve drawing sheets and PDF bytes locally. Maintain sheet order separately from figure numbers. Render PDF pages on demand. Scope scroll state to each pane and use document anchors for explicit jumps.
+6. **PDF → geometry → citation index.** Record page, crop, rotation, bounds and printed numbering evidence. Align geometric lines to structured text with reversible offsets through whitespace, ligature and hyphen normalization. Store text spans and page rectangles in a shared relation indexed in both directions. Allow multiple spans per line. Suppress uncertain matches. PDF text layers may aid alignment only. Image-only pages remain unmapped until a geometry method is validated.
+
+Key derived artifacts by input digests, schema and processor versions. A verified paragraph label review adds the matching PDF digest to the text revision. The reader resolves both source artifacts before deciding whether that review applies. A PDF change invalidates its geometry and dependent citation index. A text change invalidates the document model and dependent index. Keep original artifacts for offline reprocessing. Start with bounded local processing and move expensive PDF work off the request thread. Add a separate queue only if measured workloads require it.
+
+## M1 source candidates
+
+The [USPTO XML resources](https://www.uspto.gov/learning-and-resources/xml-resources) describe multiple grant and application formats. Use them to identify schema variants. Documentation alone cannot establish per-document access.
+
+| Candidate to test | Evidence needed |
+| --- | --- |
+| Official structured grant and application data, including bulk packages | Coverage by era, identifier lookup, download size, authentication, completeness of claims, markup and image references |
+| Structured publication HTML from permitted providers, including Google Patents if accessible | Stable section boundaries, fidelity against the published record, access terms and repeatability |
+| Official publication PDFs and drawing files or other permitted repositories | Matching edition, page and sheet completeness, latency for recent publications and independent access without viewer scripts |
+| Drawing pages extracted from a verified PDF | Reliable sheet boundaries, legibility and ordering. Report separately from direct drawing downloads |
+
+Prefer verified fidelity and repeatable access over convenience. Test fallback paths independently. Do not silently merge conflicting text. Bound redirects to approved hosts, apply timeouts and respect rate limits. Never bypass access controls.
+
+## Technology choices
+
+| Area | Recommendation and tradeoff | Alternative and trigger |
+| --- | --- | --- |
+| Reader | React with strict TypeScript and Vite suits independent pane state and typed navigation. Use native DOM selection and keep full text mounted to preserve cross-section selection. | Plain TypeScript reduces dependencies if interaction stays simple. Server rendering offers little for a private reader. |
+| API | Python and FastAPI keep processors and typed input validation in one service. Keep retrieval callable independently during M1. | Flask is smaller if the contract stays trivial. A Node backend shares frontend types but complicates use of Python processors. |
+| PDF geometry | Benchmark pdfplumber first on text-layer pages. Compare PyMuPDF for speed, geometry and rendering if needed. Neither choice establishes accurate printed line numbers by itself. | Evaluate a PDFium binding if extraction or rendering falls short. Review native binaries and their notices first. |
+| PDF display | PDF.js provides browser rendering under application control. Test coordinate transforms at multiple zoom levels. | Native browser embedding is simpler but offers less control over highlights and navigation. |
+| Persistence | SQLite indexes identities, revisions and processing states. Local files keep large binaries outside transactions. Verify references after interrupted writes. | Consider PostgreSQL and object storage if concurrent writers or multiple hosts become requirements. |
+| Tests | Pytest for deterministic parser, adapter, cache and mapping tests. Playwright for real browser selection, clipboard and pane interactions. | Add Vitest for complex pure client logic if browser tests become costly. |
+
+## Licensing and public deployment
+
+[PyMuPDF and MuPDF](https://pymupdf.readthedocs.io/en/latest/about.html) offer AGPL and commercial terms. [AGPLv3 section 13](https://choosealicense.com/licenses/agpl-3.0/) addresses offering corresponding source to remote users of a modified covered program. Review the scope of the combined work before distribution or hosting. Do not assume a service boundary resolves it. If those obligations conflict with the intended release, obtain commercial terms or select a suitable alternative.
+
+[pdfplumber](https://github.com/jsvine/pdfplumber) uses MIT terms and [PDF.js](https://github.com/mozilla/pdf.js) uses Apache-2.0. Before adoption, inventory exact versions, transitive dependencies, bundled workers, fonts and native libraries. Preserve required licenses and notices. Review provider permissions for automated access, caching and republication separately from software licenses.
+
+Keep the local service bound to loopback, validate hosts and origins, and avoid logging reading history unnecessarily. Public deployment needs a separate review of user isolation, retention, access controls, abuse limits and untrusted document processing.
+
+## Review decisions
+
+- Use verified PDF sheets as a fallback for missing or incomplete drawing assets. Record page references and avoid duplicate sheets.
+- Generate plain text and sanitized rich HTML from the same selection. Include both in one clipboard operation. Test mathematical formatting in receiving editors, since they may discard markup.
+- Use [Folio’s citation and mapping engines](FOLIO.md) with Patent Reader’s normalized text, local cache and PDF.js viewer. Discover paired column numbers directly in the two numeric header windows of eligible scan pages. Check their sequence, measured gutter marks and correspondence to structured text. Bind the resulting map to the edition and source hashes. See [automatic scan detection](FOLIO.md#automatic-scan-detection). Withhold ambiguous ranges.
+
+- **Older patents.** Apply no date cutoff. Test availability by era in M1. If only the PDF is available, open it and clearly identify missing structured text.
+- **Citation availability.** Show verified mappings wherever possible. Track unmapped spans alongside verified mappings. Display a warning when coverage is partial and identify gaps in affected results while keeping verified links active.
+- **Open source.** Patent Reader will always be open source. Evaluate PyMuPDF on technical merit and license compatibility. The project license has yet to be chosen.
+
+## Open engineering questions
+
+- Which document types and years have reliable structured sources and direct drawings?
+- Which metadata fields and receiving editors should be included in acceptance tests?
+- What latency, cache size and freshness targets fit local use?
+- How well does Folio handle scanned pages, and what dependencies and reuse terms accompany it?
+
+### Drawing navigation
+
+[Local detection](patent_reader/figures.py) reads only digest-checked drawing PNGs with the existing Tesseract installation. It tries upright and quarter-turn orientations until it finds isolated, high-confidence figure labels. No recognized text enters the patent document. Cache detections by image digest and algorithm version. The reader skips reviewed single-figure pages and scans remaining sheets sequentially. Reviewed labels are tied to the PDF digest and personal labels to the revision and page. Both outrank detection. Equal-priority duplicates disable the text jump.
+
+Whitespace between printed labels can separate a row or column of drawings. Fit only when the label sets agree and a single partition yields substantial ink in each region. This heuristic can miss a drawing or include extra content. Retain the complete original image for panning and whole-sheet inspection. [Inline links](web/src/figures.tsx) preserve literal text runs for selection, copying and Folio.
+
+### Representative drawing
+
+Use the matching published PDF cover as evidence. The [cover matcher](patent_reader/representative.py) isolates artwork below the front matter by whitespace and compares it to cached drawing PNGs at several scales and orientations using normalized cross-correlation. It uses existing Poppler, Pillow, NumPy and SciPy dependencies, without OCR or additional downloads. A peak below 0.87 or a lead below 0.10 over the second sheet leaves the choice unresolved. These are heuristic thresholds on the development sample. Cache positive and negative results by immutable document revision and matcher version. Discard late results after five seconds so a slow comparison cannot move the reader after navigation begins.
+
+The viewer opens the original sheet at its natural index. A shared sheet needs a unique detected region covering over 80% of the matched artwork to mark a specific figure. Otherwise identify the sheet only. A direct text jump takes priority over pending cover matching.
+
+## Hosted mode
+
+[Cloud and invitation design](DEPLOYMENT.md) adds an explicit HTTPS-only application factory. A separate SQLite store handles atomic invitation redemption and anonymous browser sessions. The administrative CLI requires server access. Only the local application lists cached editions. Hosted browsers maintain their own Library. The proxy must pass all requests through the hosted access check.
+
+## Hosted administration
+
+The [operator dashboard](DEPLOYMENT.md#administrator-dashboard) is served by the hosted access middleware before reader authentication. Exact HTTPS host and mutation origin checks apply to both. Only a server-side CLI can create a one-time operator link. Its 256-bit random token is replaced atomically with an independent seven-day session using a Secure, HttpOnly, SameSite=Strict host cookie. Store only hashes in a separate SQLite table. The dashboard uses a nonce-based content policy and same-origin calls, with no third-party scripts. It exposes aggregate cache counts and bytes, never the library inventory. Separate reader and operator cookies allow both roles in one browser without either granting the other.

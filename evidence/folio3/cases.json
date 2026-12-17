@@ -1,0 +1,61 @@
+{
+  "processor": "c3599fe798187bc04dde1d6da5662925ff5356934ea6c9cce80ec2ba7bbdd574",
+  "cases": {
+    "US4873700": {
+      "edition": "US4873700A",
+      "pages": 64,
+      "status": "mapped",
+      "cold_s": 3.879,
+      "warm_ms": 0.75
+    },
+    "US5626108": {
+      "edition": "US5626108A",
+      "pages": 28,
+      "status": "no_scan_map",
+      "cold_s": 1.817,
+      "warm_ms": 0.5
+    },
+    "US7008692": {
+      "edition": "US7008692B2",
+      "pages": 10,
+      "status": "mapped",
+      "cold_s": 1.425,
+      "warm_ms": 0.91
+    },
+    "US7780760": {
+      "edition": "US7780760B2",
+      "pages": 13,
+      "status": "mapped",
+      "cold_s": 1.933,
+      "warm_ms": 0.93
+    },
+    "US9037969": {
+      "edition": "US9037969B2",
+      "pages": 18,
+      "status": "mapped",
+      "cold_s": 2.514,
+      "warm_ms": 1.07
+    },
+    "US10050054": {
+      "edition": "US10050054B2",
+      "pages": 87,
+      "status": "mapped",
+      "cold_s": 6.199,
+      "warm_ms": 1.66
+    },
+    "US11166997": {
+      "edition": "US11166997B2",
+      "pages": 18,
+      "status": "mapped",
+      "cold_s": 3.046,
+      "warm_ms": 1.25
+    },
+    "US11845527": {
+      "edition": "US11845527B1",
+      "pages": 26,
+      "status": "mapped",
+      "cold_s": 2.321,
+      "warm_ms": 1.0
+    }
+  }
+}

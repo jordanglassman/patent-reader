@@ -1,0 +1,22 @@
+import { Copy } from 'lucide-react'
+import { createContext, useContext } from 'react'
+
+export type ReuseAction = (id: string, name: string) => void
+export const ReuseContext = createContext<ReuseAction>(() => {})
+
+export function Reuse({ id, name, compact = false }: { id: string; name: string; compact?: boolean }) {
+  const perform = useContext(ReuseContext)
+  return (
+    <span className={compact ? 'reuse compact' : 'reuse'}>
+      <button
+        type="button"
+        title={'Copy ' + name}
+        aria-label={'Copy ' + name}
+        onClick={() => perform(id, name)}
+      >
+        <Copy />
+        {!compact && 'Copy'}
+      </button>
+    </span>
+  )
+}

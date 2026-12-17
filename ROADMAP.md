@@ -1,0 +1,123 @@
+# Implementation roadmap
+
+Documentation review precedes engineering. Each milestone ends with reproducible evidence for the [requirements](SPEC.md). Sample sizes and thresholds below are proposed review targets. M1 repeat checks remain open while work on saved documents proceeds.
+
+## M1 — Validate automated retrieval (R1–R3, R6)
+
+**In progress.** [Pass one findings and remaining checks](RETRIEVAL.md). Automatic drawing extraction matched all 208 manually identified sheets on the development sample. Five records require review under the detector rules. On [50 unseen grants](RETRIEVAL.md#independent-drawing-test--50-additional-us-grants), 46 matched exactly. After [drawing fixes](RETRIEVAL.md#drawing-fixes-and-regression-results), all 74 reference sets match. Validate on new documents. The [structured text audit](RETRIEVAL.md#structured-text-audit) identified grouped cancelled claims and list-based paragraph labels. The [text fidelity review](RETRIEVAL.md#text-fidelity-review--24-records) covers sampled equations, tables, chemical notation, paragraph markers and claim boundaries. The [XML investigation](XML.md) verified two third-party samples and identified a correction certificate affecting a claim. Authenticated USPTO XML testing is deferred. The [first passage comparison](RETRIEVAL.md#passage-comparison--december-12-snapshot) matched 68 of 72 excerpts. Four historical grants lack structured claims, including two with failed passage checks. Retain these gaps in the report and repeat retrieval on two distinct later days.
+
+- Freeze a manifest of at least 24 real US documents with at least six each from recent application publications, recent grants, older grants without paragraph numbers and earlier application publications. Record date windows. Include complex markup, multi-sheet drawings, a verified drawing-free case if available and image-only PDFs. Include a historical grant and verify that its age never prevents retrieval attempts. Record unavailable artifacts separately from failed requests. Add separate malformed and ambiguous input controls.
+- Manually verify expected identity, metadata, section and claim counts, drawing sheets and PDF page counts against published records. Record reference locations and flag anything that cannot be verified.
+- Test the [candidate sources](ARCHITECTURE.md) independently from the intended local environment. Run three uncached passes on separate days within permitted limits. Exercise all three input forms. Record date, provider, authentication prerequisites, request outcome, elapsed time, bytes, digest, retries and fallback per artifact. Exclude secrets.
+- Check actual payloads for wrong editions, error pages, truncated text, missing claims and missing sheets. Compare representative first, middle and final passages with the reference. Report first-attempt and eventual success by provider, artifact and cohort. Disable direct drawing access for a known illustrated case and verify PDF fallback against expected sheet count, order and page references. Report direct and fallback results separately.
+- **Exit check** — Another run can reproduce the report from the manifest and documented setup. Every supported case resolves to the correct edition and retrieves all expected artifacts in all three passes without manual intervention or the Google drawing viewer. Invalid controls never silently resolve. Report all failures against the original manifest. If the target fails, investigate alternatives or submit explicit coverage gaps for review before proceeding. A passing sample does not establish universal reliability.
+
+## M2 — Normalize structured documents (R5–R6)
+
+**Offline HTML adapter implemented.** [Reproduction and limitations](NORMALIZATION.md) · [24-record report](evidence/2026-12-12/normalization.csv). XML remains experimental.
+
+- Run offline Pytest fixtures for each supported source format. Compare ordered sections, exact claim labels and text, paragraph numbers, subscripts, superscripts, equations and table spans with reviewed expectations.
+- [x] Verify recurring paragraph numbering against complete printed sequences. [Offline checks](test_paragraph_labels.py) cover two early publications, six indented labels in US20260100000A1, incomplete readings, conflicts and cache replay.
+- [x] [Replay US2000000A](test_historical.py) against the reviewed drawing-first PDF. Verify all three claim boundaries, preserve both fragments of claim 2 and link its omission warning to PDF page 3.
+- Demonstrate that missing text, malformed markup and conflicting identities produce explicit diagnostics. A PDF-only input produces no specification or claims.
+
+## M3 — Local API and cache (R1–R4)
+
+**Implemented and tested locally.** [API and cache guide](LOCAL_API.md) · [Restart results](evidence/2026-12-12/cache.csv). Two offline processes each verified 32 assets across three editions.
+
+- Open equivalent identifiers and verify one cached revision. Open a related grant and application and verify separate records. Restart offline and reopen all cached assets with zero upstream requests.
+- Simulate interrupted writes, corruption and a failed drawing request. Verify no broken revision appears complete, retries recover missing assets and processor version changes rebuild affected outputs.
+
+## M4 — Working reader (R3, R5, R7–R8)
+
+- [x] [Random opening tests](web/tests/random.spec.ts) check the 50/40/10 grant, recent application and older application split, ordinary submission, cached-only offline choices and retry after failure. [Rebuild the test pool](build_random_editions.py) from the public retrieval snapshots with `python build_random_editions.py`. [Evidence checks](test_random_editions.py) require a matching dated edition or a dated publication record with the exact edition link. The personal Library is excluded from the distributable pool.
+
+
+**Implemented and tested in Chrome.** [Reader setup and results](READER.md) · [Browser checks](web/tests/reader.spec.ts).
+
+- In Playwright, open a cached record offline, select across paragraphs and compare rendered structure with the reviewed fixture. Verify the default 60/40 Text and Drawings split and that PDF opens from its unselected toolbar button. Check drawing order and PDF page access. [PDF viewer checks](web/tests/pages.spec.ts) cover dragging at fit and enlarged sizes, focused wheel zoom, click to advance, page controls, continuous scrolling and page retention in three-, two- and one-pane layouts. Verify one-sheet navigation, a shared sheet with distinct figure targets, lettered figures, unmapped sheets, image retry, focused wheel zoom, dragging at initial and enlarged sizes without advancing and Fit in one-, two- and three-pane layouts.
+- Scroll and resize each pane independently. Verify the other panes retain their anchors. From the end of a long description, use persistent controls to reach each section, a description heading and a specified claim.
+- Switch between a grant and a publication. Verify both number formats and the Google Patents link match the open edition, including leading zeros.
+
+### Reader issue reporting (R12)
+
+- Verify plain-language warnings and copy the report for the archived US20230008565A1 revision. Check the corrected revision separately for verified labels, MathML layout and removal of the resolved warnings. Check the inferred labels, three MathML element types, diagnostic totals, revision and source locations. Verify that a failed lookup omits URL parameters and the previous edition. Deny clipboard access and verify the report is selected for manual copying.
+
+## M5 — Selection and copying (R9)
+
+**Implemented.** [Reader controls](READER.md#select-and-copy) and [browser tests](web/tests/reuse.spec.ts) cover selection, both clipboard formats and failure handling. Tested with a private clipboard and Chrome editing surfaces. Desktop applications remain unverified.
+
+- For numbered and unnumbered paragraphs, first, middle and last claims, all claims, description and remaining sections, verify a single click copies the entire target. Check automatic copying on mouse release and double-click. Confirm canceled drags and plain clicks leave the clipboard untouched. Compare browser selection and pasted plain text with reviewed outputs including numbering and breaks.
+- Paste the same copy into plain and rich text editors. Verify equations, subscript and superscript placement and table structure in rich text. Check the warning when only plain text is available.
+- Deny clipboard access and verify visible feedback and usable manual selection.
+
+## M6 — Integrate Folio and verify citations (R10–R11)
+
+**Integrated locally, wider validation open.** [Folio source, coverage and verification](FOLIO.md). Automatic header detection replaces the five-file list for supported scans. Existing PDF text layers can still be used. The [first blind pilot](evidence/folio1/README.md) established a baseline on 13 grants. Both ambiguous markers passed follow-up review. The [snapshot regression](evidence/folio1/review.mjs) now covers all three previously withheld lines and the 2320 × 3408 layout in US6148757A and US6685887B1. The [blind follow-up](evidence/folio2/README.md) covered 16 new grants. The [claim replay](evidence/folio2/README.md#claim-recovery-replay) recovered four qualified ranges and two short-sheet ranges. Preserve the original blind scores. The [older grant replay](evidence/folio2/README.md#older-grant-replay) restored three shifted paper scans. The [layout replay](evidence/folio2/README.md#layout-replay) recovered the final seven probes, with approximate coordinates for the equation and two table rows. The [third blind sample](evidence/folio3/README.md) matched 16/35 lines and 7/16 ranges. The [multi-digit replay](evidence/folio3/README.md#multi-digit-header-and-alignment-replay) recovered all eight historical lines and reached 34/35 lines and 15/16 ranges. US11166997B2 26:21 remains ambiguous. The [fourth blind sample](evidence/folio4/README.md) matched 27/44 lines and 13/20 ranges across 20 fresh grants. The [alignment replay](evidence/folio4/README.md#alignment-replay) recovered 13 claim lines, two formulas and two table rows. All 44 lines and 20 ranges matched, including eight qualified lines and two qualified ranges. Keep the blind results separate and test new layouts independently.
+
+- [Automatic detection checks](test_folio_headers.py) cover new grant US12650000B2 from a clean snapshot replay, cached reopening, ambiguous header digits, sequence gaps, rotations, crop and scale mismatches. Verify that no column is supplied by page position alone and that unsupported PDFs can fall back to the electronic mapper.
+
+- Review licensing, assumptions, dependencies and coordinate conventions. Plan to reuse Folio in full. Compare standalone and integrated behavior on independently annotated pages. Document any required deviations and benchmark geometry libraries on the same pages.
+- Regression check for US8429346B1 page 9 — keep 2:9–10 and 2:20 high confidence, allow approximate lookup at 2:10–20, show both neighboring rows for 2:12 and preserve ≈ on copied selections. Reject discontinuous matches. Run the geometry test even without the grant cache.
+- [Office-action input tests](web/tests/citationInput.unit.mjs) check equivalent single-line, single-column and cross-column formats and reject ambiguous inputs. In Chrome verify selection and PDF highlights for both examiner examples, including approximate results, repeated entry and clearing errors.
+- Verify that the margin guide starts on, follows the mapped character through font and pane changes, omits unverified labels, and toggles independently of lookup and copying. See [browser checks](web/tests/folio.spec.ts).
+- Test both directions on held-out examples including column breaks, page transitions, hyphenation, repeated text and rotated or scanned pages. Verify printed labels, HTML spans and PDF highlights after zoom and resize.
+- Test a partially mapped document in both directions. Verify the coverage explanation is accessible by mouse and keyboard. Check amber bars and warning buttons, forward and backward gap navigation, reflow and cleanup on edition changes. Verify a visible coverage warning, working links on either side of a gap and an explicit gap marker for a range spanning it. Confirm a fully mapped document shows no partial coverage warning. Publish correct, incorrect and unavailable counts by document type. Require zero incorrect reported coordinates on the reviewed set, successful round trips for known mappable cases and explicit abstention on ambiguous fixtures. Block release of mapping for failing cases.
+
+## M7 — Local release review (R1–R11)
+
+- Repeat the live retrieval matrix and run the offline and browser suites from a clean local setup. Verify loopback-only access, documented startup, cache removal and recovery.
+- Verify that the selected open-source license is compatible with Folio and bundled dependencies. Publish measured coverage, limitations, dependency notices and source restrictions. Public deployment requires a separate decision and the reviews in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Deferred backlog
+
+### International coverage
+
+- [x] Distinguish recognizable foreign identifiers from malformed US input. Verify CN109797436B with Google Patents search parameters and no external retrieval.
+- [ ] Evaluate non-US retrieval and document formats separately before enabling international editions.
+
+### Historical documents
+
+The current fallback uses evidence about the file, with no publication date cutoff. [Offline regressions](test_historical.py) cover five unrecognized headers, verified and conflicting editions and invalid downloads. [Browser checks](web/tests/reader.spec.ts) cover the dated explanation and isolated preview.
+
+- [ ] Validate historical patent numbers and publication dates across drawing-first and other cover layouts. Test unseen editions, conflicting identifiers and unreadable headers.
+- [ ] Identify drawings on unnumbered and mixed-layout sheets, including first-page drawings. Check page coverage independently.
+- [ ] Establish embedded claim boundaries and distinguish absent abstracts from incomplete electronic sources. Verify signatures, continuations and ambiguous numbering against the published document.
+- [ ] Measure transcription gaps and provide passage-level warnings and PDF links. Preserve structured wording and never derive specification or claim text from OCR.
+- [ ] Support historical citations where independently verifiable, including page navigation when printed line coordinates are unavailable.
+- [ ] Test across eras before generalizing. Keep the US2000000A exception limited to reviewed artifacts.
+
+### Automatic figure navigation
+
+- [x] Open at the representative drawing without duplicating it. [Cover tests](test_representative.py) check verified PDF examples, rotation, duplicate art and failure handling. [Browser tests](web/tests/drawings.spec.ts) check the badge, sheet order, shared figures and fallback. The initial 16-document development replay found 11 clear sheet matches and left five unmarked. Test additional layouts and near-duplicate drawings independently.
+
+- [x] Recognize printed figure labels, including lettered figures, and locate each figure on its drawing sheet. Verify that selecting FIG. 4A and FIG. 4B on a shared sheet centers and fits each figure separately. Preserve manual labels and fall back to the whole sheet when the figure bounds are uncertain. [Browser checks](web/tests/drawings.spec.ts) cover synthetic 4A/4B and [local drawing checks](test_figures.py) cover US8429346B1 and sideways labels in US20230008565A1.
+- [ ] Measure missed labels, wrong labels and clipped bounds on unseen sheets, including mixed orientations, handwritten labels and irregular layouts.
+
+### Cache management and privacy
+
+These ideas are saved for later review. No milestone is assigned.
+
+- [ ] Move the cache to a permanent application data directory and preserve existing documents during migration.
+- [ ] Add Library controls to delete individual documents or multiple documents at once.
+- [ ] Show the disk space used by the active cache.
+- [ ] Add a button to refresh a document from its sources while retaining the last usable revision if retrieval fails.
+- [ ] Offer a private session that leaves no persistent document cache or reading history in Patent Reader.
+
+### Random testing
+
+- [ ] Refresh the [dated application sample](evidence/random-applications.json) as new publication weeks become available. Verify exact edition and publication date anonymously, pin the HTML digest, rebuild both pools and check drawing extraction on newly published applications.
+- [x] [100 recent publications](evidence/recent100/README.md) tested end to end through the local reader service and cover matcher. Repeat on an independent sample after further changes.
+- [ ] Resolve the remaining list-label layouts, inline chemical structures and equation formatting. Improve recognition of unnumbered drawing sheets and cover matches without lowering identity or sequence checks.
+
+## Cloud rollout (R13)
+
+- [ ] After initial Lightsail setup, replace the temporary Ubuntu SSH authorization with limited deployment access. Verify the replacement and independent operator access before removing the temporary key.
+- [x] Test single-use Level 6 invitations, Level 7 pause, session renewal, revocation, protected assets and browser-local libraries on loopback HTTPS.
+- [x] Install release `5bdd5f3e71c8` on Ubuntu 24.04 Lightsail. Verify US20260380856A1 from saved files and fresh public retrieval through temporary loopback HTTPS. Check private admission, protected assets, single-use links and revocation.
+- [x] Validate Linux font support for Folio and printed paragraph checks against reviewed scans. The Ubuntu private preview passed grant, publication and warm-cache checks with Liberation Serif. See [deployment](DEPLOYMENT.md).
+- [ ] Investigate remaining differences in width matching between Liberation Serif and Times New Roman on reviewed scans. Preserve confidence and rejection checks.
+- [x] Configure citedref.com and www on Lightsail with HTTPS, a dedicated service account and automatic startup. Verified external HTTPS, single-use invitations and Folio PDF highlights in Chrome.
+- [ ] [Personal cloud launch](DEPLOYMENT.md) after domain selection, service setup, HTTPS, traffic controls, backup and privacy review.
+- [x] Deploy the [administrator dashboard](DEPLOYMENT.md#administrator-dashboard). Verify that reader credentials cannot grant operator access, setup links expire, copying works, pause preserves recognized browsers, and revocation and operator logout take effect immediately.
+- [ ] Evaluate invite-only pilot, additional admission levels and configurable limits after personal use.

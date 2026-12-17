@@ -1,0 +1,89 @@
+# Offline document normalization
+
+M2 currently accepts structured Google Patents HTML and an exact resolved US edition. The [snapshot report](evidence/2026-12-12/normalization.csv) covers the December 12 retrieval pass. This step has no network or account dependency. [XML](XML.md) remains experimental. PDF input alone yields a diagnostic and no sections.
+
+## Reproduce locally
+
+Use Python 3.12 and install the development requirements in a virtual environment. With the original private snapshot present, run from the repository root.
+
+```sh
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+python -m patent_reader.normalize runs/20261212T193126Z evidence/2026-12-12 runs/normalized > runs/normalized.csv
+diff -u evidence/2026-12-12/normalization-v3.csv runs/normalized.csv
+```
+
+The tests include synthetic controls. Snapshot tests skip when the local snapshot directory is absent. A fresh retrieval needs its own matching evidence directory. The batch command reads resolved rows in observations.csv and checks each available HTML file against requests.jsonl. It stops on a digest mismatch or unresolved record. A missing file yields a diagnostic. Use a separate output directory for each run. Only the summary belongs in version control.
+
+## Reading the model
+
+[Document and Node](patent_reader/model.py) serialize to schema 1 JSON. The revision combines the adapter version and HTML SHA-256. A missing source has no digest and cannot be used as a verified revision. Scope node IDs to edition, revision and schema. Source paths refer to the parsed tree. Retain original bytes for audit.
+
+- Traverse sections and children in order. Text nodes preserve Unicode and whitespace. Treat all values as untrusted data. Render recognized node types only. The content helper concatenates text for auditing and loses layout, including fractions and table boundaries.
+- Use the claim label for lookup. Claim text already includes visible numbering. Keep grouped cancellations together. The source for US20050000001A1 has 20 blocks and ends at claim 22.
+- Paragraph labels come from explicit markers or reviewed list patterns. Grant paragraph IDs do not establish printed numbering. Keep the source spelling. Show a label once. Preserve repeated inline prefixes and exact hidden copies as attributes for audit. Check warnings before relying on ambiguous numbering.
+- Diagnostics identify a section, source location or edition. Conflicting identities yield no sections. Missing or duplicated sections leave other unambiguous sections available. HTML recovery catches some malformed inputs. A clean parse alone cannot establish completeness or legal accuracy.
+
+## Evidence and limits
+
+All 64 available section bodies across 24 records matched the saved HTML after restoring separated labels and folding whitespace. All 392 claim blocks matched by raw label and whitespace-normalized text. Checks cover 982 labeled paragraphs, 18 math trees, three tables, headings and inline scripts. Seven list-based labels and 150 inline prefixes retain review warnings. The adapter separated 162 hidden label copies.
+
+These comparisons measure transcription from HTML. The independent [PDF passage review](RETRIEVAL.md#passage-comparison--december-12-snapshot) still has four failures out of 72 checks. US1A, US1000000A, US2000000A and US3000000A lack separate abstract and claims sections. Preserve the supplied description and consult the published PDF. Never infer claim boundaries from prose. Correction certificates are not applied automatically. Repeat retrieval on two later dates remains part of M1.
+
+## Underline support
+
+The google-html-2 adapter preserves inline underlines. The four underlined initials in US8734792B2 previously produced unsupported element warnings. Opening an older cached revision rebuilds the text from stored HTML. The [version 2 report](evidence/2026-12-12/normalization-v2.csv) preserves the original 24-record counts and warnings with updated processor identifiers.
+
+## Radar publication regression
+
+The [version 3 comparison](evidence/2026-12-12/normalization-v3.csv) keeps the original 24-record counts and warnings. US20230008565A1 is a separate local regression. Its archived revision b41c5b4e5fda48713bd9c17a76af125378ced2f2aa8c8b11857c525cb71cbfef had 92 mstyle, eight malignmark and seven maligngroup diagnostics, plus two inferred label warnings.
+
+Visual review of PDF page 75 (printed page 20, right column) confirmed [0294] and [0295] between [0293] and [0296]. [Review evidence](patent_reader/reviewed_labels.py) binds printed labels to edition, both artifact digests, source list IDs and page. A missing or different PDF or changed HTML restores the provisional status. Source text still comes exclusively from HTML. The HTML-only batch command cannot apply PDF-specific reviews.
+
+The renderer interprets leading group markers in table cells, empty subscript bases, display styling and explicit fences. It unwraps figure links inside equations without changing the stored source tree. Unrecognized alignment contexts and unsupported styling retain a review diagnostic. All 121 equation text sequences were checked against the archived HTML. Visual spot checks included Expression 15 (PDF page 65) and F5 (page 78). This is not a complete mathematical or typographic verification of every printed formula.
+
+## Multi-page list regression
+
+For US20230176187A1 the archived revision fa3546397d1fd93f51785910be67d37bdecfea04b42546731495c7be502dbbf1 reported 16 list labels. Visual checks against the exact PDF confirmed the following locations.
+
+| PDF page | Printed page | Right column |
+| --- | --- | --- |
+| 19 | 4 | [0053] through [0058] |
+| 21 | 6 | [0079] through [0085] and [0087] through [0089] |
+
+Both [0079] and [0080] repeat the same definition in print. Preserve both. Paragraph [0086] has its own explicit marker. The five unnumbered source list items among [0087] through [0089] carry equations and trailing prose. Retain them in their verified paragraphs, with the original text runs and source locations. Each reviewed label records its own PDF page. The text revision includes a digest of the review so that changes to labels, page references or continuation assignments invalidate the derived text.
+
+### US20010000001A1 paragraph prefixes
+
+The archived revision `119c01851d5a984e5657fe54528b38cb17231bbf646ec31f9b377aa7fe5d6415` reported 37 inline prefixes. Each HTML paragraph carries a marker such as `[1]` and begins with a matching prefix such as `1. `. Visual inspection of every paragraph start found a single four-digit bracketed number in print.
+
+| PDF page | Printed paragraph starts |
+| --- | --- |
+| 2 | [0001]–[0009] |
+| 3 | [0010]–[0022] |
+| 4 | [0023]–[0030] |
+| 5 | [0031]–[0037] |
+
+[Reviewed labels](patent_reader/reviewed_labels.py) bind the correction to the edition, both artifact digests and each source element ID. Display and copy the printed label once. Keep the original marker in `source_label`, the literal prefix in `inline_prefix` and the printed evidence location in `pdf_page`. Other source pairs retain the diagnostic pending review. The [regression](test_normalization.py) compares paragraph children and checks the warning returns for changed inputs.
+
+### Automatic checks for inline prefixes and list labels
+
+The reader now runs a [printed-label check](patent_reader/paragraph_labels.py) on unresolved US A1/A9 paragraph warnings after structured HTML normalization. Exact manual reviews still take precedence. A standalone HTML replay has no PDF evidence and keeps its warnings.
+
+The checker compares bracket and digit shapes only in the column margins and measured list indents of supported unrotated, single-image publication scans. The supported native sizes are 2320 × 3408, 2550 × 3300 and 2560 × 3300. It uses Poppler and the same local bold digit templates (Times New Roman or Liberation Serif) as the grant header reader. No prose, formula or claim comes from this comparison.
+
+Require the entire ordered sequence of printed four-digit labels to agree with the structured paragraph numbers. Require at least three labels. An inline prefix must repeat consistently throughout the numbered paragraphs. An inferred list label must already fill a gap between explicit markers. Keep provisional diagnostics for missing or conflicting evidence, ambiguous list continuations or unsupported layouts. Retain source labels, prefixes, PDF page numbers and unrelated warnings. Cache the comparison by HTML, PDF and bold font digests and verifier version. Failed tool runs remain retryable.
+
+The [offline tests](test_paragraph_labels.py) replay 37 and 113 inline prefixes without manual evidence. For US20260100000A1 the original cache revision `457603c37b8168e966556b353fcc52f55ea69409a8371cd2b229c810a0e4d4bb` contained six provisional labels. All 157 printed labels matched. Visual review confirmed [0081] and [0083] on PDF page 20, [0088], [0089] and [0096] on page 21, and [0110] on page 23. These page references are test evidence only.
+
+### US2000000A drawing-first grant
+
+The saved revision `f225b1f2f274e6c48bb0dab30cd797f6a90ad8c9c6c63740c8073a3acbf43f5f` had the published HTML but no accepted PDF. The [retrieval log](evidence/2026-12-12/requests.jsonl) records the three-page USPTO scan. Visual review confirmed the drawing on page 1, the same patent number and April 30, 1935 date on pages 1 and 2, the three-claim count on page 2 and all claim boundaries on page 3. There is no separate abstract.
+
+The original snapshot and the reported HTML have different digests but identical description text. Each puts the preamble, three claims and signature in the description. [Review evidence](patent_reader/historical.py) binds the section split to the edition, reviewed HTML and PDF digests and expected source structure. Keep the preamble and signature outside the numbered claim blocks. Claim 2 spans two source paragraphs and omits material present in the right column of PDF page 3. Preserve both fragments and warn that the electronic claim is incomplete. Other transcription errors remain, including in the front matter. Do not reconstruct prose from the scan.
+
+The [regression tests](test_historical.py) check recovery of the original cached revision, the exact source runs, retained warnings and negative controls. The HTML-only M2 snapshot report remains unchanged.
+
+## Recent application regression sample
+
+[Version 4 checks](evidence/recent100/README.md) cover dotted claim ranges and MathML padding. Preserve unconfirmed trailing lists as ordinary items. The second printed-label verifier supports deeper indentation and lower rows, and only promotes terminal items when every printed paragraph agrees. Missing, duplicated or out-of-order readings cannot clear existing diagnostics.

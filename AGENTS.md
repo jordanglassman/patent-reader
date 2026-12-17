@@ -1,0 +1,23 @@
+# Working on Patent Reader
+
+Read [SPEC.md](SPEC.md) and the current [milestone](ROADMAP.md) before changing behavior. [ARCHITECTURE.md](ARCHITECTURE.md) records proposals pending review. M1 retrieval validation remains open. M2 uses [offline snapshots](NORMALIZATION.md). See [local API setup](LOCAL_API.md) for M3.
+
+## Account isolation
+
+Never use employer-linked accounts, sessions, credentials or API keys for this project. Keep ODP offline. Do not prompt for credentials, inspect saved logins or attempt sign-in. Revisit authenticated access only after the user explicitly approves a separate personal account. Public retrieval must remain anonymous.
+
+## Evidence and accuracy
+
+- Never fabricate patent text, metadata, or citation coordinates. Keep missing, conflicting and unverified data explicit. Never silently substitute a related publication.
+- Use structured electronic sources for document text. Never OCR PDFs for specification or claims. Apply no artificial date cutoff. Warn about partial citation coverage while preserving verified links. Keep printed coordinates independent of browser layout.
+- Preserve artifact provenance. Use verified excerpts and manually checked coordinates for reference tests. Label synthetic structural cases clearly and keep them separate from real records.
+- Treat every source as unverified until tested. Respect access terms and limits. Keep credentials, personal caches and unapproved source artifacts out of Git.
+
+## Engineering conventions
+
+- Keep provider adapters, parsing, document model, storage, PDF geometry, citation alignment, API and reader independently testable. Keep provider markup out of UI components and HTTP handlers out of parsers.
+- Prefer maintained, well-established libraries. Patent Reader must remain open source. Check license compatibility, dependencies and maintenance before adoption. Record consequential tradeoffs in the architecture.
+- For the proposed stack, use strict TypeScript, PascalCase components, camelCase functions and typed Python with snake_case functions. Validate external data at boundaries. Define one versioned API contract and test client compatibility.
+- Keep transformations deterministic. Make errors specific to the artifact and processing stage. Invalidate derived data when inputs or algorithms change.
+- Add automated tests with every document processing change. Cover fidelity, partial inputs, malformed records and regressions. Run offline tests separately from opt-in live retrieval checks. Use browser tests for selection, clipboard, navigation and pane behavior.
+- Update requirements, design decisions, acceptance criteria and [NITS.md](NITS.md) as scope evolves. Report tests run, failures and unverified assumptions. Defer Folio integration to M6. Plan to reuse Folio in full and document concrete reasons for any exceptions.

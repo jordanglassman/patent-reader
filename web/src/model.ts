@@ -1,0 +1,106 @@
+export interface Block {
+  source_path: string
+  kind: string
+  id: string
+  text: string
+  label: string | null
+  attributes: Record<string, string>
+  children: Block[]
+}
+export interface DocumentTree {
+  edition: string
+  schema: number
+  sections: Block[]
+  diagnostics: { code: string; location: string }[]
+}
+export interface Sheet {
+  page: number
+  printed: [number, number] | null
+  href: string
+}
+export interface Manifest {
+  edition: string
+  revision: string
+  complete: boolean
+  status: Record<string, string>
+  errors: Record<string, string>
+  metadata?: {
+    title: string | null
+    inventors: string[]
+    publication_date: string | null
+    application_number?: string | null
+    filing_date?: string | null
+    applicants?: string[]
+    applicant_from_filing?: boolean
+    application_publication_date?: string | null
+    grant_date?: string | null
+  }
+  html?: { url: string }
+  pdf?: { sha256: string; href: string; url: string }
+  preview?: { sha256: string; href: string; url: string }
+  text?: { version: string; href: string; warnings: string[] }
+  drawings?: { sheets: Sheet[]; warning: string }
+}
+export class RequestFailure extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly detail: string,
+    readonly foreignPublication?: string,
+  ) {
+    super(message)
+  }
+}
+export async function read<T>(url: string, body?: object, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(url, {
+    signal,
+    ...(body
+      ? {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        }
+      : {}),
+  })
+  if (!response.ok) {
+    const messages: Record<number, string> = {
+      404: 'This edition is not cached. Choose a saved document or start the server in online mode.',
+      422: 'Check the US number or Google Patents URL. Include the kind code for ambiguous editions.',
+      502: 'Could not verify this edition with the available sources.',
+    }
+    const detail = (await response.json().catch(() => null))?.detail
+    if (
+      response.status === 422 &&
+      detail?.code === 'non_us' &&
+      typeof detail.publication === 'string' &&
+      /^(?!US)[A-Z]{2}\d{1,20}(?:[A-Z]\d?)?$/.test(detail.publication)
+    ) {
+      const id = detail.publication
+      const description = id.startsWith('CN') ? 'a Chinese patent document' : 'a non-US patent document'
+      throw new RequestFailure(
+        id + ' is ' + description + '. Patent Reader currently supports only US patents and published US applications.',
+        422,
+        'non_us',
+        id,
+      )
+    }
+    const codes =
+      detail && typeof detail === 'object' && !Array.isArray(detail)
+        ? Object.entries(detail)
+            .filter(
+              ([key, value]) =>
+                ['html', 'pdf', 'drawings'].includes(key) &&
+                typeof value === 'string' &&
+                /^[a-z_]+$/i.test(value),
+            )
+            .map(([key, value]) => key + '=' + value)
+            .join(', ')
+        : ''
+    throw new RequestFailure(
+      messages[response.status] ?? 'Could not load this resource. Reopen the document to retry.',
+      response.status,
+      codes,
+    )
+  }
+  return response.json()
+}

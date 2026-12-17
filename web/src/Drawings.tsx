@@ -1,0 +1,339 @@
+import { useLayoutEffect, useRef, useState } from 'react'
+import { ExternalLink, Maximize, Minus, Plus, Pencil } from 'lucide-react'
+import type { Manifest, Sheet } from './model'
+import { useCover, coverTarget, type Cover, type Figures, type Target } from './figures'
+import { IssueBanner } from './IssueBanner'
+import { limitZoom, wheelZoom, ViewerNavigation } from './ViewerControls'
+import './drawings.css'
+
+type Props = { doc: Manifest; figures: Figures; request?: { item: Target } }
+export function Drawings({ doc, figures, request }: Props) {
+  const cover = useCover(doc)
+  const sheets = doc.drawings?.sheets
+  if (!sheets?.length)
+    return (
+      <div className="notice">
+        {doc.status.drawings === 'confirmed_absent'
+          ? 'No drawing sheets in this edition.'
+          : 'No verified sheets available. Check the PDF.'}
+      </div>
+    )
+  if (cover === undefined && !request)
+    return (
+      <div className="notice" role="status">
+        Matching the cover drawing…
+      </div>
+    )
+  return (
+    <Gallery cover={cover ?? null} doc={doc} sheets={sheets} figures={figures} request={request} />
+  )
+}
+
+function Gallery({
+  doc,
+  sheets,
+  figures,
+  request,
+  cover,
+}: Props & { sheets: Sheet[]; cover: Cover | null }) {
+  const { reviewed: labels, personal, entries, save } = figures
+  const representative = coverTarget(entries, cover)
+  const [focus, setFocus] = useState(!!cover)
+  const [index, setIndex] = useState(() =>
+    Math.max(
+      0,
+      sheets.findIndex((s) => s.page === cover?.page),
+    ),
+  )
+  const [label, setLabel] = useState<number>()
+  const [zoom, setZoom] = useState(100)
+  const [aspect, setAspect] = useState(8.5 / 11)
+  const [failed, setFailed] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [saveError, setSaveError] = useState(false)
+  const stage = useRef<HTMLDivElement>(null)
+  const drag = useRef({ x: 0, y: 0, left: 0, top: 0, moved: false })
+  const [pan, setPan] = useState({ x: 0, y: 0 })
+  function reset() {
+    setFocus(false)
+    setZoom(100)
+    setPan({ x: 0, y: 0 })
+  }
+  const sheet = sheets[index]
+  const current = index + '-' + (label ?? representative?.j ?? 0)
+  function go(i: number, j?: number) {
+    if (i < 0 || i >= sheets.length) return
+    setIndex(i)
+    setLabel(j ?? 0)
+    if (j === undefined || !entries.find((item) => item.i === i && item.j === j)?.box) reset()
+    if (j !== undefined) setFocus(true)
+    setFailed(false)
+    setEditing(false)
+    setSaveError(false)
+  }
+  useLayoutEffect(() => {
+    if (request) go(request.item.i, request.item.j)
+  }, [request])
+  const active = entries.find((item) => item.id === current)!
+  const onCover = cover?.page === sheet.page
+  const showBadge = onCover && (!representative || representative.id === current)
+  const box = label === undefined && !representative ? null : active.box
+  useLayoutEffect(() => {
+    if (!focus || !box) return
+    const [x, y, w, h] = box
+    const el = stage.current!
+    function center() {
+      const width = el.clientWidth - 12,
+        height = el.clientHeight - 12
+      if (width <= 0 || height <= 0) return
+      const base = Math.min(width, height * aspect)
+      const scale = limitZoom(Math.floor((100 * Math.min(width / w, (height * aspect) / h)) / base))
+      setZoom(scale)
+      setPan({
+        x: ((0.5 - x - w / 2) * base * scale) / 100,
+        y: ((0.5 - y - h / 2) * base * scale) / 100 / aspect,
+      })
+    }
+    center()
+    const observer = new ResizeObserver(center)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [box, aspect, focus])
+  function changeZoom(next: number) {
+    setFocus(false)
+    setPan((p) => ({ x: (p.x * next) / zoom, y: (p.y * next) / zoom }))
+    setZoom(next)
+  }
+  useLayoutEffect(() => {
+    const el = stage.current!
+    function wheel(event: WheelEvent) {
+      const image = event.target
+      if (!(image instanceof HTMLImageElement)) return
+      const next = wheelZoom(event, zoom)
+      if (next === zoom) return
+      const rect = image.getBoundingClientRect()
+      // Keep the point beneath the cursor fixed as the sheet scales about its center.
+      const viewport = el.getBoundingClientRect()
+      const ratio = next / zoom
+      setPan({
+        x:
+          event.clientX -
+          viewport.left -
+          viewport.width / 2 -
+          (event.clientX - rect.left - rect.width / 2) * ratio,
+        y:
+          event.clientY -
+          viewport.top -
+          viewport.height / 2 -
+          (event.clientY - rect.top - rect.height / 2) * ratio,
+      })
+      setFocus(false)
+      setZoom(next)
+    }
+    // React delegates wheel events passively. Cancel scrolling only for drawing zoom.
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => el.removeEventListener('wheel', wheel)
+  }, [zoom])
+  const last = index === sheets.length - 1
+  const caption = sheet.printed
+    ? 'Sheet ' + sheet.printed.join(' of ')
+    : 'Drawing ' + (index + 1) + ' of ' + sheets.length
+  return (
+    <figure
+      className="gallery"
+      onKeyDown={(e) => {
+        if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) return
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          e.preventDefault()
+          go(index + (e.key === 'ArrowRight' ? 1 : -1))
+        }
+      }}
+    >
+      <div className="tools drawingTools">
+        <button
+          title="Zoom out"
+          disabled={zoom <= 50}
+          onClick={() => changeZoom(limitZoom(zoom - 25))}
+        >
+          <Minus />
+        </button>
+        <span className="percent">{zoom}%</span>
+        <button
+          title="Zoom in"
+          disabled={zoom >= 400}
+          onClick={() => changeZoom(limitZoom(zoom + 25))}
+        >
+          <Plus />
+        </button>
+        <button
+          title="Fit figure to window"
+          aria-label="Fit figure to window"
+          onClick={() => (box ? setFocus(true) : reset())}
+        >
+          <Maximize />
+          Fit
+        </button>
+        {box && (
+          <button onClick={reset} title="Fit whole sheet">
+            Sheet
+          </button>
+        )}
+        <span className="grow" />
+        {!labels[index].length && (
+          <button
+            title="Label figures on this sheet"
+            aria-expanded={editing}
+            onClick={() => setEditing(!editing)}
+          >
+            <Pencil />
+          </button>
+        )}
+        {doc.pdf && (
+          <a
+            title="Open published PDF"
+            href={doc.pdf.href + '#page=' + sheet.page}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <ExternalLink />
+          </a>
+        )}
+      </div>
+      {editing && (
+        <form
+          className="figureEditor"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const values = String(new FormData(e.currentTarget).get('labels'))
+              .split(/[,\s]+/)
+              .filter(Boolean)
+            try {
+              save(index, values)
+              go(index)
+            } catch {
+              setSaveError(true)
+            }
+          }}
+        >
+          <label>
+            My figure numbers on this sheet
+            <input
+              name="labels"
+              defaultValue={personal[index].join(' ')}
+              placeholder="e.g. 2A 2B"
+              maxLength={250}
+              pattern="([a-zA-Z0-9.\-]{1,12}([, ]+|$))*"
+              title="Separate figure numbers with spaces or commas."
+            />
+          </label>
+          <button>Save locally</button>
+          {saveError && (
+            <span role="alert">Browser storage unavailable. Labels were not saved.</span>
+          )}
+        </form>
+      )}
+      <div className="drawingStage" ref={stage}>
+        {failed ? (
+          <IssueBanner
+            issue={{
+              doc,
+              stage: 'Drawing display',
+              action: 'Open drawing ' + (index + 1) + ' in the Drawings pane.',
+              messages: [
+                'Drawing ' +
+                  (index + 1) +
+                  ' could not be displayed. Check PDF page ' +
+                  sheet.page +
+                  '.',
+              ],
+              expected: 'Display the drawing sheet.',
+              details: ['GET ' + sheet.href + ' failed'],
+            }}
+            retry={() => setFailed(false)}
+          />
+        ) : (
+          <button
+            className="advance"
+            title={
+              (last ? 'Last drawing' : 'Click for next drawing') + ' · Scroll to zoom · Drag to pan'
+            }
+            aria-disabled={last}
+            onPointerDown={(e) => {
+              if (!e.isPrimary || e.button !== 0) return
+              const viewport = stage.current!.getBoundingClientRect()
+              const rect = e.currentTarget.getBoundingClientRect()
+              drag.current = {
+                x: e.clientX,
+                y: e.clientY,
+                left: rect.left + rect.width / 2 - viewport.left - viewport.width / 2,
+                top: rect.top + rect.height / 2 - viewport.top - viewport.height / 2,
+                moved: false,
+              }
+              e.currentTarget.setPointerCapture(e.pointerId)
+            }}
+            onPointerMove={(e) => {
+              if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+              const start = drag.current
+              const dx = e.clientX - start.x
+              const dy = e.clientY - start.y
+              if (!start.moved && Math.hypot(dx, dy) < 4) return
+              start.moved = true
+              setFocus(false)
+              setPan({ x: start.left + dx, y: start.top + dy })
+            }}
+            onClick={(e) => {
+              // Pointer capture ends before click. Keep keyboard activation independent of dragging.
+              if (e.detail === 0 || !drag.current.moved) go(index + 1)
+            }}
+            style={{
+              width:
+                'calc(min(100cqw - 12px, (100cqh - 12px) * ' + aspect + ') * ' + zoom / 100 + ')',
+              aspectRatio: aspect,
+              // Leave a draggable strip visible even after resizing the pane.
+              translate: `clamp(40px - 50cqw - 50%, ${pan.x}px, 50cqw + 50% - 40px)
+                          clamp(40px - 50cqh - 50%, ${pan.y}px, 50cqh + 50% - 40px)`,
+            }}
+          >
+            <img
+              key={sheet.href}
+              src={sheet.href}
+              alt={'Drawing from page ' + sheet.page}
+              onLoad={({ currentTarget: img }) => setAspect(img.naturalWidth / img.naturalHeight)}
+              draggable={false}
+              onError={() => setFailed(true)}
+            />
+          </button>
+        )}
+      </div>
+      <figcaption aria-live="polite">
+        {showBadge && (
+          <strong className="coverBadge" title="Matched to the artwork on the published PDF cover">
+            {representative ? 'Representative figure' : 'Representative figure on this sheet'}
+          </strong>
+        )}
+        {figures.scanning && (
+          <>
+            Reading labels…<span>·</span>
+          </>
+        )}
+        {active.automatic || box || (showBadge && representative?.fig) ? (
+          <>
+            {active.title}
+            <span>·</span>
+          </>
+        ) : null}
+        {caption}
+        <span>·</span>PDF page {sheet.page}
+      </figcaption>
+      <ViewerNavigation
+        kind="Sheet"
+        entries={entries}
+        representative={representative?.id}
+        current={current}
+        previous={index ? () => go(index - 1) : undefined}
+        next={last ? undefined : () => go(index + 1)}
+        choose={(item) => go(item.i, item.j)}
+      />
+    </figure>
+  )
+}

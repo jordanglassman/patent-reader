@@ -1,0 +1,210 @@
+"""Resolve one edition, recover its artifacts independently and publish atomically."""
+from collections.abc import Callable
+from copy import deepcopy
+import subprocess
+from threading import Lock
+
+import httpx
+from lxml import etree
+
+from . import google_html, historical, paragraph_labels, sources
+from .cache import Cache
+from .folio_fonts import digit_version
+
+DRAWING_VERSION = 'scanned-pages-1'
+# RETRIEVAL.md documents the six-page visual review. Never infer absence
+# from a zero count, or carry this decision over to a changed PDF.
+NO_SHEETS = {'9577f7b32731e13063843ba426cf4dca32ef206aa47b9e7538129211b4dad94f': 'US20010000001A1'}
+FAILURES = (ValueError, OSError, subprocess.SubprocessError, httpx.HTTPError, etree.LxmlError)
+
+
+def core_metadata(metadata: dict) -> bool:
+    return all(metadata.get(field) for field in ('title', 'publication_date', 'inventors'))
+
+
+class Unresolved(Exception):
+    pass
+
+
+class Reader:
+    def __init__(self, cache: Cache, fetch: Callable = sources.download, offline: bool = False):
+        self.cache = cache
+        self.fetch = fetch
+        self.offline = offline
+        self.lock = Lock()
+
+    def open(self, value: str, mode: str = 'open') -> dict:
+        key = sources.identifier(value)
+        with self.lock:
+            old = self.cache.find(key)
+            if not old and (self.offline or mode == 'cached'):
+                raise LookupError('Edition is not cached')
+            record = deepcopy(old) if old else {}
+            record.pop('revision', None)
+            errors = {}
+            if record.get('preview') and self.cache.read(record['preview']['sha256']) is None:
+                record.pop('preview')
+                record.pop('pdf_issue', None)
+            html_data = None
+            online = not self.offline and mode != 'cached'
+            edition = record.get('edition')
+            for kind in ('html', 'pdf'):
+                ref = record.get(kind)
+                data = self.cache.read(ref['sha256']) if ref else None
+                if data is None:
+                    record.pop(kind, None)
+                retry_text = kind == 'html' and mode == 'retry' and (
+                    record.get('text', {}).get('warnings') or not core_metadata(record.get('metadata', {})))
+                preview_cached = kind == 'pdf' and record.get('preview') and mode == 'open'
+                if online and ((data is None and not preview_cached) or mode == 'refresh' or retry_text):
+                    try:
+                        result = self.fetch(edition or key, kind)
+                        if kind == 'html':
+                            resolved, metadata = sources.inspect_html(result.data, edition or key)
+                        else:
+                            date = record.get('metadata', {}).get('publication_date')
+                            if date and edition and edition.endswith(('A', 'A1', 'A9')) and html_data:
+                                resolved = sources.verify_pdf(result.data, edition, date)
+                            else:
+                                resolved = sources.verify_pdf(result.data, edition or key)
+                    except FAILURES as exc:
+                        errors[kind] = type(exc).__name__
+                        if kind == 'pdf' and data is None:
+                            if isinstance(exc, sources.UnrecognizedHeader) and html_data and edition:
+                                record['preview'] = dict(url=result.url, at=result.at,
+                                                         sha256=self.cache.put(result.data))
+                            elif isinstance(exc, (sources.ConflictingEdition, sources.InvalidPdf)):
+                                record.pop('preview', None)
+                            if not record.get('preview') or isinstance(exc, sources.UnrecognizedHeader):
+                                record['pdf_issue'] = errors[kind]
+                    else:
+                        if kind == 'pdf':
+                            record.pop('pdf_issue', None)
+                            record.pop('preview', None)
+                        edition = resolved
+                        data = result.data
+                        record[kind] = dict(url=result.url, at=result.at, sha256=self.cache.put(data))
+                        if kind == 'html':
+                            record['metadata'] = metadata
+                if data is None:
+                    reason = record.get('pdf_issue') if kind == 'pdf' else None
+                    errors.setdefault(kind, reason or 'missing_or_corrupt')
+                    if kind == 'html':
+                        record.pop('metadata', None)
+                        record.pop('text', None)
+                    else:
+                        record.pop('drawings', None)
+                elif kind == 'html':
+                    html_data = data
+                    # Upgrade older manifests locally, leaving the saved revision intact.
+                    if 'application_number' not in record.get('metadata', {}):
+                        _, record['metadata'] = sources.inspect_html(data, edition or key)
+                else:
+                    self._drawings(record, edition, data, mode, errors)
+            if not edition:
+                raise Unresolved(errors)
+            if html_data is not None:
+                self._text(record, edition, html_data)
+            record.update(edition=edition, number=sources.number(edition))
+            status = self.status(record)
+            # Never displace a usable revision with a degraded refresh.
+            if old and mode == 'refresh' and (errors or any(
+                    state in ('ready', 'confirmed_absent') and status[k] not in ('ready', 'confirmed_absent') for k, state in self.status(old).items())):
+                previous = self.previous_intact(old)
+                if previous:
+                    return self.describe(old, dict(errors, refresh='previous_revision_retained'))
+            if old and dict(record, revision=old['revision']) == old:
+                record['revision'] = old['revision']
+            else:
+                record['revision'] = self.cache.publish(record)
+            return self.describe(record, errors)
+
+    def previous_intact(self, record: dict) -> bool:
+        refs = [record[k] for k in ('html', 'pdf', 'preview', 'text') if k in record]
+        refs.extend(record.get('drawings', {}).get('sheets', []))
+        return all(self.cache.read(ref['sha256']) is not None for ref in refs)
+
+    def _text(self, record: dict, edition: str, data: bytes) -> None:
+        pdf_sha256 = record.get('pdf', {}).get('sha256')
+        version = google_html.text_version(edition, record['html']['sha256'], pdf_sha256)
+        old = record.get('text', {})
+        can_check = bool(pdf_sha256 and edition.endswith(('A1', 'A9'))
+                         and paragraph_labels.HEADER_FONT.is_file())
+        digits = digit_version(paragraph_labels.HEADER_FONT)
+        checked_version = f'{version}:{paragraph_labels.VERSION}:{digits}:{pdf_sha256}'
+        needs_check = can_check and paragraph_labels.PENDING.intersection(old.get('warnings', []))
+        if ((old.get('version') == version and not needs_check or
+             can_check and old.get('version') == checked_version)
+                and self.cache.read(old['sha256']) is not None):
+            return
+        doc = google_html.normalize(data, edition, pdf_sha256=pdf_sha256)
+        if can_check and (any(d.code in paragraph_labels.PENDING for d in doc.diagnostics)
+                          or any(n.attributes.get('label_source') == 'trailing_item'
+                                 for n in doc.walk('item'))):
+            # Reader.open has already digest-checked this edition's PDF.
+            try:
+                readings = paragraph_labels.scan(self.cache.blobs / pdf_sha256)
+            except FAILURES:
+                pass  # Retain the provisional labels and retry on the next open.
+            else:
+                paragraph_labels.verify(doc, readings)
+                doc.revision = checked_version
+        record['text'] = dict(version=doc.revision, sha256=self.cache.put(doc.serialize().encode()),
+                              warnings=sorted({w.code for w in doc.diagnostics}))
+
+    def _drawings(self, record: dict, edition: str, data: bytes, mode: str, errors: dict) -> None:
+        version = f'{DRAWING_VERSION}:{digit_version(paragraph_labels.HEADER_FONT)}:{record["pdf"]["sha256"]}'
+        reviewed_drawing = (edition == historical.EDITION and record['pdf']['sha256'] == historical.PDF)
+        if reviewed_drawing:
+            version += ':reviewed-page-1'
+        if NO_SHEETS.get(record['pdf']['sha256']) == edition:
+            record['drawings'] = dict(version=version, warning='', sheets=[], confirmed_absent=True)
+            return
+        old = record.get('drawings', {})
+        candidate_version = version + ':paragraph-boundary-1'
+        expected = candidate_version if old.get('warning') else version
+        valid = old.get('version') == expected and all(
+            self.cache.read(s['sha256']) is not None for s in old['sheets'])
+        if valid and not (mode in ('retry', 'refresh') and old['warning']):
+            return
+        try:
+            images, warning = sources.sheets(data)
+        except FAILURES as exc:
+            errors['drawings'] = type(exc).__name__
+            if not valid:
+                record.pop('drawings', None)
+            return
+        if reviewed_drawing and [image['page'] for image in images] == [1]:
+            warning = ''
+        if warning:
+            version = candidate_version
+        sheets = [dict(page=s['page'], printed=s['printed'], sha256=self.cache.put(s['data']))
+                  for s in images]
+        record['drawings'] = dict(version=version, warning=warning, sheets=sheets)
+
+    @staticmethod
+    def status(record: dict) -> dict:
+        states = {k: 'ready' if k in record else 'missing' for k in ('metadata', 'text', 'pdf', 'drawings')}
+        if 'metadata' in record and not core_metadata(record['metadata']):
+            states['metadata'] = 'review'
+        if record.get('text', {}).get('warnings'):
+            states['text'] = 'review'
+        drawings = record.get('drawings')
+        if drawings and drawings.get('confirmed_absent'):
+            states['drawings'] = 'confirmed_absent'
+        elif drawings and (drawings['warning'] or not drawings['sheets']):
+            states['drawings'] = 'review'
+        return states
+
+    def describe(self, record: dict, errors: dict) -> dict:
+        states = self.status(record)
+        base = f"/v1/documents/{record['edition']}/{record['revision']}"
+        result = dict(record, status=states, errors=errors,
+                      complete=all(state in ('ready', 'confirmed_absent') for state in states.values()))
+        result.pop('pdf_issue', None)
+        for kind in ('text', 'pdf', 'preview'):
+            if kind in result:
+                result[kind]['href'] = f'{base}/{kind}'
+        for sheet in result.get('drawings', {}).get('sheets', []):
+            sheet['href'] = f"{base}/sheet-{sheet['page']}"
+        return result

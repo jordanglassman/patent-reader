@@ -1,0 +1,105 @@
+# Cloud deployment and anonymous admission
+
+## Rollout decision
+
+Start with personal use on a dedicated HTTPS origin, with a possible invitation-only pilot later. Keep local mode independent. The Lightsail service is configured for invitation-only access at https://citedref.com. Source code stays open. No employer services, ODP access, external identity provider, analytics, browser fingerprinting or reputation service.
+
+Use Level 6 to admit a browser on each personal device, then Level 7 to pause new admissions. Previously admitted browsers remain recognized. Resume Level 6 to admit colleagues. Share each link privately. Whoever uses the link first controls that admission. A link establishes browser access only, without proving a person's identity.
+
+## Lightsail service
+
+The root-owned runtime under `/opt/patent-reader` uses a dedicated virtual environment. [systemd](deploy/patent-reader.service) runs one unprivileged process bound to loopback with [hosted settings](deploy/patent-reader.env) installed at `/etc/patent-reader.env`. Its cache and admissions are separate from the development preview. [Caddy](deploy/Caddyfile) terminates TLS and redirects www to the apex. Both services are enabled on boot. Allow HTTP and HTTPS through Lightsail. Keep port 8000 private.
+
+Run the following in the server shell to inspect admissions without printing links. Replace `list` with the required operator command below. Keep the same service user and environment.
+
+```sh
+cd /opt/patent-reader
+set -a
+. /etc/patent-reader.env
+set +a
+sudo -u patent-reader --preserve-env=PATENT_READER_ORIGIN,PATENT_READER_ACCESS_DB .venv/bin/python -m patent_reader.invitations list
+```
+
+Release `dbd2b2ad8f9f` passed server-side HTTPS checks for both hostnames, protected assets, one-time redemption, revocation and US8429346B1 citation mapping. External Chrome checks passed for admission, PDF highlighting and refusal of a reused invitation. Advertise HTTP/1.1 and HTTP/2 only. A second browser timed out with HTTP/3 advertised on the TCP-only setup. Retest both browsers after firewall or proxy changes. Keep the personal rollout separate from a wider pilot until backups and traffic controls have been reviewed.
+
+## Administrator dashboard
+
+Use the same shell setup as above with `-m patent_reader.admin create` instead of `-m patent_reader.invitations list`. The CLI prints a single-use setup link valid for 24 hours. Open it only on a trusted personal device. Keep the link out of chat, logs and source control. Click **Activate administrator access** and bookmark `https://citedref.com/admin`. The browser is authorized for seven days without renewal. Sign out to end that session early. A new setup link is required after logout or expiration. Run `-m patent_reader.admin revoke-all` in the same environment to invalidate all operator links and sessions in an emergency. Reader admissions are independent.
+
+Create a reader invitation with an optional private label and lifetime. Copy it before dismissing or leaving the page. Refresh the dashboard to see redemptions, activity and usage. Pausing admissions suspends every pending reader link while previously admitted browsers keep working. Revoke individual records to prevent further use. Admin links cannot be created by the dashboard. The active count covers currently admitted browsers with activity in the last 24 hours. Disk free refers to the cache filesystem. Cache bytes include the revision index and stored blobs. The service status reflects a successful dashboard read, without probing external providers.
+
+Test with `python -m pytest test_admin.py test_package.py test_invitations.py` and `bash test_admin_https.sh`. The latter uses a temporary SQLite database and two Chrome contexts on loopback port 18678. The live release `2d2979e86928` passed operator activation, reader creation, reader exclusion from administration, revocation and sign-out over public HTTPS.
+
+## Implemented operator workflow
+
+The hosted dashboard at `/admin` uses independent operator access. A shell operator can still manage readers directly. Protect shell access separately. Use the same environment for the service and CLI. Example values below require a real domain and private writable storage outside the web root.
+
+```sh
+export PATENT_READER_ORIGIN=https://reader.example
+export PATENT_READER_ACCESS_DB=/var/lib/patent-reader/private/access.sqlite3
+export PATENT_READER_CACHE=/var/lib/patent-reader/cache
+umask 077
+python -m uvicorn patent_reader.api:create_hosted_app --factory --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips=127.0.0.1 --no-access-log
+```
+
+Place an HTTPS reverse proxy on the same host. Preserve the configured Host, replace forwarded scheme headers and proxy every path to the application, including static files. Do not expose the application port, publish web/dist separately or cache responses at the edge. Hosted mode requires HTTPS. The local factory rejects hosted settings. Never publish the local factory through a proxy.
+
+```sh
+python -m patent_reader.invitations create --label "Personal laptop" --hours 24
+python -m patent_reader.invitations list
+python -m patent_reader.invitations pause
+python -m patent_reader.invitations resume
+python -m patent_reader.invitations revoke 1
+```
+
+- Create prints a single-use invitation once. The default validity is 24 hours. Labels are optional and private to the operator. List shows record IDs, labels, state and expiration in UTC. The same ID follows a pending link into its admitted browser. Revoking that ID invalidates either. To force a new admission, revoke the browser and issue another link.
+- The secret is in the URL fragment. A normal preview GET receives a generic page. The page removes the fragment from the address bar and submits it in a same-origin POST only on confirmation. A recognized browser goes directly to the reader without consuming another invitation. Avoid copying tokens into logs, tickets or shared chats.
+- Pause blocks redemption immediately, including outstanding invitations. Pending links can be used again after resume if still valid. Revoke any unwanted links before resuming.
+- Each browser has a rolling 90-day credential and a separate session with a 24-hour absolute limit and two-hour idle limit. Sessions renew silently while the credential is recognized. The device credential remains sufficient for access. Do not use shared browser profiles. Tokens contain 256 bits of randomness and the database stores hashes. Both cookies use host scope, Secure, HttpOnly, SameSite=Lax and path /. Browser access is rechecked for every request. Revocation cannot remove already downloaded files or displayed pages.
+- Forget this browser revokes the current admission and clears local history and personal figure labels on the dedicated origin. A new invitation is then required. Clearing cookies alone can leave browser history and labels behind. Server-side revocation does not erase browser storage.
+- The hosted Library lists only editions opened on that browser. The hosted API omits the server inventory. Public documents, normalized text and derived images use a shared cache. The admissions database does not associate browsers with document numbers. Shared cache timing, requests and server files can still reveal activity. Do not promise anonymity from the operator or upstream providers. Never store confidential work product in shared records.
+- Hosted pages and assets have no-store, no-referrer and noindex directives. No sitemap or document preview is provided. Keep proxy logs free of bodies, invitation tokens, cookies, document paths and personal identifiers.
+
+## Admission policy backlog
+
+| Level | Behavior | Status |
+|---|---|---|
+| 0 | Unrestricted | Local only |
+| 1 | Acknowledgment button | Deferred |
+| 2 | Enter a displayed random code | Possible default for later URL sharing |
+| 3 | Same code with configurable delay | Deferred |
+| 4 | CAPTCHA | Optional |
+| 5 | Privately distributed shared password | Optional |
+| 6 | Single-use invitation link | Hosted default |
+| 7 | Suspend new admissions | Available immediately |
+
+Levels 2 and 3 would let any visitor enter. Generate a human-readable challenge such as `marble-orbit-472`, allow paste and case-insensitive entry, validate server-side and expire after ten minutes or one use. Keep policy changes live and grandfather recognized browsers by default. Consider bounded multi-use invitations later.
+
+## Before exposing the service
+
+- Select a provider, region, domain and spending ceiling. Start with one Linux server, persistent storage, a dedicated unprivileged account, Caddy or an equivalent HTTPS proxy, and a repeatable container build. Restrict inbound ports, establish updates, backups and restore tests. A restored access database can revive revoked links. Invalidate stale credentials after a rollback.
+- Check the installed Liberation Serif family for printed labels and Folio on each host. Test Poppler, Tesseract and representative artwork on the target machine. Verify anonymous Google HTML and public USPTO PDF retrieval from that host before committing to it. Review source usage, redistribution terms and dependencies before inviting others.
+- Bound upload and response sizes, processing time, memory, disk growth and concurrent jobs. Prioritize per-browser and global limits for uncached downloads, refreshes, drawing extraction and Folio. Keep Random out of the hosted UI. Add a queue and avoid duplicate work. Implement configurable hourly and daily admission caps, active visitor limits, short-lived IP-based admission limits and failed-attempt limits. Do not retain raw IP history for analytics.
+- Extend the admin dashboard with queue health, errors, cache hits, limits and forced revalidation. Consider automatic escalation only after observing actual usage. Keep reading history, annotations, future bookmarks and personal corrections browser-local.
+- Verify a real TLS deployment with a disposable invitation, a separate browser, no access to protected files before admission, browser isolation, revocation, restart persistence and the absence of sensitive logs. Do not share invitations externally until the operator is ready.
+
+## Local verification
+
+Run `python -m pytest -q test_invitations.py` for admission and cookie controls. With the web build, Chrome, OpenSSL, the two offline M1 fixtures and the project virtual environment available, run `bash test_invitations_https.sh` for a disposable loopback HTTPS check. It uses isolated storage under ignored runs/ and never sends links.
+
+### PDF tool discovery
+
+The hosted factory checks for pdfinfo, pdftoppm, pdfimages and tesseract before serving requests. On macOS it appends existing Homebrew executable directories to the service search path so launchd can find those tools. Test a cold open as well as a cached read. A preprocessed record alone cannot verify the runtime dependencies. [Offline preview regression](test_api.py) covers US20170265100A1.
+
+### Lightsail private installation check
+
+From the project root, run `(cd web && npm run build)` followed by `python3 deploy/package.py`. Transfer only runs/patent-reader.tar.gz and compare the printed SHA-256 with the copy on Ubuntu. Extract into an empty directory, create a Python 3.12 virtual environment and install requirements.txt. No server-side Node build is necessary.
+
+On Ubuntu 24.04 install `fonts-liberation` or unpack it locally with `apt download fonts-liberation` and `dpkg-deb -x`. For an unpacked package export `PATENT_READER_FONT_DIR` as the absolute path to its `usr/share/fonts/truetype/liberation` directory for both checks and the server process. Keep the package copyright file. Restart after font changes. Standard system installations under `/usr/share/fonts/truetype/liberation2` or `/usr/share/fonts/truetype/liberation` need no override.
+
+From the extracted directory run `OMP_THREAD_LIMIT=1 .venv/bin/python -m deploy.check_reader /tmp/patent.html /tmp/patent.pdf` with the downloaded public HTML and PDF for US20260380856A1. The test processes 23 sheets in a temporary cache without publishing a service. The deployment check requires all three font faces. No system fonts are bundled.
+
+
+The archive must include the hashed PDF.js module worker (`web/dist/assets/pdf.worker*.mjs`). In a newly admitted browser, leave the PDF pane hidden and verify that the worker loads, the coverage count replaces “Checking printed lines…” and a citation opens the highlighted PDF. Backend checks alone cannot catch a missing browser asset.
+
+Before rollout check US8429346B1 at 2:10–20 for the reviewed endpoints and qualified intermediate rows, then reopen it to verify cached lookup. Confirm three column pairs for US4548249A and 21 PDF-verified list labels for US20170265100A1 on the reviewed inputs. See [Folio verification](FOLIO.md) for limitations.

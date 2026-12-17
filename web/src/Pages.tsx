@@ -1,0 +1,296 @@
+import type { Mark } from './folio/reader'
+import { IssueBanner } from './IssueBanner'
+import type { Issue } from './issues'
+import { usePdfViewport } from './usePdfViewport'
+import { ViewerNavigation } from './ViewerControls'
+import './pages.css'
+import { type CSSProperties, useEffect, useRef, useState } from 'react'
+import { Maximize, Minus, Plus, ExternalLink } from 'lucide-react'
+import {
+  getDocument,
+  GlobalWorkerOptions,
+  type PDFDocumentProxy,
+} from 'pdfjs-dist/legacy/build/pdf.mjs'
+import worker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
+import type { Manifest } from './model'
+
+GlobalWorkerOptions.workerSrc = worker
+
+function PdfPage({ pdf, page, doc }: { pdf: PDFDocumentProxy; page: number; doc: Manifest }) {
+  const href = (doc.pdf ?? doc.preview)!.href
+  const reason = useRef('render failure')
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const [fallback, setFallback] = useState(false)
+  const [error, setError] = useState(false)
+  useEffect(() => {
+    if (fallback) return
+    const el = canvas.current!
+    let stopped = false
+    let cancel: (() => void) | undefined
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) {
+          cancel?.()
+          el.width = 0
+          return
+        }
+        let active = true
+        cancel = () => {
+          active = false
+        }
+        pdf
+          .getPage(page)
+          .then(async (p) => {
+            if (stopped || !active) return
+            const viewport = p.getViewport({
+              scale: 1700 / p.getViewport({ scale: 1 }).width,
+            })
+            el.width = Math.floor(viewport.width)
+            el.height = Math.floor(viewport.height)
+            el.closest('figure')!.style.setProperty(
+              '--aspect',
+              String(viewport.width / viewport.height),
+            )
+            const task = p.render({ canvas: el, viewport })
+            cancel = () => {
+              active = false
+              task.cancel()
+            }
+            await task.promise
+          })
+          .catch((cause) => {
+            if (!stopped && active) {
+              console.warn('PDF.js rendering failed, using the local page renderer', page, cause)
+              reason.current = cause instanceof Error ? cause.name : 'render failure'
+              setFallback(true)
+            }
+          })
+      },
+      { rootMargin: '500px' },
+    )
+    observer.observe(el)
+    return () => {
+      stopped = true
+      cancel?.()
+      observer.disconnect()
+    }
+  }, [pdf, page, fallback])
+  if (fallback)
+    return error ? (
+      <div className="pageFailure">
+        <IssueBanner
+          issue={{
+            doc,
+            stage: 'PDF page display',
+            action: 'Go to PDF page ' + page + '.',
+            messages: [
+              'Page ' + page + ' failed to display in both the browser and the local renderer.',
+            ],
+            expected: 'Display the page from this cached PDF.',
+            details: ['PDF.js: ' + reason.current, 'GET ' + href + '/pages/' + page + ' failed'],
+          }}
+        />
+        {doc.pdf && (
+          <a target="_blank" rel="noreferrer" href={href + '#page=' + page}>
+            Open original PDF
+          </a>
+        )}
+      </div>
+    ) : (
+      <img
+        src={href + '/pages/' + page}
+        draggable={false}
+        alt={'PDF page ' + page}
+        loading="lazy"
+        onLoad={(e) => {
+          const img = e.currentTarget
+          img
+            .closest('figure')!
+            .style.setProperty('--aspect', String(img.naturalWidth / img.naturalHeight))
+        }}
+        onError={() => setError(true)}
+      />
+    )
+  return <canvas ref={canvas} aria-label={'PDF page ' + page} />
+}
+
+export function Pages({
+  doc,
+  marks,
+  onReady,
+}: {
+  doc: Manifest
+  marks: Mark[]
+  onReady: (pdf: PDFDocumentProxy | null) => void
+}) {
+  const [pdf, setPdf] = useState<PDFDocumentProxy>()
+  const [error, setError] = useState<Issue>()
+  const count = pdf?.numPages ?? 0
+  const { root, current, go, fit, view, zoomBy, remember, paperEvents } = usePdfViewport(
+    count,
+    marks,
+  )
+  const entries = Array.from({ length: count }, (_, i) => ({
+    page: i + 1,
+    title: 'Page ' + (i + 1),
+    id: String(i + 1),
+    number: String(i + 1),
+  }))
+  useEffect(() => {
+    const source = doc.pdf ?? doc.preview
+    if (!source) return
+    const task = getDocument({
+      url: source.href,
+      isOffscreenCanvasSupported: false,
+      isImageDecoderSupported: false,
+      stopAtErrors: true,
+      wasmUrl: location.origin + '/wasm/',
+    })
+    let active = true
+    task.promise.then(
+      (value) => {
+        if (active) {
+          setPdf(value)
+          if (doc.pdf) onReady(value)
+        }
+      },
+      (cause) => {
+        if (!active) return
+        if (doc.pdf) onReady(null)
+        setError({
+          doc,
+          stage: 'PDF initialization',
+          action: 'Open the PDF pane.',
+          messages: [
+            doc.pdf
+              ? 'The PDF could not be opened in the reader. Use the arrow above to open the original file.'
+              : 'The unverified scan could not be displayed.',
+          ],
+          expected: 'Show the PDF pages.',
+          details: [
+            'GET ' + source.href,
+            cause instanceof Error ? cause.name : 'PDF.js load failure',
+          ],
+        })
+      },
+    )
+    return () => {
+      active = false
+      void task.destroy()
+    }
+  }, [doc, onReady])
+  return (
+    <div
+      className="pdfViewer"
+      onKeyDown={(e) => {
+        if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          e.preventDefault()
+          go(current + (e.key === 'ArrowRight' ? 1 : -1))
+        }
+      }}
+    >
+      {doc.preview && (
+        <strong className="previewLabel">
+          Unverified PDF preview · Check the patent number before use
+        </strong>
+      )}
+      <div className="tools">
+        <label className="counter">
+          {!!count && (
+            <>
+              <input
+                key={current}
+                aria-label="Page number"
+                defaultValue={current}
+                inputMode="numeric"
+                onFocus={(e) => e.target.select()}
+                onBlur={(e) => {
+                  if (Number(e.target.value) !== current) go(Number(e.target.value))
+                  e.target.value = String(current)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.currentTarget.blur()
+                }}
+              />{' '}
+              / {count}
+            </>
+          )}
+        </label>
+        <span className="grow" />
+        <button title="Zoom out" disabled={!count || view.zoom <= 50} onClick={() => zoomBy(-25)}>
+          <Minus />
+        </button>
+        <button title="Fit width" disabled={!count} className="percent" onClick={() => fit(true)}>
+          {view.zoom}%
+        </button>
+        <button title="Zoom in" disabled={!count || view.zoom >= 400} onClick={() => zoomBy(25)}>
+          <Plus />
+        </button>
+        <button
+          title="Fit page to window"
+          aria-label="Fit page to window"
+          disabled={!count}
+          onClick={() => fit()}
+        >
+          <Maximize />
+          <span>Fit</span>
+        </button>
+        <span className="grow" />
+        {doc.pdf && (
+          <a
+            title="Open published PDF"
+            href={doc.pdf.href + '#page=' + current}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <ExternalLink />
+          </a>
+        )}
+      </div>
+      {error && <IssueBanner issue={error} />}
+      <div
+        className="scroll pages"
+        ref={root}
+        tabIndex={0}
+        onScroll={remember}
+        style={{ '--scale': view.zoom / 100 } as CSSProperties}
+        data-width={view.width}
+      >
+        {entries.map(({ page }) => (
+          <figure key={page}>
+            <div
+              className="paper"
+              data-page={page}
+              {...paperEvents}
+              title={(page < count ? 'Click to advance · ' : '') + 'Scroll to zoom · Drag to pan'}
+            >
+              <PdfPage doc={doc} pdf={pdf!} page={page} />
+              {marks
+                .filter((m) => m.page === page)
+                .map(({ page, ...style }, k) => (
+                  <span aria-hidden="true" className="folioMark" key={k} style={style} />
+                ))}
+            </div>
+            <figcaption>Page {page}</figcaption>
+          </figure>
+        ))}
+        {!count && !error && (
+          <div className="notice">
+            {doc.pdf || doc.preview ? 'Loading PDF…' : 'PDF unavailable.'}
+          </div>
+        )}
+      </div>
+      {count > 0 && (
+        <ViewerNavigation
+          kind="Page"
+          entries={entries}
+          current={String(current)}
+          previous={current > 1 ? () => go(current - 1) : undefined}
+          next={current < count ? () => go(current + 1) : undefined}
+          choose={(item) => go(item.page)}
+        />
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,25 @@
+edition,early,middle,final,last_label
+US1A,False,False,False,no structured claims
+US1000000A,True,True,False,no structured claims
+US2000000A,True,True,True,no structured claims
+US3000000A,True,True,True,no structured claims
+US4000000A,True,True,True,match
+US5000000A,True,True,True,match
+US20010000001A1,True,True,True,match
+US20010000002A1,True,True,True,match
+US20020000001A1,True,True,True,match
+US20030000001A1,True,True,True,match
+US20040000001A1,True,True,True,match
+US20050000001A1,True,True,True,match
+US12500000B2,True,True,True,match
+US12550000B2,True,True,True,match
+US12600000B2,True,True,True,match
+US12650000B2,True,True,True,match
+US12700000B2,True,True,True,match
+US12750000B2,True,True,True,match
+US20260000001A1,True,True,True,match
+US20260050000A1,True,True,True,match
+US20260100000A1,True,True,True,match
+US20260150000A1,True,True,True,match
+US20260200000A1,True,True,True,match
+US20260250000A1,True,True,True,match

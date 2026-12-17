@@ -1,0 +1,145 @@
+{
+  "processor": "c73cce9440b8164dece40be19026899390249d0b105f3f4fa6fc8c26da6b5864",
+  "cases": {
+    "US7804652": {
+      "edition": "US7804652B2",
+      "pages": 16,
+      "status": "mapped",
+      "cold_s": 1.974,
+      "warm_ms": 0.95
+    },
+    "US6522476": {
+      "edition": "US6522476B2",
+      "pages": 22,
+      "status": "mapped",
+      "cold_s": 1.702,
+      "warm_ms": 1.02
+    },
+    "US4539951": {
+      "edition": "US4539951A",
+      "pages": 17,
+      "status": "no_scan_map",
+      "cold_s": 1.565,
+      "warm_ms": 0.56
+    },
+    "US5180368": {
+      "edition": "US5180368A",
+      "pages": 8,
+      "status": "mapped",
+      "cold_s": 1.402,
+      "warm_ms": 0.74
+    },
+    "US5507390": {
+      "edition": "US5507390A",
+      "pages": 21,
+      "status": "mapped",
+      "cold_s": 1.798,
+      "warm_ms": 0.81
+    },
+    "US6243662": {
+      "edition": "US6243662B1",
+      "pages": 41,
+      "status": "mapped",
+      "cold_s": 3.336,
+      "warm_ms": 1.38
+    },
+    "US6589086": {
+      "edition": "US6589086B2",
+      "pages": 7,
+      "status": "mapped",
+      "cold_s": 0.797,
+      "warm_ms": 0.72
+    },
+    "US7026569": {
+      "edition": "US7026569B2",
+      "pages": 16,
+      "status": "mapped",
+      "cold_s": 1.59,
+      "warm_ms": 0.89
+    },
+    "US7529484": {
+      "edition": "US7529484B2",
+      "pages": 23,
+      "status": "mapped",
+      "cold_s": 2.203,
+      "warm_ms": 0.85
+    },
+    "US8066081": {
+      "edition": "US8066081B2",
+      "pages": 21,
+      "status": "mapped",
+      "cold_s": 2.099,
+      "warm_ms": 1.13
+    },
+    "US8480885": {
+      "edition": "US8480885B2",
+      "pages": 6,
+      "status": "mapped",
+      "cold_s": 0.966,
+      "warm_ms": 0.75
+    },
+    "US8810296": {
+      "edition": "US8810296B2",
+      "pages": 10,
+      "status": "mapped",
+      "cold_s": 1.119,
+      "warm_ms": 0.73
+    },
+    "US9446170": {
+      "edition": "US9446170B2",
+      "pages": 28,
+      "status": "mapped",
+      "cold_s": 3.781,
+      "warm_ms": 1.56
+    },
+    "US9699852": {
+      "edition": "US9699852B2",
+      "pages": 11,
+      "status": "mapped",
+      "cold_s": 1.128,
+      "warm_ms": 0.79
+    },
+    "US9983004": {
+      "edition": "US9983004B2",
+      "pages": 37,
+      "status": "mapped",
+      "cold_s": 2.309,
+      "warm_ms": 0.86
+    },
+    "US10673553": {
+      "edition": "US10673553B2",
+      "pages": 40,
+      "status": "mapped",
+      "cold_s": 4.319,
+      "warm_ms": 1.61
+    },
+    "US10931354": {
+      "edition": "US10931354B2",
+      "pages": 22,
+      "status": "mapped",
+      "cold_s": 2.392,
+      "warm_ms": 1.05
+    },
+    "US11282430": {
+      "edition": "US11282430B2",
+      "pages": 16,
+      "status": "mapped",
+      "cold_s": 1.579,
+      "warm_ms": 0.88
+    },
+    "US12016958": {
+      "edition": "US12016958B2",
+      "pages": 19,
+      "status": "mapped",
+      "cold_s": 3.576,
+      "warm_ms": 1.05
+    },
+    "US12500516": {
+      "edition": "US12500516B2",
+      "pages": 30,
+      "status": "mapped",
+      "cold_s": 2.783,
+      "warm_ms": 1.21
+    }
+  }
+}

@@ -1,0 +1,25 @@
+edition,revision,sections,claim_blocks,paragraph_labels,math,tables,warnings
+US1A,google-html-3:4c5067339b52ec3021aa30ad7ce66f40caded6bd7b09131b44d87753cccd7aaf,description,0,0,0,0,missing_section=2
+US1000000A,google-html-3:5da392a8d62940906ce8372124e6868e72d93a924201e2cf28020495fa5ba0b5,description,0,0,0,0,missing_section=2
+US2000000A,google-html-3:3c1ad5609802e64b9ff64151095038ca870eb81fc1d5d9a205f6a490807551eb,description,0,0,0,0,missing_section=2
+US3000000A,google-html-3:b9fa03c772bb2d33d27b079856807ca0825294c09231182a5b67bf742228ea64,description,0,0,0,0,missing_section=2
+US4000000A,google-html-3:aececef2b86961dc98efb22aedb4d92f91abed67445d80620fb4f1e51c82cde5,abstract description claims,10,0,0,0,
+US5000000A,google-html-3:8bd642bb441659cb3c170045db13748aaf82ce35a7d3e0f52655152b3b7e6c21,abstract description claims,7,0,0,0,
+US20010000001A1,google-html-3:a1f4f5c47226a1546b47c5683d7f087ae32140219847a610383a5ecfc2386a8a,abstract description claims,16,37,0,0,check_inline_prefix=37
+US20010000002A1,google-html-3:461f50c400116d3478adbd9c943ff38ac55d17e2c5e67ee5f5ae9459d9e28b48,abstract description claims,33,113,0,0,check_inline_prefix=113
+US20020000001A1,google-html-3:7fcd48722ee925ea9ae9b870445e724066433d69e2c80af89126879f6243287d,abstract description claims,7,44,0,2,
+US20030000001A1,google-html-3:d2d8dd97ad3e50b142cc70618064b620d9d69819ecb86b1b1dc26b63ca261539,abstract description claims,73,94,0,0,
+US20040000001A1,google-html-3:abdab74aaaa5f9d65b23604f8d6933064879fe6154792095a6e24e967ace3c18,abstract description claims,10,24,0,0,
+US20050000001A1,google-html-3:825660050ffb5aef4a34ff0a3b57fd683a832095f0d2f5a3c77b3dbadde4822a,abstract description claims,20,58,0,0,
+US12500000B2,google-html-3:e08848466a7171cabf31d35f1d7fccd244c5c16df21019b94b9c6b5aa29272df,abstract description claims,18,0,0,0,
+US12550000B2,google-html-3:3fcf39a586ccfd674f5a3e134dd6f63289b0433df695d09fb3ce667f47b4bba9,abstract description claims,20,0,0,0,
+US12600000B2,google-html-3:abafee16643d61d6c08b8ed38cf385f90119d19b980b5657c016504421b77e01,abstract description claims,6,0,0,0,
+US12650000B2,google-html-3:d68e5d3ca66de522c06a731c6af1b7a77e63acf1d5797715a5a16ebb2769efc9,abstract description claims,20,0,0,0,
+US12700000B2,google-html-3:2dda320f40ded1b83012559fb62f8c71c6c9ecdc65b91caf3056c1b0c13c5f4c,abstract description claims,20,0,0,0,
+US12750000B2,google-html-3:5539f08ac2d7402e9f30a469dc7e50d6e2844445c138847d58dfcefed2f7cb62,abstract description claims,20,0,0,0,
+US20260000001A1,google-html-3:fcccc1bf6d819e7b5c88d62ee97b15cbe9b4bbcf6f390c4d2d236cf5fa96cf8b,abstract description claims,16,173,0,0,
+US20260050000A1,google-html-3:8d39d1019469eafbf43eda206711f95da5dc190d297b93896288a1a439e0b302,abstract description claims,16,69,0,0,check_list_label=1
+US20260100000A1,google-html-3:3645266bdda7ebbd238f92016764b515f709a905487bd12040beb14428b5f173,abstract description claims,20,157,14,0,check_list_label=6
+US20260150000A1,google-html-3:0bb586ecefba6787ca622abbc3c08c296d0c1d9da7bd8eda5bc645c894acad32,abstract description claims,20,65,4,1,
+US20260200000A1,google-html-3:1aa30cc59681ef329b52ef6f52d8534223094e4666d9772125a82bac530b2c3f,abstract description claims,20,76,0,0,
+US20260250000A1,google-html-3:f4141df174d3b8384c838e590360cea193b1d58e6bd6d1fd92991605a5fc9604,abstract description claims,20,72,0,0,

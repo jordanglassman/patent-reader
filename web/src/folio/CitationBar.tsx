@@ -1,0 +1,266 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { Copy, Info } from 'lucide-react'
+import { cite, locate, parse, format, unavailable, CitationInputError } from './citations.mjs'
+import { loadIndex, offsets, passage, type Index, type Mark } from './reader'
+import type { Manifest } from '../model'
+import { GapControls } from './GapControls'
+import { findGaps } from './gaps'
+import './folio.css'
+
+type Props = {
+  index?: Index
+  setIndex: (index: Index) => void
+  revealText: () => void
+  guide: boolean
+  setGuide: (value: boolean) => void
+  doc: Manifest
+  pdf?: PDFDocumentProxy | null
+  show: (marks: Mark[]) => void
+}
+export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, revealText }: Props) {
+  const [status, setStatus] = useState('Checking printed lines…')
+  const coverage = useMemo(() => {
+    if (!index) return
+    const { lines, unknownPages } = index.map
+    const gaps = findGaps(index)
+    return {
+      approximate: lines.filter((l) => l.status === 'approximate' && !l.between).length,
+      count: lines.filter((l) => l.status === 'mapped').length.toLocaleString(),
+      gaps,
+      partial:
+        gaps.length > 0 || lines.some((l) => l.status === 'unresolved') || Boolean(unknownPages?.length),
+    }
+  }, [index])
+  const [result, setResult] = useState('')
+  const [note, setNote] = useState('')
+  const [query, setQuery] = useState('')
+  const lookupSelection = useRef<Range | null>(null)
+  const pendingSelection = useRef<Range | null>(null)
+  // Wait for hidden panes to open, but finish transferring focus in the
+  // same commit. A later animation frame could steal the next keystroke.
+  useLayoutEffect(() => {
+    const range = pendingSelection.current
+    if (!range) return
+    pendingSelection.current = null
+    const el = document.querySelector<HTMLElement>('.reading')
+    const selection = getSelection()
+    el?.focus({ preventScroll: true })
+    selection?.removeAllRanges()
+    lookupSelection.current = range
+    selection?.addRange(range)
+    requestAnimationFrame(() => {
+      if (lookupSelection.current !== range || !el?.isConnected) return
+      const first = range.getClientRects()[0]
+      if (first) el.scrollTop += first.top - el.getBoundingClientRect().top - 50
+    })
+  })
+  useEffect(() => {
+    if (!pdf) return
+    const controller = new AbortController()
+    loadIndex(doc, pdf, controller.signal)
+      .then((data) => {
+        if (controller.signal.aborted) return
+        setIndex(data)
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setStatus(e.message || 'Mapping unavailable.')
+      })
+    return () => controller.abort()
+  }, [doc, pdf, setIndex])
+  useEffect(() => {
+    if (!index) return
+    const ready = index
+    function select() {
+      const selection = getSelection()
+      if (!selection?.rangeCount || selection.isCollapsed) return
+      const range = selection.getRangeAt(0)
+      // A lookup creates a native selection for keyboard copying. Ignore only
+      // that Range instance so manual reselection still runs reverse lookup.
+      if (range === lookupSelection.current) return
+      if (!document.querySelector('article')?.contains(range.commonAncestorContainer)) return
+      lookupSelection.current = null
+      const [a, b] = offsets(ready, range)
+      const citation = a == null || b == null ? unavailable : cite(ready.text, ready.map, a, b)
+      CSS.highlights?.delete('folio')
+      show([])
+      setNote(citation === unavailable ? 'Selection includes unmapped text. Check the PDF.' : '')
+      setResult(citation === unavailable ? '' : citation)
+    }
+    document.addEventListener('selectionchange', select)
+    select()
+    return () => {
+      document.removeEventListener('selectionchange', select)
+      CSS.highlights?.delete('folio')
+    }
+  }, [index, show])
+  function jump(value: string) {
+    if (!index) return
+    const selection = getSelection()
+    if (selection?.rangeCount && selection.getRangeAt(0) === lookupSelection.current)
+      selection.removeAllRanges()
+    lookupSelection.current = null
+    try {
+      const [a, b] = parse(value)
+      const label = format(a, b)
+      const gap = index.map.lines.find(
+        (l) =>
+          l.status === 'unresolved' &&
+          (l.col > a.col || (l.col === a.col && l.line >= a.line)) &&
+          (l.col < b.col || (l.col === b.col && l.line <= b.line)),
+      )
+      if (gap) {
+        const why =
+          gap.reason === 'row_count'
+            ? ' The printed margin numbers and the count of text rows disagree.'
+            : gap.reason === 'tick_disagreement'
+              ? ' The row position disagrees with the printed margin numbers.'
+              : ''
+        throw Error(
+          'No reliable match at ' + format(gap, gap) + '.' + why + ' Check PDF page ' + gap.page + '.',
+        )
+      }
+      const { start, end, approximate, bounds } = locate(index.text, index.map, label)
+      const range = passage(index, start, end)
+      const marks = index.marks(bounds)
+      if (!marks.length) throw Error('No matching PDF line.')
+      CSS.highlights?.set('folio', new Highlight(range))
+      setResult(approximate ? '≈ ' + label : label)
+      setNote('')
+      pendingSelection.current = range.cloneRange()
+      show(marks)
+    } catch (e) {
+      CSS.highlights?.delete('folio')
+      show([])
+      setResult('')
+      setNote(
+        e instanceof Error && e.message.startsWith('No reliable match')
+          ? e.message
+          : e instanceof CitationInputError
+            ? e.message
+            : 'No reliable match for the entire range. Check for a gap or blank line in the PDF.',
+      )
+    }
+  }
+  return (
+    <div className="folio">
+      <strong>Col. / line</strong>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          jump(query)
+        }}
+      >
+        <input
+          aria-label="Column and line"
+          disabled={!index}
+          placeholder="3:45–47 or col. 3, ll. 45–47"
+          title="Paste one range, e.g. col. 4, l. 12 through col. 5, l. 7 or 4:12–5:7"
+          onFocus={(e) => e.currentTarget.select()}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <button type="submit" disabled={!index}>
+          Go
+        </button>
+      </form>
+      <label
+        className="guideToggle"
+        title="Show approximate positions of mapped PDF columns and lines, e.g. 3:45"
+      >
+        <input
+          type="checkbox"
+          checked={guide}
+          disabled={!index}
+          onChange={(e) => setGuide(e.target.checked)}
+        />
+        Margin labels
+      </label>
+      {result && (
+        <>
+          <output className={result.startsWith('≈') ? 'approximate' : 'verified'}>{result}</output>
+          {result.startsWith('≈') && <small>Approximate · ±1 line</small>}
+          <button
+            title="Copy citation"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(result)
+                setNote('Citation copied.')
+              } catch {
+                setNote('Clipboard blocked. Select the citation to copy it manually.')
+              }
+            }}
+          >
+            <Copy />
+          </button>
+          <button onClick={() => jump(result)}>Show in PDF</button>
+        </>
+      )}
+      <span aria-live="polite">{note}</span>
+      <span className="coverage">
+        {coverage ? (
+          <>
+            {coverage.partial && 'Partial coverage · '}
+            {coverage.count} lines mapped
+            {coverage.approximate > 0 && <small> · {coverage.approximate} approximate</small>}
+            <button
+              type="button"
+              aria-label="Explain citation coverage"
+              popoverTarget="coverageHelp"
+              onClick={(e) => {
+                const top = e.currentTarget.getBoundingClientRect().bottom + 6
+                document.getElementById('coverageHelp')!.style.top = top + 'px'
+              }}
+            >
+              <Info aria-hidden="true" />
+            </button>
+          </>
+        ) : pdf === null ? (
+          'Citations unavailable. The PDF failed to load. Open the PDF pane for details.'
+        ) : (
+          status
+        )}
+      </span>
+      {coverage && (
+        <div id="coverageHelp" popover="auto" role="note" aria-label="Citation coverage">
+          <strong>What does “mapped” mean?</strong>
+          <p>
+            Folio matched {coverage.count} printed PDF lines to the reader text. Folio checks the matches
+            for inconsistencies, but a match can still be wrong. You can select that text to see its
+            column and line numbers, or enter a citation to find the passage.
+          </p>
+          <p>
+            Green labels show high-confidence matches. Gray labels with ≈ show approximate positions that
+            may be off by one printed line. If a number falls between rows, Folio shows both. Copied
+            approximate citations keep the ≈ symbol. Amber bars mark unresolved text.
+          </p>
+          <p>
+            Paste one citation at a time, such as <b>col. 3, ll. 45–47</b> or <b>4:12 through 5:7</b>.
+            Press Enter to select the passage, then copy it with ⌘C or Ctrl+C.
+          </p>
+          {index?.map.headers && (
+            <p>
+              Folio detected printed column numbers on {index.map.headers.length} PDF pages.
+              {index.map.unknownPages?.length
+                ? ' Pages without verified column headers in or after this section include PDF ' +
+                  (index.map.unknownPages.length === 1 ? 'page ' : 'pages ') +
+                  index.map.unknownPages.join(', ') +
+                  '.'
+                : ''}
+            </p>
+          )}
+          {coverage.partial && (
+            <p>
+              <strong>Partial coverage</strong> means some lines couldn’t be matched reliably. If a
+              selection or citation crosses one of these gaps, check the original PDF for the full
+              passage.
+            </p>
+          )}
+          {coverage.gaps.length > 0 && (
+            <GapControls gaps={coverage.gaps} guide={guide} revealText={revealText} />
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

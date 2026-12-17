@@ -1,0 +1,86 @@
+# Local API and cache
+
+M3 supplies a single-user FastAPI service. The [M4 reader](READER.md) is served at / when the web build is present. GET /v1/library returns the offline flag and sorted cached editions. Keep the service on loopback with one worker. The cache contains documents and reading history. Keep it private and outside version control.
+
+## Column and line maps
+
+GET `/v1/documents/{edition}/{revision}/folio` returns a locally computed scan map or HTTP 204 for browser text-layer processing. The first scan build may take several seconds. The headers array records each detected page with its left and right column numbers. The unknownPages array reports skipped pages from the start of the numbered body onward. [Dependencies, coordinates and cache invalidation](FOLIO.md).
+
+## Run offline
+
+Use Python 3.12, Poppler (pdfinfo, pdfimages, pdftoppm) and Tesseract with English data. In an activated virtual environment, run from the project root.
+
+```sh
+python -m pip install -r requirements-dev.txt
+OMP_THREAD_LIMIT=1 python -m pytest -q
+export PATENT_READER_CACHE=runs/m3-pair
+export PATENT_READER_OFFLINE=1
+OMP_THREAD_LIMIT=1 python -m uvicorn patent_reader.api:create_app --factory --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+The development machine has a populated runs/m3-pair directory. A fresh checkout has no private files. With the original M1 snapshot, seed a cache without contacting any provider before starting the server.
+
+```sh
+OMP_THREAD_LIMIT=1 python -m patent_reader.replay runs/20261212T193126Z evidence/2026-12-12 runs/m3-pair US12500000B2 US20040000001A1 US20010000001A1
+```
+
+In another terminal, open a cached edition.
+
+```sh
+curl -sS http://127.0.0.1:8000/v1/documents -H 'Content-Type: application/json' -d '{"identifier":"US 12,500,000","mode":"cached"}'
+```
+
+The default cache directory is runs/cache. Without PATENT_READER_OFFLINE=1 the server can send requested publication numbers to Google Patents and the public USPTO PDF endpoint. Public downloads use separate anonymous HTTPX requests, with redirects and environment credentials disabled. No ODP or account integration is used.
+
+## Contract
+
+Metadata keeps the edition’s own `publication_date` for verification. The header uses `application_publication_date` and `grant_date` separately. For grants, the earlier publication must match a directly associated application publication in the event history. The filing date and application number come from the document record. Prefer explicit applicants. When `applicant_from_filing` is true, the names come from “Application filed by” on the filing date. Assignee fields alone cannot establish applicant identity. Optional missing fields have no effect on core metadata readiness. Opening a previously saved edition upgrades these fields locally from the original HTML.
+
+POST /v1/documents accepts an identifier and an optional mode. See the [response model](patent_reader/contract.py) and the local /openapi.json schema.
+
+| Mode | Behavior |
+| --- | --- |
+| open | Default. Reuse intact inputs and fetch missing ones when online. |
+| cached | Never contact providers. A cache miss returns 404. Local derivatives can be rebuilt. |
+| retry | Also retry flagged HTML and uncertain sheet extraction. |
+| refresh | Request both sources again when online. Preserve an intact prior revision after a failed or degraded refresh. Inspect errors even when complete is true. |
+
+The server-wide offline flag overrides all modes. Invalid or ambiguous identifiers return 422. Recognized non-US numbers and Google Patents links return 422 with a structured detail such as `{"code":"non_us","publication":"CN109797436B"}` before retrieval. This is a format check only. It does not verify existence. If neither source resolves a new edition, the response is 502. A resolved edition can return partial results. Inspect status for metadata, text, pdf and drawings. States include ready, review, missing and, for drawings, confirmed_absent. Complete means all four availability checks passed. Source accuracy, corrections and legal effect still require separate review.
+
+Follow the revision-specific href values with GET to read text JSON, the PDF and each PNG sheet. Sheet page is a one-based PDF position. Printed is a detected sheet number and total, or null when unavailable. Read each sheet against the PDF in the same manifest. GET never downloads or repairs files. A damaged asset returns 409. Reopen the edition to attempt repair. Raw provider HTML is kept private.
+
+## Storage and checks
+
+Every input and processed artifact is hashed. Files are staged in the objects directory, flushed and atomically renamed. SQLite publishes a manifest only after the referenced writes. The manifest includes source URLs, timestamps, hashes and processor versions. Old revisions retain their own links. An interrupted write can leave unreferenced files. There is no automatic eviction. Treat the cache as local working data. Processor changes require version bumps in the affected adapter. The server serializes opens and performs extraction synchronously, so initial retrieval of a large document may take time.
+
+The service prioritizes PDF sheets because direct drawing requests failed for recent records in M1. Tesseract checks the first-page identifier area and the existing extractor checks sheet and cover markings. Neither supplies specification or claim text. An unreadable or conflicting PDF identifier leaves the verified PDF unavailable. See the preview rules below. Older scans without a recognizable identifier may require future manual verification. No date cutoff applies. A zero sheet count requires review unless a [manual absence determination](RETRIEVAL.md) matches the exact PDF digest and edition.
+
+## December 12 verification
+
+[Restart results](evidence/2026-12-12/cache.csv) cover three editions. The HTML for US12500000B2 and US20250062032A1 lists the same application number US18/649,982. The grant came from the saved pass and its related application from a separate anonymous retrieval. Both retained separate revisions with eleven sheets each. US20040000001A1 contributed four sheets. Two sequential offline Uvicorn processes each resolved three identifiers per edition and checked all 32 asset digests. The test servers shut down after the run.
+
+```sh
+python check_cache.py runs/m3-pair US12500000B2 US20250062032A1 US20040000001A1
+```
+
+The restart check uses POSIX socket inheritance and an ephemeral loopback port. It needs the three populated records. The related application is outside the M1 manifest. Offline [tests](test_api.py) separately check zero upstream calls, edition conflicts, recovery, interrupted writes, changed processor versions, confirmed absence and wrong PDF identity. The M1 multi-day reliability checks remain open.
+
+## Drawing labels
+
+`GET /v1/documents/{edition}/{revision}/figures/{page}` accepts only a drawing page in that saved revision. Returns `pdfSha256`, `page` and `figures`. Each detection has a string `label` and a nullable `box` giving left, top, width and height as fractions of the original PNG from its upper left. An empty list means no accepted reading. Missing sheet membership returns 404, damaged bytes 409 and unavailable local recognition 503. Sheet navigation remains available without recognition.
+
+`GET /v1/documents/{edition}/{revision}/representative` returns `pdfSha256` and `match`. A match contains the original one-based PDF `page` and a normalized `box` locating the cover artwork within that drawing sheet. The box is for matching against figure regions, not a replacement image. A null match means no clear winner. Missing document inputs return 404 and a failed comparison returns 503. This optional comparison never contacts a remote service.
+
+### Reviewed historical scan
+
+For US2000000A, the exact [reviewed scan](patent_reader/historical.py) establishes PDF identity and page 1 drawing coverage. A conflicting identifier or date fails verification. Other scans receive the normal checks. The verified PDF and drawing can both be ready while the electronic text still requires review. See [historical claim boundaries](NORMALIZATION.md#us2000000a-drawing-first-grant).
+
+### Unrecognized page layouts
+
+With a resolved HTML edition and a readable scan whose header cannot establish identity, the manifest may contain `preview` with its own retrieval URL, timestamp, digest and revision-specific local link. `status.pdf` remains `missing`, `complete` remains false, and `errors.pdf` reports `UnrecognizedHeader`. The optional `/preview` and `/preview/pages/{page}` routes support inspection only. Preview bytes never supply drawings, paragraph labels, claim boundaries or citations. A fresh verified PDF replaces the preview. Open reuses it and Retry checks the upstream again.
+
+`ConflictingEdition` and `InvalidPdf` do not expose a preview. A failed download alone is not evidence of an unfamiliar layout. With an identified PDF and `UnsupportedDrawingLayout`, the reader retains the PDF and displays it directly alongside available text. Earlier failed revisions that never saved the PDF require an online retry to inspect the file.
+
+### Application cover validation
+
+For a matching application number whose A1 suffix reads as Al or AI, retry the same cover crop using sparse text segmentation. Require an exact A1 reading and check both passes for conflicting identifiers. A readable labeled publication date that disagrees with the structured record also blocks verification. [US20260380856A1 regression](test_api.py) covers the original ambiguous readings, synthetic conflicts and an optional local replay of all 23 drawing sheets.

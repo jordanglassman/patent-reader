@@ -1,0 +1,136 @@
+// Selection and both clipboard formats share the same boundaries in the reader.
+export function contentRange(target: HTMLElement): Range {
+  const range = document.createRange()
+  range.selectNodeContents(target)
+  if (target.id === 'claims-body') {
+    const claims = target.querySelectorAll('.claim')
+    if (claims.length) {
+      range.setStartBefore(claims[0])
+      range.setEndAfter(claims[claims.length - 1])
+    }
+  }
+  return range
+}
+
+export function selectRange(range: Range) {
+  const selection = window.getSelection()
+  if (!selection) throw new Error('No browser selection')
+  selection.removeAllRanges()
+  selection.addRange(range)
+}
+
+// Preserve grouping in the plain representation where MathML layout carries meaning.
+function linearMath(node: Element): string {
+  const terms = Array.from(node.children, linearMath)
+  const [base, lower, upper] = terms
+  const expected: Record<string, number> = {
+    mfrac: 2,
+    msub: 2,
+    msup: 2,
+    munder: 2,
+    mover: 2,
+    mroot: 2,
+    msubsup: 3,
+    munderover: 3,
+  }
+  if (expected[node.localName] && terms.length !== expected[node.localName])
+    return node.textContent ?? ''
+  switch (node.localName) {
+    case 'mfrac':
+      return '(' + base + ')/(' + lower + ')'
+    case 'msub':
+    case 'munder':
+      return base + '_(' + lower + ')'
+    case 'msup':
+    case 'mover':
+      return base + '^(' + lower + ')'
+    case 'msubsup':
+    case 'munderover':
+      return base + '_(' + lower + ')^(' + upper + ')'
+    case 'msqrt':
+      return '√(' + terms.join('') + ')'
+    case 'mroot':
+      return 'root(' + lower + ', ' + base + ')'
+    case 'mtable':
+      return terms.join('\n')
+    case 'mtr':
+      return terms.join('\t')
+    default:
+      return terms.length ? terms.join('') : (node.textContent ?? '')
+  }
+}
+
+export function formats(range: Range, selectedText?: string) {
+  const box = document.createElement('div')
+  box.append(range.cloneContents())
+  // cloneContents omits the common ancestor. Keep inline formatting even
+  // when the entire selection is inside a single styled text run.
+  if (selectedText !== undefined) {
+    const common = range.commonAncestorContainer
+    let parent = common instanceof Element ? common : common.parentElement
+    while (parent?.matches('b,i,u,sub,sup,span')) {
+      if (!parent.matches('span')) {
+        const wrapper = document.createElement(parent.localName)
+        wrapper.append(...box.childNodes)
+        box.append(wrapper)
+      }
+      parent = parent.parentElement
+    }
+  }
+  box.querySelectorAll('.reuse,button,svg').forEach((n) => n.remove())
+  // Generic source wrappers can contain blocks. Avoid invalid span/div nesting
+  // in external editors without dropping any text or inline formatting.
+  box
+    .querySelectorAll('span.group,span.equation,span.label,span.figureJump')
+    .forEach((n) => n.replaceWith(...n.childNodes))
+  for (const n of box.querySelectorAll<HTMLElement>('.claim_part .claim_part'))
+    n.style.marginLeft = '1.2em'
+  for (const n of box.querySelectorAll<HTMLElement>('.paragraph,.claim,.preamble'))
+    n.style.marginBottom = '1em'
+  for (const n of box.querySelectorAll<HTMLElement>('td,th')) {
+    n.style.border = '1px solid #888'
+    n.style.padding = '4px'
+  }
+  box.querySelectorAll('[id],[class]').forEach((n) => {
+    n.removeAttribute('id')
+    n.removeAttribute('class')
+  })
+  const html = box.outerHTML
+  if (selectedText !== undefined) return { html, plain: selectedText }
+  for (const n of box.querySelectorAll('math')) {
+    const text = document.createElement('span')
+    text.style.whiteSpace = 'pre-wrap'
+    text.textContent = linearMath(n)
+    n.replaceWith(text)
+  }
+  // Let the browser resolve block breaks, inline whitespace and tabular cells.
+  box.style.cssText =
+    'position:fixed;left:-100000px;top:0;width:900px;pointer-events:none;opacity:0'
+  box.setAttribute('aria-hidden', 'true')
+  document.body.append(box)
+  try {
+    return { html, plain: box.innerText.trim() }
+  } finally {
+    box.remove()
+  }
+}
+
+export async function writeFormats(data: ReturnType<typeof formats>) {
+  const clipboard = navigator.clipboard
+  if (!data.plain) throw new Error('Empty selection')
+  if (clipboard?.write && typeof ClipboardItem !== 'undefined') {
+    try {
+      await clipboard.write([
+        new ClipboardItem({
+          'text/plain': new Blob([data.plain], { type: 'text/plain' }),
+          'text/html': new Blob([data.html], { type: 'text/html' }),
+        }),
+      ])
+      return 'rich'
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'NotAllowedError') throw error
+    }
+  }
+  await clipboard.writeText(data.plain)
+  return 'plain'
+}

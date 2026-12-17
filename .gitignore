@@ -1,0 +1,46 @@
+runs/
+__pycache__/
+.venv/
+
+web/node_modules/
+web/dist/
+web/test-results/
+web/playwright-report/
+
+# Local configuration, access material and runtime data
+.env
+.env.*
+!.env.example
+*.env
+!deploy/patent-reader.env
+*.pem
+*.key
+*.p12
+*.pfx
+.ssh/
+.aws/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.log
+*invite*.html
+*invitation*.html
+*admin-setup*.html
+
+# Keep downloaded originals and release archives out of the source tree
+*.pdf
+*.zip
+*.tar.gz
+*.ttf
+*.pbm
+
+# Local tooling
+.DS_Store
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+*.pyc

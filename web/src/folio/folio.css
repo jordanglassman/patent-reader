@@ -1,0 +1,207 @@
+.folio {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 20px;
+  border-bottom: 1px solid var(--line);
+  background: #f6faf9;
+  font-size: 13px;
+  flex: none;
+  min-height: 42px;
+  white-space: nowrap;
+  overflow-x: auto;
+}
+.folio form {
+  flex: none;
+  order: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+}
+.folio form input {
+  width: clamp(190px, 26vw, 340px);
+}
+.folio form button {
+  padding: 6px 12px;
+}
+.folio output {
+  font-weight: 650;
+  user-select: all;
+}
+.folio > button {
+  color: var(--accent);
+  font-weight: 600;
+}
+.folio span {
+  color: #84550b;
+}
+.folio .coverage {
+  margin-left: auto;
+}
+::highlight(folio) {
+  background: #ffe59b;
+  color: #17272e;
+}
+.paper .folioMark {
+  position: absolute;
+  pointer-events: none;
+  background: #ffcc3966;
+  outline: 1px solid #c7830070;
+  mix-blend-mode: multiply;
+}
+.guideToggle {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  cursor: pointer;
+}
+.guideToggle input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.reading {
+  position: relative;
+}
+.reading:has(.marginGuide) article :is(#description, #claims) {
+  margin-left: max(0px, 82px - 6.5%);
+}
+.marginGuide {
+  position: absolute;
+  top: 0;
+  left: max(0px, 50% - 420px);
+  width: 72px;
+  pointer-events: none;
+  user-select: none;
+}
+.marginGuide span {
+  position: absolute;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  transform: translateY(-50%);
+  font:
+    500 12px/20px 'Inter Variable',
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: #536976;
+  padding: 0 5px;
+  border-right: 2px solid #c0d4d5;
+}
+.marginGuide span::before {
+  content: attr(data-column);
+  color: var(--accent);
+  font-weight: 700;
+}
+.marginGuide span::after {
+  content: ':' attr(data-line);
+}
+.marginGuide .newColumn {
+  background: #e3f3ef;
+  color: #115950;
+  border-color: var(--accent);
+  border-radius: 4px 0 0 4px;
+}
+.folio .coverage {
+  display: flex;
+  align-items: center;
+}
+.coverage button {
+  color: inherit;
+  padding: 6px;
+}
+#coverageHelp {
+  position: fixed;
+  inset: auto 12px auto auto;
+  margin: 0;
+  width: min(350px, 100vw - 24px);
+  max-height: 50vh;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  box-shadow: 0 5px 24px #122f4026;
+  color: #162c3d;
+  background: white;
+  white-space: normal;
+  font-size: 14px;
+  line-height: 1.5;
+}
+#coverageHelp p {
+  margin: 8px 0 0;
+}
+
+.gapMargin {
+  position: absolute;
+  top: 0;
+  left: max(0px, 50% - 420px);
+  width: 24px;
+  user-select: none;
+}
+.gapBar {
+  position: absolute;
+  left: 11px;
+  width: 3px;
+  background: #e6a33b;
+  border-radius: 2px;
+}
+.gapBar button {
+  position: absolute;
+  top: -2px;
+  left: -10px;
+  padding: 3px;
+  background: white;
+  color: #a05c00;
+  border-radius: 50%;
+}
+.gapBar[data-active='true'],
+.gapBar button:hover,
+.gapBar button:focus-visible,
+.gapBar[data-active='true'] button {
+  background: #a05c00;
+  color: white;
+}
+::highlight(folioGap) {
+  background: #ffdf99;
+  color: #352400;
+}
+.gapControls {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+}
+.gapNav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 10px;
+  font-size: 13px;
+}
+.gapNav button {
+  color: var(--accent);
+  border: 1px solid var(--line);
+  font-weight: 600;
+}
+
+.folio output.verified,
+.marginGuide span:not([data-approximate]) {
+  color: var(--accent);
+}
+.folio output.approximate,
+.folio small,
+.marginGuide span[data-approximate],
+.marginGuide span[data-approximate]::before {
+  color: #52616b;
+}
+.folio small {
+  font-size: 12px;
+}
+.marginGuide span[data-approximate] {
+  background: #eff1f3;
+  border-color: #87949d;
+}
+.marginGuide span[data-approximate]::before {
+  content: '≈' attr(data-column);
+}

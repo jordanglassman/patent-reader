@@ -1,0 +1,55 @@
+{
+  "pdf_sha256": "e71520245738af4930dbd4f46e7df01c208736d82d682a38ececc75a61bd2d2d",
+  "sheets": [
+    {
+      "page": 2,
+      "file": "page-0002.png",
+      "sha256": "fda10f8c1d00b95fcbbfa8d56468d3e5f7924656ceacf22fc7148966b1ccf974"
+    },
+    {
+      "page": 3,
+      "file": "page-0003.png",
+      "sha256": "af326df93156db7be5405420127cb2f3c4839da9fe9b7276dc03128f5ff81087"
+    },
+    {
+      "page": 4,
+      "file": "page-0004.png",
+      "sha256": "32027f7522fe9f2d76f3034fc814c0c258a55526f6e9ac1c8bd12a09df0bdaa9"
+    },
+    {
+      "page": 5,
+      "file": "page-0005.png",
+      "sha256": "982960f89dcf262bc5c9ba6b2f0359146ae13780331c9a18683aef170eece3c5"
+    },
+    {
+      "page": 6,
+      "file": "page-0006.png",
+      "sha256": "564dbdc70c701d7ba86f5a40e73edb17e326a977f5ca665f6519622ef75905a2"
+    },
+    {
+      "page": 7,
+      "file": "page-0007.png",
+      "sha256": "074526a9558cdc40908e6e8e43fe2b54bfdfced9c134c329510e5c32f136ac7d"
+    },
+    {
+      "page": 8,
+      "file": "page-0008.png",
+      "sha256": "2a6d8701acecdcca30c2587e28fc7fdb011686d8b638380e0034fe9ad3b3c98e"
+    },
+    {
+      "page": 9,
+      "file": "page-0009.png",
+      "sha256": "dd7af55a610d6efe0f286a637806a14e2cee7a4ec63ffdd4da154bc0c3418709"
+    },
+    {
+      "page": 10,
+      "file": "page-0010.png",
+      "sha256": "c86d8f349b6c36c15675f011d75bd15e743b5984aad30bc4dc01b91bcf4a85c4"
+    },
+    {
+      "page": 11,
+      "file": "page-0011.png",
+      "sha256": "f2bb137ac0d554044d15573175284be075982cbb796ac03fbcc370bae65dbfac"
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+.pdfViewer {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: #f9fbfc;
+}
+.pdfViewer .tools {
+  padding: 0 clamp(4px, 2cqw, 16px);
+}
+.pdfViewer .percent {
+  width: 47px;
+}
+@container (max-width: 345px) {
+  .pdfViewer .tools {
+    gap: 0;
+  }
+  .pdfViewer .tools button span {
+    display: none;
+  }
+}
+.pdfViewer .pages {
+  container-type: size;
+  padding: 0;
+}
+.pages:has(figure)::before,
+.pages:has(figure)::after {
+  content: '';
+  height: 50%;
+  display: block;
+}
+/* Allow dragging to either side while keeping part of the page in reach. */
+.pages figure::after {
+  content: '';
+  position: absolute;
+  left: 100%;
+  width: calc(100cqw - 40px);
+  height: 1px;
+  pointer-events: none;
+}
+.pages figure {
+  --aspect: 0.772727;
+  --base: min(100cqw - 24px, (100cqh - 42px) * var(--aspect));
+  width: calc(var(--base) * var(--scale));
+  position: relative;
+  margin: 0 0 0 calc(100% - 40px);
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 12px 0;
+}
+.pages[data-width='true'] figure {
+  --base: calc(100cqw - 24px);
+}
+.pages .paper {
+  flex: none;
+  width: 100%;
+  aspect-ratio: var(--aspect);
+}
+.pages .paper:not(:has(.pageFailure)) {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.pages .paper:active:not(:has(.pageFailure)) {
+  cursor: grabbing;
+}
+.pages figcaption {
+  padding: 4px 0 0;
+  line-height: 14px;
+}
+.previewLabel {
+  display: block;
+  padding: 6px 10px;
+  text-align: center;
+  font-size: 12px;
+  color: #714811;
+  background: #fff5d8;
+  border-top: 1px solid #e8d39b;
+}

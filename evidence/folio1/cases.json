@@ -1,0 +1,99 @@
+{
+  "processor": "0a6b466741c8fa1716f34303931705d2d35c96d6a3c692725a22dcc45a0f355d",
+  "cases": {
+    "US6148757": {
+      "edition": "US6148757A",
+      "pages": 7,
+      "status": "no_scan_map",
+      "cold_s": 0.561,
+      "warm_ms": 0.51
+    },
+    "US6685887": {
+      "edition": "US6685887B1",
+      "pages": 6,
+      "status": "no_scan_map",
+      "cold_s": 0.05,
+      "warm_ms": 1.06
+    },
+    "US7149966": {
+      "edition": "US7149966B2",
+      "pages": 10,
+      "status": "mapped",
+      "cold_s": 1.049,
+      "warm_ms": 0.84
+    },
+    "US7960591": {
+      "edition": "US7960591B2",
+      "pages": 12,
+      "status": "mapped",
+      "cold_s": 2.313,
+      "warm_ms": 1.17
+    },
+    "US8275201": {
+      "edition": "US8275201B2",
+      "pages": 40,
+      "status": "mapped",
+      "cold_s": 4.718,
+      "warm_ms": 1.31
+    },
+    "US8962411": {
+      "edition": "US8962411B2",
+      "pages": 12,
+      "status": "mapped",
+      "cold_s": 1.182,
+      "warm_ms": 1.0
+    },
+    "US9246398": {
+      "edition": "US9246398B2",
+      "pages": 57,
+      "status": "mapped",
+      "cold_s": 4.129,
+      "warm_ms": 1.36
+    },
+    "US9810548": {
+      "edition": "US9810548B2",
+      "pages": 20,
+      "status": "mapped",
+      "cold_s": 1.818,
+      "warm_ms": 1.09
+    },
+    "US10409358": {
+      "edition": "US10409358B1",
+      "pages": 13,
+      "status": "mapped",
+      "cold_s": 1.314,
+      "warm_ms": 0.92
+    },
+    "US10742762": {
+      "edition": "US10742762B2",
+      "pages": 20,
+      "status": "mapped",
+      "cold_s": 2.039,
+      "warm_ms": 1.03
+    },
+    "US11457324": {
+      "edition": "US11457324B2",
+      "pages": 10,
+      "status": "mapped",
+      "cold_s": 1.221,
+      "warm_ms": 0.78
+    },
+    "US11961066": {
+      "edition": "US11961066B1",
+      "pages": 20,
+      "status": "mapped",
+      "cold_s": 2.134,
+      "warm_ms": 1.02
+    },
+    "US12311137": {
+      "edition": "US12311137B2",
+      "pages": 18,
+      "status": "mapped",
+      "cold_s": 1.941,
+      "warm_ms": 0.97
+    },
+    "US12950535": {
+      "status": "retrieval_failed"
+    }
+  }
+}

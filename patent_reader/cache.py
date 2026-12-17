@@ -1,0 +1,81 @@
+"""Immutable content files and transactional edition manifests."""
+from contextlib import closing
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import sqlite3
+from tempfile import NamedTemporaryFile
+
+
+def digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+class Cache:
+    def __init__(self, root: Path):
+        self.blobs = root / 'objects'
+        self.blobs.mkdir(parents=True, exist_ok=True)
+        self.index = root / 'index.sqlite3'
+        with closing(sqlite3.connect(self.index)) as db:
+            db.execute('''CREATE TABLE IF NOT EXISTS revisions (
+                revision TEXT PRIMARY KEY, edition TEXT NOT NULL, number TEXT NOT NULL,
+                manifest BLOB NOT NULL)''')
+            db.execute('CREATE INDEX IF NOT EXISTS by_number ON revisions(number)')
+
+    def editions(self) -> list[str]:
+        with closing(sqlite3.connect(self.index)) as db:
+            return [row[0] for row in db.execute(
+                'SELECT DISTINCT edition FROM revisions ORDER BY edition')]
+
+    def put(self, data: bytes) -> str:
+        key = digest(data)
+        if self.read(key) == data:
+            return key
+        with NamedTemporaryFile(dir=self.blobs, delete=False) as stream:
+            path = Path(stream.name)
+            try:
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+                stream.close()
+                path.replace(self.blobs / key)
+            finally:
+                path.unlink(missing_ok=True)
+        return key
+
+    def read(self, key: str) -> bytes | None:
+        if not re.fullmatch('[a-f0-9]{64}', key):
+            return None
+        try:
+            data = (self.blobs / key).read_bytes()
+        except FileNotFoundError:
+            return None
+        return data if digest(data) == key else None
+
+    def publish(self, record: dict) -> str:
+        data = json.dumps(record, sort_keys=True).encode()
+        revision = digest(data)
+        with closing(sqlite3.connect(self.index)) as db, db:
+            db.execute('INSERT OR REPLACE INTO revisions VALUES (?,?,?,?)',
+                       (revision, record['edition'], record['number'], data))
+        return revision
+
+    def find(self, key: str, revision: str | None = None) -> dict | None:
+        with closing(sqlite3.connect(self.index)) as db:
+            if revision:
+                rows = db.execute('SELECT revision,manifest FROM revisions WHERE edition=? AND revision=?',
+                                  (key, revision)).fetchall()
+            else:
+                rows = db.execute('''SELECT revision,manifest FROM revisions
+                    WHERE rowid IN (SELECT max(rowid) FROM revisions
+                    WHERE edition=? OR number=? GROUP BY edition)''', (key, key)).fetchall()
+        if len(rows) > 1:
+            raise ValueError('Multiple cached editions. Include the kind code.')
+        if not rows:
+            return None
+        checksum, data = rows[0]
+        if digest(data) != checksum:
+            raise OSError('Damaged cache index')
+        return dict(json.loads(data), revision=checksum)

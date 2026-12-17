@@ -1,0 +1,105 @@
+key	query	selection	lookup
+US6148757	1:20	unavailable	unavailable
+US6148757	2:44	unavailable	unavailable
+US6148757	2:45	unavailable	unavailable
+US6148757	2:46	unavailable	unavailable
+US6148757	2:67	unavailable	unavailable
+US6148757	3:1	unavailable	unavailable
+US6148757	col. 2, ll. 44–46	-	unavailable
+US6148757	2:67 through 3:1	-	unavailable
+US6685887	1:20	unavailable	unavailable
+US6685887	2:44	unavailable	unavailable
+US6685887	2:45	unavailable	unavailable
+US6685887	2:46	unavailable	unavailable
+US6685887	2:67	unavailable	unavailable
+US6685887	3:1	unavailable	unavailable
+US6685887	col. 2, ll. 44–46	-	unavailable
+US6685887	2:67 through 3:1	-	unavailable
+US7149966	1:20	high_correct	high_correct
+US7149966	2:44	high_correct	high_correct
+US7149966	2:45	high_correct	high_correct
+US7149966	2:46	high_correct	high_correct
+US7149966	2:67	high_correct	high_correct
+US7149966	3:1	high_correct	high_correct
+US7149966	col. 2, ll. 44–46	-	high_correct
+US7149966	2:67 through 3:1	-	high_correct
+US7960591	1:20	high_correct	high_correct
+US7960591	2:44	high_correct	high_correct
+US7960591	2:45	high_correct	high_correct
+US7960591	2:46	high_correct	high_correct
+US7960591	2:67	high_correct	high_correct
+US7960591	3:1	high_correct	high_correct
+US7960591	col. 2, ll. 44–46	-	high_correct
+US7960591	2:67 through 3:1	-	high_correct
+US8275201	1:20	high_correct	high_correct
+US8275201	2:44	high_correct	high_correct
+US8275201	2:45	high_correct	high_correct
+US8275201	2:46	high_correct	high_correct
+US8275201	2:67	high_correct	high_correct
+US8275201	3:1	high_correct	high_correct
+US8275201	col. 2, ll. 44–46	-	high_correct
+US8275201	2:67 through 3:1	-	high_correct
+US8962411	1:20	high_correct	high_correct
+US8962411	2:44	high_correct	high_correct
+US8962411	2:45	high_correct	high_correct
+US8962411	2:46	high_correct	high_correct
+US8962411	2:67	high_correct	high_correct
+US8962411	3:1	high_correct	high_correct
+US8962411	col. 2, ll. 44–46	-	high_correct
+US8962411	2:67 through 3:1	-	high_correct
+US9246398	1:20	ambiguous	ambiguous_mapped
+US9246398	2:44	high_correct	high_correct
+US9246398	2:45	high_correct	high_correct
+US9246398	2:46	high_correct	high_correct
+US9246398	2:67	high_correct	high_correct
+US9246398	3:1	high_correct	high_correct
+US9246398	col. 2, ll. 44–46	-	high_correct
+US9246398	2:67 through 3:1	-	high_correct
+US9810548	1:20	high_correct	high_correct
+US9810548	2:44	high_correct	high_correct
+US9810548	2:45	high_correct	high_correct
+US9810548	2:46	high_correct	high_correct
+US9810548	2:67	high_correct	high_correct
+US9810548	3:1	high_correct	high_correct
+US9810548	col. 2, ll. 44–46	-	high_correct
+US9810548	2:67 through 3:1	-	high_correct
+US10409358	1:20	ambiguous	ambiguous_mapped
+US10409358	2:44	high_correct	high_correct
+US10409358	2:45	high_correct	high_correct
+US10409358	2:46	high_correct	high_correct
+US10409358	2:67	high_correct	high_correct
+US10409358	3:1	high_correct	high_correct
+US10409358	col. 2, ll. 44–46	-	high_correct
+US10409358	2:67 through 3:1	-	high_correct
+US10742762	1:20	high_correct	high_correct
+US10742762	2:44	high_correct	high_correct
+US10742762	2:45	high_correct	high_correct
+US10742762	2:46	high_correct	high_correct
+US10742762	2:67	high_correct	high_correct
+US10742762	3:1	high_correct	high_correct
+US10742762	col. 2, ll. 44–46	-	high_correct
+US10742762	2:67 through 3:1	-	high_correct
+US11457324	1:20	high_correct	high_correct
+US11457324	2:44	high_correct	high_correct
+US11457324	2:45	high_correct	high_correct
+US11457324	2:46	high_correct	high_correct
+US11457324	2:67	high_correct	high_correct
+US11457324	3:1	high_correct	high_correct
+US11457324	col. 2, ll. 44–46	-	high_correct
+US11457324	2:67 through 3:1	-	high_correct
+US11961066	1:20	high_correct	high_correct
+US11961066	2:44	high_correct	high_correct
+US11961066	2:45	high_correct	high_correct
+US11961066	2:46	high_correct	high_correct
+US11961066	2:67	high_correct	high_correct
+US11961066	3:1	high_correct	high_correct
+US11961066	col. 2, ll. 44–46	-	high_correct
+US11961066	2:67 through 3:1	-	high_correct
+US12311137	1:20	high_correct	high_correct
+US12311137	2:44	high_correct	high_correct
+US12311137	2:45	high_correct	high_correct
+US12311137	2:46	high_correct	high_correct
+US12311137	2:67	high_correct	high_correct
+US12311137	3:1	high_correct	high_correct
+US12311137	col. 2, ll. 44–46	-	high_correct
+US12311137	2:67 through 3:1	-	high_correct

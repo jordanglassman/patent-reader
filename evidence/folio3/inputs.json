@@ -1,0 +1,98 @@
+{
+  "US4873700": {
+    "html": {
+      "url": "https://patents.google.com/patent/US4873700/en",
+      "at": "2026-12-14T00:08:40.230808+00:00",
+      "sha256": "c26c5eefb5fb6fdec837428d6c21794b8b03153acbd4e9ebe8a0a613819ea8ca"
+    },
+    "pdf": {
+      "url": "https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/4873700",
+      "at": "2026-12-14T00:08:31.752140+00:00",
+      "sha256": "bba5362767be93706a500a8f4cb9c735218e39b1cbff035ced43961771f4c6e9"
+    }
+  },
+  "US5626108": {
+    "html": {
+      "url": "https://patents.google.com/patent/US5626108/en",
+      "at": "2026-12-14T00:08:49.276059+00:00",
+      "sha256": "72c9e33fbcd1349a94b1ca3054b9ea09d08aae4a9057d84e2b51c61f9e652d9c"
+    },
+    "pdf": {
+      "url": "https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/5626108",
+      "at": "2026-12-14T00:08:42.484136+00:00",
+      "sha256": "db7120c5dfdaa0d2e428a87df74e65ada2a274068227a0fc8940718f067adfe0"
+    }
+  },
+  "US7008692": {
+    "html": {
+      "url": "https://patents.google.com/patent/US7008692/en",
+      "at": "2026-12-14T00:08:55.066584+00:00",
+      "sha256": "edeae33d4100d142f5f49bd51541858af3e793beb1bd715025907959c0d3caac"
+    },
+    "pdf": {
+      "url": "https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/7008692",
+      "at": "2026-12-14T00:08:51.609024+00:00",
+      "sha256": "b41884b7a9b90deed89cb76ce36dc75b6701b123fa993c89d4a81e035f10183b"
+    }
+  },
+  "US7780760": {
+    "html": {
+      "url": "https://patents.google.com/patent/US7780760/en",
+      "at": "2026-12-14T00:09:01.186591+00:00",
+      "sha256": "fc078704d9157536d1ee04b3062d5331d467c3de7bc831ad1aae4d2275da305b"
+    },
+    "pdf": {
+      "url": "https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/7780760",
+      "at": "2026-12-14T00:08:57.329881+00:00",
+      "sha256": "72958db2ca20a2217c734b50f087af995549b6c8821930f37c22e2022784722c"
+    }
+  },
+  "US9037969": {
+    "html": {
+      "url": "https://patents.google.com/patent/US9037969/en",
+      "at": "2026-12-14T00:09:08.107050+00:00",
+      "sha256": "4b6ac2f7790fb4a38fa47bfd6240b30abcf5605872a8e0579f61cfe42335a036"
+    },
+    "pdf": {
+      "url": "https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/9037969",
+      "at": "2026-12-14T00:09:03.522733+00:00",
+      "sha256": "4c74acd9a0bc7e48d952c6034e72aae70479af650365dcc3a24b856183cd2a82"
+    }
+  },
+  "US10050054": {
+    "html": {
+      "url": "https://patents.google.com/patent/US10050054/en",
+      "at": "2026-12-14T00:09:26.136531+00:00",
+      "sha256": "d4a69d00c84810146ff832301014e639b76f3039dc281a00fd02b930b538fb3e"
+    },
+    "pdf": {
+      "url": "https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/10050054",
+      "at": "2026-12-14T00:09:10.493748+00:00",
+      "sha256": "756f3ee265a488128bd64e2e095bdb3af44a049958c936ae4468d57095896483"
+    }
+  },
+  "US11166997": {
+    "html": {
+      "url": "https://patents.google.com/patent/US11166997/en",
+      "at": "2026-12-14T00:09:34.244494+00:00",
+      "sha256": "aaab9534701174752e8cb5d94afdeb5117955a4271393fa59fd7103ff2af8e25"
+    },
+    "pdf": {
+      "url": "https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/11166997",
+      "at": "2026-12-14T00:09:28.666590+00:00",
+      "sha256": "ef02580ef22416770bece797a19898b08b9cf0cad37401061bb9e10b2ebf8e6a"
+    }
+  },
+  "US11845527": {
+    "html": {
+      "url": "https://patents.google.com/patent/US11845527/en",
+      "at": "2026-12-14T00:09:42.515553+00:00",
+      "sha256": "85ce50cbcd6d3164183d3e3b242061003d0e0a5b77b3180f73030db2f3bda952"
+    },
+    "pdf": {
+      "url": "https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/11845527",
+      "at": "2026-12-14T00:09:36.625192+00:00",
+      "sha256": "9c32b73546a86c17ac7a38d77414912120237349718e9cf4c4691293d8043b75"
+    }
+  }
+}

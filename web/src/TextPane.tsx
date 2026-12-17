@@ -1,0 +1,377 @@
+import { FigureJump } from './figures'
+import { MarginGuide } from './folio/MarginGuide'
+import type { Index } from './folio/reader'
+import { useMouseCopy } from './useMouseCopy'
+import { contentRange, formats, selectRange, writeFormats } from './clipboard'
+import { Reuse, ReuseContext } from './Reuse'
+import { IssueBanner } from './IssueBanner'
+import type { Issue } from './issues'
+import { renderMath } from './math'
+import { useAnchor } from './anchor'
+import { Fragment, createElement, useEffect, useRef, useState } from 'react'
+import { ChevronDown, ExternalLink } from 'lucide-react'
+import type { Block, Manifest, DocumentTree } from './model'
+
+function Bibliography({ meta }: { meta: NonNullable<Manifest['metadata']> }) {
+  const [expanded, setExpanded] = useState(false)
+  const names = meta.inventors
+  const extra = names.length - 1
+  const fields = [
+    ['Application no.', meta.application_number],
+    ['Filing date', meta.filing_date],
+    ['Publication date', meta.application_publication_date],
+    ['Grant date', meta.grant_date],
+  ]
+  return (
+    <dl className="bibliography">
+      <div className="parties">
+        <dt
+          title={
+            meta.applicant_from_filing
+              ? 'Named in the source’s “Application filed by” event'
+              : undefined
+          }
+        >
+          Applicant{meta.applicant_from_filing && ' (filed by)'}
+        </dt>
+        <dd>{meta.applicants?.join(', ') || 'Not listed'}</dd>
+      </div>
+      <div className="parties">
+        <dt>{expanded ? 'Inventors' : 'Inventor'}</dt>
+        <dd>
+          {(expanded ? names.join(', ') : names[0]) || 'Not listed'}
+          {extra > 0 && (
+            <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+              {expanded ? 'Show less' : '+' + extra + ' more'}
+              <ChevronDown size={14} aria-hidden="true" />
+            </button>
+          )}
+        </dd>
+      </div>
+      {fields.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value || 'Not listed'}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+const tags: Record<string, string> = {
+  heading: 'h3',
+  claim_part: 'div',
+  preamble: 'div',
+  bold: 'b',
+  italic: 'i',
+  underline: 'u',
+  subscript: 'sub',
+  superscript: 'sup',
+  preformatted: 'pre',
+  table_head: 'thead',
+  table_body: 'tbody',
+  table_foot: 'tfoot',
+  row: 'tr',
+  cell: 'td',
+  header_cell: 'th',
+  list: 'div',
+  ordered_list: 'ol',
+  item: 'div',
+  math: 'math',
+  summary: 'div',
+  drawing_description: 'div',
+}
+function claimName(n: Block) {
+  return 'Claim ' + (n.label ?? '').replace(/\b0+(?=\d)/g, '')
+}
+
+// Keep literal runs and inline emphasis intact for Folio and clipboard ranges.
+function referenceText(text: string, grouped = false): React.ReactNode {
+  const pattern = grouped ? /\b(\d{1,3}[a-z]?)\b/gi : /\bfig(?:ure)?s?\.?\s*(\d{1,3}[a-z]?)\b/gi
+  let offset = 0
+  const parts: React.ReactNode[] = []
+  for (const match of text.matchAll(pattern)) {
+    parts.push(
+      text.slice(offset, match.index),
+      <FigureJump key={match.index} name={match[1]}>
+        {match[0]}
+      </FigureJump>,
+    )
+    offset = match.index + match[0].length
+  }
+  return offset ? [...parts, text.slice(offset)] : text
+}
+function render(n: Block): React.ReactNode {
+  return renderBlock(n, 'plain')
+}
+function renderBlock(n: Block, mode: 'plain' | 'literal' | 'grouped'): React.ReactNode {
+  if (n.kind === 'math') return renderMath(n)
+  if (n.kind === 'text')
+    return mode === 'literal' ? n.text : referenceText(n.text, mode === 'grouped')
+  if (n.kind === 'break') return <br key={n.id} />
+  // A claim cross-reference is inline even if the provider nests a block inside it.
+  if (n.kind === 'claim_reference')
+    return (
+      <span key={n.id} id={n.id} className="claim_reference">
+        {n.children.map((child) =>
+          child.kind === 'claim_part' ? child.children.map(render) : render(child),
+        )}
+      </span>
+    )
+  if (n.kind === 'figure_link') {
+    const text = headingText(n).trim()
+    const single = /^fig(?:ure)?s?\.?\s*(\d{1,3}[a-z]?)$/i.exec(text)
+    const group =
+      /^fig(?:ure)?s?\.?\s*\d{1,3}[a-z]?(?:(?:\s*(?:,|and|or|to|through|[-–—])\s*)+\d{1,3}[a-z]?)+$/i.test(
+        text,
+      )
+    const content = n.children.map((child) =>
+      renderBlock(child, single ? 'literal' : group ? 'grouped' : 'plain'),
+    )
+    return (
+      <span key={n.id} id={n.id} className={n.kind}>
+        {single ? <FigureJump name={single[1]}>{content}</FigureJump> : content}
+      </span>
+    )
+  }
+  const children = n.children.map((child) => renderBlock(child, mode))
+  if (n.kind === 'table')
+    return (
+      <div className="table" key={n.id}>
+        <table>{children}</table>
+      </div>
+    )
+  const a = n.attributes
+  const tag = Object.hasOwn(tags, n.kind) ? tags[n.kind] : 'span'
+  const spans = ['td', 'th'].includes(tag)
+    ? { rowSpan: Number(a.rowspan || 1), colSpan: Number(a.colspan || 1) }
+    : {}
+  if (n.kind === 'claim' || n.kind === 'paragraph') {
+    const name = n.kind === 'claim' ? claimName(n) : n.label ? 'paragraph ' + n.label : 'paragraph'
+    return (
+      <div className="copyRow" key={n.id}>
+        <Reuse id={n.id} name={name} compact />
+        <div className={n.kind} id={n.id}>
+          {n.kind === 'paragraph' && n.label && <span className="label">{n.label} </span>}
+          {children}
+        </div>
+      </div>
+    )
+  }
+  return createElement(tag, { ...spans, key: n.id, id: n.id, className: n.kind }, children)
+}
+
+function* descendants(n: Block, kind: string): Generator<Block> {
+  for (const child of n.children) {
+    if (child.kind === kind) yield child
+    yield* descendants(child, kind)
+  }
+}
+
+function headingText(n: Block): string {
+  if (n.kind === 'break') return ' '
+  return n.kind === 'text' ? n.text : n.children.map(headingText).join('')
+}
+
+function JumpMenu({ section, jump }: { section: Block; jump: (id: string) => void }) {
+  const claims = section.kind === 'claims'
+  if (!claims && section.kind !== 'description') return null
+  const label = claims ? 'Jump to claim' : 'Jump to description subsection'
+  const options = Array.from(descendants(section, claims ? 'claim' : 'heading'), (n) => ({
+    id: n.id,
+    name: claims ? claimName(n) : headingText(n).trim().replace(/\s+/g, ' '),
+  })).filter((option) => option.name)
+  if (!options.length) return null
+  return (
+    <label className="picker" title={label}>
+      <ChevronDown size={15} />
+      <select aria-label={label} value="" onChange={(e) => jump(e.target.value)}>
+        <option value="" disabled>
+          {label}
+        </option>
+        {options.map(({ id, name }) => (
+          <option key={id} value={id}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+export function TextPane({
+  doc,
+  tree,
+  guide,
+}: {
+  doc: Manifest
+  tree?: DocumentTree
+  guide?: Index
+}) {
+  const { root: pane, remember } = useAnchor('h1,h2,h3,.paragraph,.claim,.table')
+  const sections = tree?.sections ?? []
+  const [active, setActive] = useState(sections[0]?.kind)
+  const [size, setSize] = useState(16)
+  function jump(id: string) {
+    const target = document.getElementById(id)
+    if (target && pane.current)
+      pane.current.scrollTop +=
+        target.getBoundingClientRect().top - pane.current.getBoundingClientRect().top - 14
+    remember()
+  }
+  const [feedback, setFeedback] = useState('')
+  const [issue, setIssue] = useState<Issue>()
+  const attempt = useRef(0)
+  const selectedRange = useRef<Range | null>(null)
+  function select(range: Range) {
+    selectRange(range)
+    selectedRange.current = range.cloneRange()
+  }
+  useEffect(() => {
+    if (!feedback) return
+    const timer = setTimeout(() => setFeedback(''), 2800)
+    return () => clearTimeout(timer)
+  }, [feedback])
+  useEffect(
+    () => () => {
+      attempt.current++
+    },
+    [],
+  )
+  function perform(id: string, name: string) {
+    const target = document.getElementById(id)
+    if (target) void copyRange(contentRange(target), id, name)
+  }
+  const startSelection = useMouseCopy((range, text) => {
+    const start = range.startContainer
+    const element = start instanceof Element ? start : start.parentElement
+    const id = element?.closest('section')?.id ?? 'article'
+    void copyRange(range, id, 'selection', text)
+  })
+  async function copyRange(range: Range, id: string, name: string, selectedText?: string) {
+    const token = ++attempt.current
+    const action =
+      selectedText === undefined
+        ? 'Click Copy for ' + name + '.'
+        : 'Select text with the mouse in ' + id + ' and release.'
+    setFeedback('')
+    setIssue(undefined)
+    try {
+      const result = await writeFormats(formats(range, selectedText))
+      if (token !== attempt.current) return
+      if (result === 'rich') setFeedback('Copied ' + name)
+      else
+        setIssue({
+          doc,
+          stage: 'Copy plain text',
+          action,
+          expected: 'Write both rich and plain text.',
+          messages: ['Copied ' + name + ' as plain text only. Formatting was unavailable.'],
+          details: ['Target ' + id, 'HTML clipboard format unavailable'],
+        })
+    } catch (e) {
+      if (token !== attempt.current || !range.startContainer.isConnected) return
+      if (selectedText === undefined) select(range)
+      setIssue({
+        doc,
+        stage: 'Clipboard',
+        action,
+        expected: 'Copy the requested content in HTML and plain text.',
+        messages: [
+          'Could not copy ' +
+            name +
+            '. The text is selected. Press ⌘C or Ctrl+C to copy it manually.',
+        ],
+        details: ['Target ' + id, e instanceof Error ? e.name : 'Clipboard unavailable'],
+      })
+    }
+  }
+  const meta = doc.metadata
+  return (
+    <ReuseContext.Provider value={perform}>
+      <nav className="tools tabs" aria-label="Document sections">
+        {sections.map((s) => (
+          <Fragment key={s.id}>
+            <button aria-current={active === s.kind} onClick={() => jump(s.id)}>
+              {s.kind}
+            </button>
+            <JumpMenu section={s} jump={jump} />
+          </Fragment>
+        ))}
+        <span className="grow" />
+        <button title="Text size" onClick={() => setSize(size === 22 ? 16 : size + 2)}>
+          Aa
+        </button>
+      </nav>
+      {issue && <IssueBanner issue={issue} dismiss={() => setIssue(undefined)} />}
+      <div className="reuseStatus" role="status">
+        {feedback}
+      </div>
+      <div
+        className="scroll reading"
+        tabIndex={0}
+        ref={pane}
+        onScroll={(e) => {
+          remember()
+          const top = e.currentTarget.getBoundingClientRect().top + 36
+          const at = sections.filter(
+            (s) => (document.getElementById(s.id)?.getBoundingClientRect().top ?? Infinity) <= top,
+          )
+          setActive(at.at(-1)?.kind ?? sections[0]?.kind)
+        }}
+      >
+        <article
+          onPointerDown={startSelection}
+          style={{ fontSize: size }}
+          onCopy={(event) => {
+            const selection = window.getSelection()
+            if (!selection?.rangeCount || selection.isCollapsed) return
+            const range = selection.getRangeAt(0)
+            if (!event.currentTarget.contains(range.commonAncestorContainer)) return
+            // Preserve the browser's normal behavior for arbitrary partial selections.
+            const chosen = selectedRange.current
+            if (
+              !chosen ||
+              range.compareBoundaryPoints(Range.START_TO_START, chosen) !== 0 ||
+              range.compareBoundaryPoints(Range.END_TO_END, chosen) !== 0
+            )
+              return
+            const data = formats(range)
+            if (!data.plain) return
+            event.clipboardData.setData('text/plain', data.plain)
+            event.clipboardData.setData('text/html', data.html)
+            event.preventDefault()
+          }}
+        >
+          <div className="byline">
+            <button
+              onClick={() => {
+                pane.current!.scrollTop = 0
+              }}
+            >
+              {doc.edition}
+            </button>
+          </div>
+          <h1>{meta?.title || doc.edition}</h1>
+          {meta && <Bibliography meta={meta} />}
+          {sections.map((s) => (
+            <section key={s.id} id={s.id}>
+              <div className="sectionHeading">
+                <h2>{s.attributes.title || s.kind}</h2>
+                <Reuse id={s.id + '-body'} name={s.kind === 'claims' ? 'all claims' : s.kind} />
+              </div>
+              <div id={s.id + '-body'}>{s.children.map(render)}</div>
+            </section>
+          ))}
+          {!sections.length && <p>Structured text unavailable. Check the published PDF.</p>}
+          {doc.html && (
+            <a className="source" target="_blank" rel="noreferrer" href={doc.html.url}>
+              Source on Google Patents <ExternalLink size={14} />
+            </a>
+          )}
+        </article>
+        {guide && <MarginGuide index={guide} />}
+      </div>
+    </ReuseContext.Provider>
+  )
+}
