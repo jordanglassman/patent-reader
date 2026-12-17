@@ -433,6 +433,25 @@ test('description menu follows source headings and jumps within text', async ({ 
   ).toBeInViewport()
 })
 
+test('a conflicting PDF explains why both panes lack content', async ({ page }) => {
+  await page.route('**/v1/documents', async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    delete json.pdf
+    delete json.drawings
+    json.status.pdf = json.status.drawings = 'missing'
+    json.errors = { pdf: 'ConflictingEdition' }
+    json.complete = false
+    await route.fulfill({ response, json })
+  })
+  await page.goto('/')
+  const warning = page.locator('.warning')
+  await expect(warning).toContainText('PDF cover to US')
+  await expect(warning).toContainText('The PDF and drawings are hidden')
+  await expect(page.getByRole('region', { name: 'Text' })).toBeVisible()
+  await expect(page.locator('.previewLabel')).toHaveCount(0)
+})
+
 test('unrecognized cover shows dated preview and keeps it out of citation and drawing tools', async ({
   page,
 }) => {

@@ -111,3 +111,67 @@ def test_synthetic_local_run_stays_qualified(defect):
     text = 'aXb c' if defect == 'omission' else 'a b c'
     recover_tick_neighbors(column, group, spans, text.encode('utf-16-le'))
     assert {l['status'] for l in group.values()} == {'approximate' if defect == 'none' else 'unresolved'}
+
+
+def test_us5279576a_cover_retry(monkeypatch):
+    """Replay the two observed header readings, then simulate conflicting evidence."""
+    from subprocess import CompletedProcess
+    from patent_reader import sources
+
+    first = 'US0052795764,\n(11) Patent Number: 5,279,576\n[45] Date of Patent: Jan, 18, 1994'
+    second = 'US005279576A\n[11] Patent Number: 5,279,576\n[45] Date of Patent: Jan. 18, 1994'
+
+    def check(low, high, date='1994-01-18'):
+        def run(args, **kwargs):
+            if args[0] == 'pdftoppm':
+                output = {'2500': low, '3500': high}[args[3]].encode()
+            else:
+                output = kwargs.get('input', b'')
+            return CompletedProcess(args, 0, stdout=output)
+        monkeypatch.setattr(sources.subprocess, 'run', run)
+        return sources.verify_pdf(b'%PDF-synthetic\n%%EOF', 'US5279576A', date)
+
+    assert check(first, second) == 'US5279576A'
+    for low in [first.replace('5,279,576', '5,279,577'), first.splitlines()[0],
+                first.replace('18,', '19,'), first + '\nUS005279577A']:
+        with pytest.raises(sources.ConflictingEdition):
+            check(low, second)
+    for high in [first, second.replace('576A', '577A'), second.replace('18,', '19,'),
+                 second.replace('576A', '576B2'), second + '\nUS005279577A']:
+        with pytest.raises(sources.ConflictingEdition):
+            check(first, high)
+    with pytest.raises(sources.ConflictingEdition):
+        check(first, second, None)
+
+
+def test_us5279576a_saved_revision_recovery(tmp_path):
+    from patent_reader.service import Reader
+
+    root = Path('runs/m3-pair')
+    key = 'US5279576A'
+    revision = 'efc5cdc33e1ef85da6cd403a0c4957dcbc96270c1dab877f5693927703acd711'
+    pdf_hash = '172bd9e728be555b9d0312db6f5a015c825bf768a8c96ee7f8911a794a3a9549'
+    if not (root/'objects'/pdf_hash).is_file():
+        pytest.skip('Local US5279576A snapshot absent')
+    source = Cache(root)
+    old = source.find(key, revision)
+    if not old:
+        pytest.skip('Reported revision absent')
+    assert old.pop('revision') == revision and old['pdf_issue'] == 'ConflictingEdition'
+    cache = Cache(tmp_path)
+    for kind in ('html', 'text'):
+        assert cache.put(source.read(old[kind]['sha256'])) == old[kind]['sha256']
+    assert cache.publish(old) == revision
+
+    def fetch(edition, kind):
+        assert (edition, kind) == (key, 'pdf')
+        ref = source.find(key, '1cf8260b8c82658a751da1200923641524dfd38828327ccef953bc1ab9894c82')['pdf']
+        assert ref['sha256'] == pdf_hash
+        return Download(source.read(pdf_hash), ref['url'], ref['at'])
+
+    doc = Reader(cache, fetch=fetch).open(key)
+    assert not doc['errors'] and doc['status']['pdf'] == doc['status']['drawings'] == 'ready'
+    recovered = cache.find(key)
+    assert recovered['text'] == old['text']
+    assert [sheet['page'] for sheet in recovered['drawings']['sheets']] == [2, 3, 4, 5]
+    assert cache.find(key, revision)['pdf_issue'] == 'ConflictingEdition'

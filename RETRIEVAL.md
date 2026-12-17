@@ -225,6 +225,8 @@ Keep all four historical records in the sample. Continue to expose verified PDF 
 
 The local reader accepts a trailing period after a complete cover identifier, as observed on US5679388A. Where the cover lacks a kind code, the fallback requires a verified structured grant edition ending in A, a matching labeled patent number and an independently matching printed issue date. A bare request number alone cannot establish the edition. Unresolved or contradictory identifiers remain unavailable. Only the cover identifier region is used for this check. See the [offline API and conflict tests](test_older_scans.py).
 
+For US5279576A the first cover reading returned `US0052795764,` and `Jan, 18, 1994`. Visual inspection confirmed the final A and January 18 issue date. When a lone identifier ends in an extra 4 after the expected grant digits, the reader checks the labeled number and date against the structured record, then reads the cover band again at higher resolution. The second reading must explicitly show the complete expected identifier including A. A conflicting number or date still blocks the PDF and drawings.
+
 ## Recent publication stress test — December 13, 2026
 
 [100 applications from November 12 through December 3](evidence/recent100/README.md). All 100 PDFs verified after cover recognition improvements. The reader returned 1,067 sheet images across 99 records. 82 records opened without warnings, up from 67 on the same files. [Details and unresolved warnings](evidence/recent100/results.csv).

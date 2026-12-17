@@ -165,8 +165,7 @@ export function documentIssue(doc: Manifest, tree?: DocumentTree): Issue | undef
     )
   }
   const pdfErrors: Record<string, string> = {
-    ConflictingEdition:
-      'The PDF identifier or date conflicts with this edition or is ambiguous. The file was withheld.',
+    ConflictingEdition: `The reader couldn’t match the number and date on the PDF cover to ${doc.edition}. The PDF and drawings are hidden to avoid showing the wrong document.`,
     InvalidPdf: 'The downloaded file is not a complete PDF.',
     UnrecognizedHeader:
       'The patent number could not be verified in the expected first-page location.',

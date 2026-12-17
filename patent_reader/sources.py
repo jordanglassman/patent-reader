@@ -1,7 +1,6 @@
 """Anonymous public inputs. All outbound locations are constructed locally."""
 from dataclasses import dataclass
 from hashlib import sha256
-from datetime import datetime
 from datetime import datetime, timezone
 from pathlib import Path
 import re
@@ -151,6 +150,13 @@ class InvalidPdf(ValueError):
     """The response is not a complete PDF."""
 
 
+def ambiguous_grant_suffix(band: str, key: str) -> bool:
+    """A scanned A can resemble 4. Never infer a kind code from that glyph."""
+    return bool(re.fullmatch(r'US[1-9]\d*A', key)
+                and len(re.findall(r'US\s*\d', band)) == 1
+                and re.search(rf'^US0*{key[2:-1]}4[.,]?$', band, re.MULTILINE))
+
+
 def cover_edition(band: str, key: str, publication_date: str | None = None) -> str:
     """A bare printed grant number requires independent structured corroboration."""
     # Keep ambiguous OCR readings as constraints, never as proof of identity.
@@ -169,9 +175,12 @@ def cover_edition(band: str, key: str, publication_date: str | None = None) -> s
         label = re.search(r'Patent Number:\s*([1-9]\d{0,2}(?:,\d{3})+)\.?\s*$', line)
         if label:
             numbers.add('US' + label[1].replace(',', ''))
-        date = re.search(r'Date of Patent:\s*\*?([A-Z][a-z]{2})\.? (\d{1,2}), (\d{4})\.?\s*$', line)
+        date = re.search(r'Date of Patent:\s*\*?([A-Z][a-z]{2})[.,]? (\d{1,2}), (\d{4})\.?\s*$', line)
         if date:
-            dates.add(datetime.strptime(' '.join(date.groups()), '%b %d %Y').date().isoformat())
+            try:
+                dates.add(datetime.strptime(' '.join(date.groups()), '%b %d %Y').date().isoformat())
+            except ValueError as exc:
+                raise ConflictingEdition('Unreadable PDF grant date') from exc
         published = re.search(r'Pub\. Date:\s*([A-Z][a-z]{2,8})\.? (\d{1,2}), (\d{4})\.?\s*$', line)
         if published and publication_date:
             try:
@@ -180,6 +189,8 @@ def cover_edition(band: str, key: str, publication_date: str | None = None) -> s
                 continue
             if day.date().isoformat() != publication_date:
                 raise ConflictingEdition('PDF publication date mismatch')
+    if publication_date and dates - {publication_date}:
+        raise ConflictingEdition('PDF grant date mismatch')
     if uncertain and uncertain != matches:
         raise ConflictingEdition('Unconfirmed PDF publication suffix')
     if (not matches and re.fullmatch(r'US[1-9]\d*A', key)
@@ -228,6 +239,18 @@ def verify_pdf(data: bytes, key: str, publication_date: str | None = None) -> st
             return result.stdout.decode()
 
         band = read_header(2500, 6)
+        if publication_date and ambiguous_grant_suffix(band, key):
+            # Independently verify the labeled number and date before retrying.
+            labels = re.sub(rf'^US0*{key[2:-1]}4[.,]?$', '', band, flags=re.MULTILINE)
+            try:
+                cover_edition(labels, key, publication_date)
+            except UnrecognizedHeader as exc:
+                raise ConflictingEdition('Unconfirmed PDF grant suffix') from exc
+            reread = read_header(3500, 6)
+            if (len(re.findall(r'US\s*\d', reread)) != 1
+                    or not re.search(rf'^US0*{key[2:]}\.?$', reread, re.MULTILINE)):
+                raise ConflictingEdition('Unconfirmed PDF grant suffix')
+            return cover_edition(reread, key, publication_date)
         # Sparse layout can separate the printed identifier from the barcode.
         # Retry only ambiguous A1 suffixes and require a literal match in the reread.
         compact = re.sub(r'[ ,/]', '', band)
