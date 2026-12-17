@@ -5,9 +5,13 @@ async function lookup(page: Page, value: string) {
   await input.fill(value)
   await input.press('Enter')
 }
-test('Folio uses the exact displayed text, highlights the PDF and rejects gaps', async ({ page }) => {
+test('Folio uses the exact displayed text, highlights the PDF and rejects gaps', async ({
+  page,
+}) => {
   await page.goto('/')
-  await expect(page.locator('.coverage')).toContainText('Partial coverage')
+  await expect(page.locator('.coverage')).toContainText(
+    /matched · [\d,]+ approximate · (?:[\d,]+ gaps?|Partial coverage)/,
+  )
   await lookup(page, '1:20')
   await expect(page.locator('.folio output')).toHaveText('col. 1, l. 20')
   const mark = page.locator('.pages figure').nth(13).locator('.folioMark')
@@ -50,14 +54,18 @@ test('reviewed grant samples work in both directions', async ({ page }) => {
     ['US8429346B1', 'managing data in a storage environment'],
     ['US8734792B2', 'anti-CD22 monoclonal antibodies'],
   ]) {
-    if (!(await page.getByLabel('Library').locator('option').filter({ hasText: id }).count())) continue
+    if (!(await page.getByLabel('Library').locator('option').filter({ hasText: id }).count()))
+      continue
     await page.getByLabel('Library').selectOption(id)
     await expect(page.locator('.bar strong')).toHaveText(id)
-    await expect(page.locator('.coverage')).toContainText('Partial coverage', { timeout: 15_000 })
-    await lookup(page, '1:20')
-    expect(await page.evaluate(() => Array.from(CSS.highlights.get('folio')!)[0].toString())).toContain(
-      phrase,
+    await expect(page.locator('.coverage')).toContainText(
+      /matched · [\d,]+ approximate · (?:[\d,]+ gaps?|Partial coverage)/,
+      { timeout: 15_000 },
     )
+    await lookup(page, '1:20')
+    expect(
+      await page.evaluate(() => Array.from(CSS.highlights.get('folio')!)[0].toString()),
+    ).toContain(phrase)
     await page.evaluate(() => {
       const range = Array.from(CSS.highlights.get('folio')!)[0] as Range
       const selection = getSelection()!
@@ -114,12 +122,12 @@ test('electronic grant matches the standalone Folio text-layer fixture', async (
     route.fulfill({ body: pdf, contentType: 'application/pdf' }),
   )
   await page.goto('/')
-  await expect(page.locator('.coverage')).toContainText('lines mapped')
+  await expect(page.locator('.coverage')).toContainText(' matched')
   await lookup(page, '2:5')
   await expect(page.locator('.folio output')).toHaveText('col. 2, l. 5')
-  expect(await page.evaluate(() => Array.from(CSS.highlights.get('folio')!)[0].toString())).toContain(
-    'could be replaced with another substantially horizontal',
-  )
+  expect(
+    await page.evaluate(() => Array.from(CSS.highlights.get('folio')!)[0].toString()),
+  ).toContain('could be replaced with another substantially horizontal')
 })
 
 test('selecting a word gives its citation without opening PDF and can copy just the citation', async ({
@@ -135,7 +143,9 @@ test('selecting a word gives its citation without opening PDF and can copy just 
     })
   })
   await page.goto('/')
-  await expect(page.locator('.coverage')).toContainText('Partial coverage')
+  await expect(page.locator('.coverage')).toContainText(
+    /matched · [\d,]+ approximate · (?:[\d,]+ gaps?|Partial coverage)/,
+  )
   await page.locator('#description-body').evaluate((el) => {
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
     const phrase = 'using artificial intelligence'
@@ -234,6 +244,15 @@ test('coverage help explains the current count and gaps and dismisses without mo
   await info.click()
   await expect(note).toContainText(count + ' printed PDF lines')
   await expect(note).toContainText('check the original PDF')
+  await expect(note).toContainText('Partial coverage')
+  await expect(note).not.toContainText('Press Enter')
+  await expect(note.locator('.marginLegend span')).toHaveCount(3)
+  await expect(note.locator('[data-approximate]')).toHaveAttribute('data-line', '55')
+  await expect(note.locator('.newColumn')).toHaveAttribute('data-column', '2')
+  expect((await note.innerText()).match(/Amber bars/g)).toHaveLength(1)
+  const gaps = await page.locator('.gapBar').count()
+  await expect(page.locator('.coverage')).toContainText(gaps + ' gaps')
+  await note.screenshot({ path: '../runs/citation-coverage.png' })
   await expect(note).toBeInViewport({ ratio: 0.99 })
   expect(await page.locator('article h1').boundingBox()).toEqual(before)
   await page.keyboard.press('Escape')
@@ -306,7 +325,9 @@ test('US8429346B1 page 9 distinguishes approximate positions from gaps', async (
   )
   await library.selectOption('US8429346B1')
   await expect(page.locator('.bar strong')).toHaveText('US8429346B1')
-  await expect(page.locator('.coverage')).toContainText('Partial coverage')
+  await expect(page.locator('.coverage')).toContainText(
+    /matched · [\d,]+ approximate · (?:[\d,]+ gaps?|Partial coverage)/,
+  )
   await lookup(page, '2:9-10')
   await expect(page.locator('.folio output')).toHaveText('col. 2, ll. 9-10')
   const selected = await page.evaluate(() => {
@@ -384,9 +405,11 @@ test('a scan map cannot assign text to a column absent from that page', async ({
   await expect(page.getByLabel('Column and line')).toBeDisabled()
 })
 
-test('office action ranges select text, highlight the PDF and clear stale results', async ({ page }) => {
+test('office action ranges select text, highlight the PDF and clear stale results', async ({
+  page,
+}) => {
   await page.goto('/')
-  await expect(page.locator('.coverage')).toContainText('lines mapped')
+  await expect(page.locator('.coverage')).toContainText(' matched')
   const output = page.locator('.folio output')
   const marks = page.locator('.folioMark')
   const selection = () => page.evaluate(() => getSelection()?.toString() || '')
@@ -431,14 +454,14 @@ test('office action ranges select text, highlight the PDF and clear stale result
 test('long examiner range retains the approximate qualifier across pages', async ({ page }) => {
   await page.goto('/')
   const library = page.getByLabel('Library')
-  await expect(page.locator('.coverage')).toContainText('lines mapped')
+  await expect(page.locator('.coverage')).toContainText(' matched')
   test.skip(
     !(await library.locator('option').filter({ hasText: 'US8326735B2' }).count()),
     'Local fixture absent',
   )
   await library.selectOption('US8326735B2')
   await expect(page.locator('.bar strong')).toHaveText('US8326735B2')
-  await expect(page.locator('.coverage')).toContainText('lines mapped')
+  await expect(page.locator('.coverage')).toContainText(' matched')
   await lookup(page, 'col. 4, l. 12-col. 5, l. 7')
   await expect(page.locator('.folio output')).toHaveText('≈ col. 4, l. 12-col. 5, l. 7')
   await expect(page.locator('.pages figure:has(.folioMark)')).toHaveCount(2)
@@ -452,4 +475,19 @@ test('a missing PDF worker ends the citation check even with PDF hidden', async 
   await page.goto('/')
   await expect(page.locator('.coverage')).toContainText('The PDF failed to load')
   await expect(page.getByLabel('Column and line')).toBeDisabled()
+})
+
+test('citation instructions are beside the input and separate from coverage', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'How to use citations' }).press('Enter')
+  const help = page.getByRole('note', { name: 'Using citations' })
+  await expect(help).toContainText('col. 4, l. 12–col. 5, l. 7')
+  await expect(help).toContainText('Select text in the description or claims')
+  await expect(help).toContainText('≈')
+  await expect(help).not.toContainText('Amber bars')
+  await expect(help).toBeInViewport({ ratio: 0.99 })
+  await help.screenshot({ path: '../runs/citation-usage.png' })
+  await page.getByRole('button', { name: 'Explain citation coverage' }).click()
+  await expect(help).toBeHidden()
+  await expect(page.getByRole('note', { name: 'Citation coverage' })).toBeVisible()
 })

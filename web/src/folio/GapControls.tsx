@@ -79,10 +79,6 @@ export function GapControls({ gaps, guide, revealText }: Props) {
   }
   return (
     <div className="gapControls" ref={controls}>
-      <p>
-        Amber bars mark text without a reliable column and line match. The text is still available to
-        read and copy.
-      </p>
       <div className="gapNav">
         <button onClick={() => move(-1)}>Previous gap</button>
         <span aria-live="polite">

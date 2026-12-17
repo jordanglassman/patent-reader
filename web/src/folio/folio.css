@@ -32,7 +32,7 @@
   color: var(--accent);
   font-weight: 600;
 }
-.folio span {
+.folio > span {
   color: #84550b;
 }
 .folio .coverage {
@@ -79,10 +79,12 @@
 .marginGuide span {
   position: absolute;
   right: 0;
+  transform: translateY(-50%);
+}
+:is(.marginGuide, .marginLegend) span {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  transform: translateY(-50%);
   font:
     500 12px/20px 'Inter Variable',
     sans-serif;
@@ -91,15 +93,15 @@
   padding: 0 5px;
   border-right: 2px solid #c0d4d5;
 }
-.marginGuide span::before {
+:is(.marginGuide, .marginLegend) span::before {
   content: attr(data-column);
   color: var(--accent);
   font-weight: 700;
 }
-.marginGuide span::after {
+:is(.marginGuide, .marginLegend) span::after {
   content: ':' attr(data-line);
 }
-.marginGuide .newColumn {
+:is(.marginGuide, .marginLegend) .newColumn {
   background: #e3f3ef;
   color: #115950;
   border-color: var(--accent);
@@ -109,16 +111,16 @@
   display: flex;
   align-items: center;
 }
-.coverage button {
+.folio .citationInfo {
   color: inherit;
   padding: 6px;
 }
-#coverageHelp {
+.citationHelp {
   position: fixed;
   inset: auto 12px auto auto;
   margin: 0;
-  width: min(350px, 100vw - 24px);
-  max-height: 50vh;
+  width: min(380px, 100vw - 24px);
+  max-height: 65vh;
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: 9px;
@@ -129,7 +131,7 @@
   font-size: 14px;
   line-height: 1.5;
 }
-#coverageHelp p {
+.citationHelp p {
   margin: 8px 0 0;
 }
 
@@ -186,22 +188,56 @@
 }
 
 .folio output.verified,
-.marginGuide span:not([data-approximate]) {
+:is(.marginGuide, .marginLegend) span:not([data-approximate]) {
   color: var(--accent);
 }
 .folio output.approximate,
 .folio small,
-.marginGuide span[data-approximate],
-.marginGuide span[data-approximate]::before {
+:is(.marginGuide, .marginLegend) span[data-approximate],
+:is(.marginGuide, .marginLegend) span[data-approximate]::before {
   color: #52616b;
 }
 .folio small {
   font-size: 12px;
 }
-.marginGuide span[data-approximate] {
+:is(.marginGuide, .marginLegend) span[data-approximate] {
   background: #eff1f3;
   border-color: #87949d;
 }
-.marginGuide span[data-approximate]::before {
+:is(.marginGuide, .marginLegend) span[data-approximate]::before {
   content: '≈' attr(data-column);
+}
+
+#usageHelp {
+  right: auto;
+}
+.citationHelp > strong {
+  font-size: 17px;
+}
+.citationHelp ul {
+  padding-left: 22px;
+  margin: 8px 0;
+  font-variant-numeric: tabular-nums;
+}
+.marginLegend {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  align-items: center;
+  gap: 10px 12px;
+  margin: 12px 0;
+}
+.marginLegend > span {
+  justify-self: end;
+}
+.gapExample {
+  display: grid;
+  justify-items: center;
+  color: #a05c00;
+}
+.gapExample::after {
+  content: '';
+  margin-top: 3px;
+  width: 3px;
+  height: 20px;
+  background: #e6a33b;
 }

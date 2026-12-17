@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
-import { Copy, Info } from 'lucide-react'
+import { Copy } from 'lucide-react'
+import { HelpButton, MarginLegend, UsageHelp } from './CitationHelp'
 import { cite, locate, parse, format, unavailable, CitationInputError } from './citations.mjs'
 import { loadIndex, offsets, passage, type Index, type Mark } from './reader'
 import type { Manifest } from '../model'
@@ -26,10 +27,12 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
     const gaps = findGaps(index)
     return {
       approximate: lines.filter((l) => l.status === 'approximate' && !l.between).length,
-      count: lines.filter((l) => l.status === 'mapped').length.toLocaleString(),
+      count: lines.filter((l) => l.status === 'mapped').length,
       gaps,
       partial:
-        gaps.length > 0 || lines.some((l) => l.status === 'unresolved') || Boolean(unknownPages?.length),
+        gaps.length > 0 ||
+        lines.some((l) => l.status === 'unresolved') ||
+        Boolean(unknownPages?.length),
     }
   }, [index])
   const [result, setResult] = useState('')
@@ -117,7 +120,13 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
               ? ' The row position disagrees with the printed margin numbers.'
               : ''
         throw Error(
-          'No reliable match at ' + format(gap, gap) + '.' + why + ' Check PDF page ' + gap.page + '.',
+          'No reliable match at ' +
+            format(gap, gap) +
+            '.' +
+            why +
+            ' Check PDF page ' +
+            gap.page +
+            '.',
         )
       }
       const { start, end, approximate, bounds } = locate(index.text, index.map, label)
@@ -145,6 +154,8 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
   return (
     <div className="folio">
       <strong>Col. / line</strong>
+      <HelpButton id="usageHelp" label="How to use citations" />
+      <UsageHelp />
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -200,20 +211,15 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
       <span className="coverage">
         {coverage ? (
           <>
-            {coverage.partial && 'Partial coverage · '}
-            {coverage.count} lines mapped
-            {coverage.approximate > 0 && <small> · {coverage.approximate} approximate</small>}
-            <button
-              type="button"
-              aria-label="Explain citation coverage"
-              popoverTarget="coverageHelp"
-              onClick={(e) => {
-                const top = e.currentTarget.getBoundingClientRect().bottom + 6
-                document.getElementById('coverageHelp')!.style.top = top + 'px'
-              }}
-            >
-              <Info aria-hidden="true" />
-            </button>
+            {coverage.count.toLocaleString()} matched
+            {' · '}
+            {coverage.approximate.toLocaleString()} approximate
+            {coverage.gaps.length || !coverage.partial
+              ? ' · ' +
+                coverage.gaps.length.toLocaleString() +
+                (coverage.gaps.length === 1 ? ' gap' : ' gaps')
+              : ' · Partial coverage'}
+            <HelpButton id="coverageHelp" label="Explain citation coverage" />
           </>
         ) : pdf === null ? (
           'Citations unavailable. The PDF failed to load. Open the PDF pane for details.'
@@ -222,40 +228,39 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
         )}
       </span>
       {coverage && (
-        <div id="coverageHelp" popover="auto" role="note" aria-label="Citation coverage">
-          <strong>What does “mapped” mean?</strong>
+        <div
+          id="coverageHelp"
+          className="citationHelp"
+          popover="auto"
+          role="note"
+          aria-label="Citation coverage"
+        >
+          <strong>Citation coverage</strong>
           <p>
-            Folio matched {coverage.count} printed PDF lines to the reader text. Folio checks the matches
-            for inconsistencies, but a match can still be wrong. You can select that text to see its
-            column and line numbers, or enter a citation to find the passage.
+            Folio matched {coverage.count.toLocaleString()} printed PDF{' '}
+            {coverage.count === 1 ? 'line' : 'lines'} to the reader text with high confidence.
+            {index?.map.headers && (
+              <>
+                {' '}
+                It found printed column numbers on {index.map.headers.length} PDF{' '}
+                {index.map.headers.length === 1 ? 'page' : 'pages'}.
+              </>
+            )}
           </p>
-          <p>
-            Green labels show high-confidence matches. Gray labels with ≈ show approximate positions that
-            may be off by one printed line. If a number falls between rows, Folio shows both. Copied
-            approximate citations keep the ≈ symbol. Amber bars mark unresolved text.
-          </p>
-          <p>
-            Paste one citation at a time, such as <b>col. 3, ll. 45–47</b> or <b>4:12 through 5:7</b>.
-            Press Enter to select the passage, then copy it with ⌘C or Ctrl+C.
-          </p>
-          {index?.map.headers && (
+          {coverage.partial && (
             <p>
-              Folio detected printed column numbers on {index.map.headers.length} PDF pages.
-              {index.map.unknownPages?.length
-                ? ' Pages without verified column headers in or after this section include PDF ' +
+              <b>Partial coverage.</b> Some printed lines couldn’t be matched. For citations that
+              cross a gap, check the original PDF.
+              {index?.map.unknownPages?.length
+                ? ' Unverified column headers on PDF ' +
                   (index.map.unknownPages.length === 1 ? 'page ' : 'pages ') +
                   index.map.unknownPages.join(', ') +
                   '.'
                 : ''}
             </p>
           )}
-          {coverage.partial && (
-            <p>
-              <strong>Partial coverage</strong> means some lines couldn’t be matched reliably. If a
-              selection or citation crosses one of these gaps, check the original PDF for the full
-              passage.
-            </p>
-          )}
+          <MarginLegend />
+          <p>Even high-confidence matches can be wrong. Verify citations against the PDF.</p>
           {coverage.gaps.length > 0 && (
             <GapControls gaps={coverage.gaps} guide={guide} revealText={revealText} />
           )}
