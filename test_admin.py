@@ -133,3 +133,21 @@ def test_cleanup_requires_operator_origin_and_fresh_preview(site, tmp_path):
     preview = post(**op).json()
     assert post(**op, confirmation=preview['confirmation']).json()['bytes'] == 9
     assert cache.find('US1234567B2') is None and cache.read(ref) is None
+
+
+def test_operator_policy_controls(site, tmp_path):
+    store, operator, guest = site
+    url = '/admin/cache/policy'
+    policy = dict(enabled=True, limit=4, target=3, reserve=0, days=10)
+    assert guest.post(url, headers=HEADERS, json=policy).status_code == 401
+    activate(store, operator)
+    assert operator.post(url, json=policy).status_code == 403
+    for bad in [dict(target=4), dict(days=0), dict(reserve=-1), dict(enabled='yes')]:
+        assert operator.post(url, headers=HEADERS, json=policy | bad).status_code == 422
+    cache = Cache(tmp_path/'cache')
+    key = cache.put(b'preview')
+    preview = operator.post('/admin/cache/preview', headers=HEADERS, json=policy)
+    assert preview.json()['bytes'] == 7 and cache.read(key) == b'preview'
+    assert not operator.get('/admin/cache').json()['policy']['enabled']
+    assert operator.post(url, headers=HEADERS, json=policy).status_code == 204
+    assert operator.get('/admin/cache').json()['policy'] == policy

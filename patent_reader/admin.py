@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from .cache import Cache
+from . import eviction
 from .cache_stats import inventory
 from .cleanup import Changed, Cleanup, cleanup
 from .invitations import DAY, Invitations, fingerprint, token
@@ -99,11 +100,27 @@ def dispatch(store: Invitations, cache: Cache, method: str, path: str, cookie: s
         if path in ('/admin', '/admin/'):
             return page('admin.html')
         if path == '/admin/cache':
-            return JSONResponse(inventory(cache))
+            return JSONResponse(dict(inventory(cache), **eviction.settings(cache)))
         if path == '/admin/status':
             return JSONResponse(summary(store, cache))
     if method != 'POST':
         return Response(status_code=405)
+    if path in ('/admin/cache/policy', '/admin/cache/preview'):
+        try:
+            policy = eviction.Policy.model_validate_json(body)
+        except ValidationError:
+            return Response(status_code=422)
+        try:
+            if path.endswith('/preview'):
+                return JSONResponse(eviction.maintain(cache, policy))
+            eviction.save(cache, policy)
+            return Response(status_code=204)
+        except BlockingIOError:
+            return Response(status_code=423)
+        except ValueError:
+            return Response(status_code=422)
+        except (OSError, sqlite3.Error):
+            return Response(status_code=503)
     if path == '/admin/cache/cleanup':
         try:
             operation = Cleanup.model_validate_json(body)

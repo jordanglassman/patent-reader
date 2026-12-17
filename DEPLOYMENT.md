@@ -114,7 +114,7 @@ Regular successful opens count as hits when they require no upstream request, in
 
 ### Manual cache cleanup
 
-Under **Administration → Cache → Manual cleanup**, select an operation and choose **Preview cleanup**. Review the revision count, analysis records, files and estimated savings. The estimate counts unique file lengths, excluding SQLite page reuse and filesystem overhead. **Cancel** leaves everything intact. **Confirm removal** affects every reader of that cache. There is no undo or automatic eviction.
+Under **Administration → Cache → Manual cleanup**, select an operation and choose **Preview cleanup**. Review the revision count, analysis records, files and estimated savings. The estimate counts unique file lengths, excluding SQLite page reuse and filesystem overhead. **Cancel** leaves everything intact. **Confirm removal** affects every reader of that cache. Manual removal cannot be undone. Automatic cleanup has its own settings.
 
 - **Unreferenced files** removes only regular objects with digest filenames and no index references. Temporary files and symlinks are skipped.
 - **Older revisions** keeps the newest saved revision per edition, even when incomplete. Removing previous revisions breaks historical links and may remove snapshots needed for reproducing bug reports.
@@ -124,3 +124,21 @@ Under **Administration → Cache → Manual cleanup**, select an operation and c
 The operator-only POST endpoint `/admin/cache/cleanup` accepts an action and optional edition list. No edition inventory is returned. Confirmation requires the signed preview from the same operator within five minutes. The service recomputes the plan under an exclusive file lock and rejects changes. SQLite removals commit before file deletion. If files remain after a failure, preview unreferenced files again.
 
 Use the single-worker configuration on a local filesystem. Restart every service sharing the cache after upgrading so all readers use the same lock. Avoid concurrent external scripts that write directly to the cache. Run `python -m pytest test_cleanup.py test_admin.py test_cache_stats.py` and `bash test_admin_https.sh` to check the behavior in disposable caches.
+
+
+### Automatic cache cleanup
+
+In **Administration → Cache → Automatic cleanup**, choose **Preview limits** to simulate a pass with the displayed settings. **Save limits** persists the policy for all services sharing this cache. Automatic removal defaults to off. Enabling it requires confirmation. To stop future runs, clear the checkbox and save again. Removal can break saved revision links, including bug report snapshots, and prevent offline reading.
+
+| Setting | Default | Behavior |
+| --- | ---: | --- |
+| Cache limit | 40 GiB | At or above this amount, attempt to shrink to the target. |
+| Cleanup target | 32 GiB | Must be below the limit. |
+| Free disk reserve | 15 GiB | Below the reserve, try to recover the deficit even when the cache is small. Zero disables this trigger. |
+| Keep older revisions | 30 days | Count from supersession, or the first migration for existing older revisions. Whole-edition eviction removes all its revisions regardless of age. |
+
+The reader checks settings and disk conditions once per minute while running. With cleanup enabled it scans on startup, when the object directory changes, on a new UTC day, when the free-space threshold is crossed or after saving settings. A busy cache defers the pass. These are soft limits. Large downloads and other disk activity can temporarily exceed them. Refresh the dashboard to see the last pass and any remaining shortfall.
+
+Each pass removes unreferenced files and expired older revisions. A missing file referenced by the newest revision postpones age-based cleanup of that edition. If additional space is needed, the worker discards regenerable analysis starting with the largest files, then whole editions least recently opened first. Editions without access timestamps or opened within 24 hours are excluded from whole-edition eviction. Saved drawings stay with their editions. File counts respect shared references across all revisions and analysis tables. Browser history and admissions remain separate.
+
+Operator endpoints are POST `/admin/cache/preview` and `/admin/cache/policy`. Both require a complete policy with boolean `enabled` and whole numbers `limit`, `target`, `reserve` and `days`. GET `/admin/cache` includes the saved policy and aggregate report. See [offline maintenance tests](test_eviction.py) and [operator checks](test_admin.py).

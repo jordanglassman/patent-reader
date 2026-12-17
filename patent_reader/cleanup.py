@@ -109,18 +109,27 @@ def cleanup(cache: Cache, request: Cleanup, operator: str) -> dict:
             return dict(result, confirmation=token)
         if now >= expires or not hmac.compare_digest(token, request.confirmation):
             raise Changed
-        db.executemany('DELETE FROM revisions WHERE revision=?', [(r,) for r in revisions])
-        db.executemany('DELETE FROM edition_access WHERE edition=?', [(e,) for e in selected])
-        for table, key, _ in maps:
-            db.execute(f'DELETE FROM {table} WHERE key=?', (key,))
-        # Commit first. A crash leaves unreferenced files, never broken retained links.
-        db.commit()
-        failed = 0
-        for name, size, _ in files:
-            try:
-                (cache.blobs / name).unlink()
-            except OSError:
-                failed += 1
-                result['bytes'] -= size
-                result['files'] -= 1
-        return dict(result, failed=failed)
+        return apply_removals(cache, db, selected, revisions, maps, files)
+
+
+def apply_removals(cache: Cache, db: sqlite3.Connection, selected: set[str], revisions: list[str],
+                   maps: list[tuple], files: list[tuple]) -> dict:
+    """Caller holds the exclusive cache guard and has checked every retained reference."""
+    result = dict(editions=len(selected), revisions=len(revisions), maps=len(maps),
+                  files=len(files), bytes=sum(size for _, size, _ in files))
+    db.executemany('DELETE FROM superseded WHERE revision=?', [(r,) for r in revisions])
+    db.executemany('DELETE FROM revisions WHERE revision=?', [(r,) for r in revisions])
+    db.executemany('DELETE FROM edition_access WHERE edition=?', [(e,) for e in selected])
+    for table, key, _ in maps:
+        db.execute(f'DELETE FROM {table} WHERE key=?', (key,))
+    # Commit first. A crash leaves unreferenced files, never broken retained links.
+    db.commit()
+    failed = 0
+    for name, size, _ in files:
+        try:
+            (cache.blobs / name).unlink()
+        except OSError:
+            failed += 1
+            result['bytes'] -= size
+            result['files'] -= 1
+    return dict(result, failed=failed)

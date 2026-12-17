@@ -22,11 +22,20 @@ class Cache:
         self.blobs = root / 'objects'
         self.blobs.mkdir(parents=True, exist_ok=True)
         self.index = root / 'index.sqlite3'
-        with closing(sqlite3.connect(self.index)) as db:
+        with closing(sqlite3.connect(self.index)) as db, db:
             db.execute('''CREATE TABLE IF NOT EXISTS revisions (
                 revision TEXT PRIMARY KEY, edition TEXT NOT NULL, number TEXT NOT NULL,
                 manifest BLOB NOT NULL)''')
             db.execute('CREATE INDEX IF NOT EXISTS by_number ON revisions(number)')
+            db.execute('''CREATE TABLE IF NOT EXISTS cache_policy (
+                id INTEGER PRIMARY KEY CHECK(id=1), settings TEXT NOT NULL, report TEXT)''')
+            db.execute('''CREATE TABLE IF NOT EXISTS superseded (
+                revision TEXT PRIMARY KEY, since INTEGER NOT NULL)''')
+            # A legacy revision's real retirement time is unknown. Start its clock
+            # at migration rather than using its source publication or file date.
+            db.execute('''INSERT OR IGNORE INTO superseded
+                SELECT revision, ? FROM revisions WHERE rowid NOT IN
+                (SELECT max(rowid) FROM revisions GROUP BY edition)''', (int(time.time()),))
 
             db.execute("""CREATE TABLE IF NOT EXISTS edition_access (
                 edition TEXT PRIMARY KEY, last_open INTEGER NOT NULL)""")
@@ -91,6 +100,10 @@ class Cache:
         data = json.dumps(record, sort_keys=True).encode()
         revision = digest(data)
         with closing(sqlite3.connect(self.index)) as db, db:
+            db.execute('''INSERT OR IGNORE INTO superseded
+                SELECT revision, ? FROM revisions WHERE edition=? ORDER BY rowid DESC LIMIT 1''',
+                (int(time.time()), record['edition']))
+            db.execute('DELETE FROM superseded WHERE revision=?', (revision,))
             db.execute('INSERT OR REPLACE INTO revisions VALUES (?,?,?,?)',
                        (revision, record['edition'], record['number'], data))
         return revision

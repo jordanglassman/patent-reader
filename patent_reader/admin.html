@@ -263,6 +263,38 @@
     #missing {
       color: #972e17;
     }
+    #limits {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 14px;
+      margin: 18px 0;
+    }
+    #limits input {
+      width: 100%;
+      margin-top: 5px;
+    }
+    #automation label {
+      display: block;
+      font-weight: 550;
+      font-size: 14px;
+    }
+    #automation input[type='checkbox'] {
+      width: auto;
+      accent-color: #006c66;
+      margin-right: 6px;
+    }
+    #policyState {
+      color: #006c66;
+      font-weight: 600;
+    }
+    #automaticStatus,
+    #lastCheck {
+      overflow-wrap: anywhere;
+    }
+    #automaticStatus.error,
+    #lastCheck.error {
+      color: #972e17;
+    }
     #cleanup select,
     #cleanup input {
       max-width: 100%;
@@ -442,9 +474,48 @@
         <div class="breakdown" id="breakdown"></div>
         <p id="missing" role="status"></p>
         <p id="unreferenced" hidden>
-          Unreferenced files have no link in the cache index. Some may still be processing. Nothing
-          is deleted automatically.
+          Unreferenced files have no link in the cache index. Some may still be processing.
         </p>
+      </section>
+      <section id="automation">
+        <div class="row">
+          <h2>Automatic cleanup</h2>
+          <span id="policyState"></span>
+        </div>
+        <p>
+          When the cache reaches its limit, cleanup aims for the target size. Low disk space can
+          also trigger cleanup to restore the reserve.
+        </p>
+        <div id="limits">
+          <label
+            >Cache limit (GiB)<input id="limit" type="number" min="1" max="100000" required
+          /></label>
+          <label
+            >Cleanup target (GiB)<input id="target" type="number" min="1" max="100000" required
+          /></label>
+          <label
+            >Free disk reserve (GiB)<input id="reserve" type="number" min="0" max="100000" required
+          /></label>
+          <label
+            >Keep older revisions (days)<input id="days" type="number" min="1" max="3650" required
+          /></label>
+        </div>
+        <label><input id="enabled" type="checkbox" />Enable automatic removal for this cache</label>
+        <p>
+          Daily maintenance removes unreferenced files and expired revisions. Under pressure, it
+          clears analysis first, then removes entire editions in order of least recent use,
+          including their revision history. Editions opened in the last 24 hours or without access
+          data are protected from whole-edition removal.
+        </p>
+        <p>
+          Limits are checked in the background. Cleanup can break saved links and offline access.
+        </p>
+        <div class="tools">
+          <button id="simulate">Preview limits</button>
+          <button id="savePolicy" class="primary">Save limits</button>
+        </div>
+        <p role="status" id="automaticStatus"></p>
+        <p id="lastCheck"></p>
       </section>
       <section id="cleanup">
         <h2>Manual cleanup</h2>
@@ -522,6 +593,11 @@
         location.replace('/admin')
         throw Error('Administrator access expired.')
       }
+      if (!res.ok && ['cache/policy', 'cache/preview'].includes(path)) {
+        if (res.status === 423) throw Error('Cache busy. Try again after processing finishes.')
+        if (res.status === 422)
+          throw Error('Check the limits. The reserve must be smaller than disk capacity.')
+      }
       if (!res.ok && path === 'cache/cleanup') {
         throw Error(
           {
@@ -541,6 +617,8 @@
       el('pause').disabled = busy || !snapshot
       el('refresh').disabled = busy
       el('cacheButton').disabled = busy
+      for (const control of document.querySelectorAll('#automation input, #automation button'))
+        control.disabled = busy || !loadedPolicy
       for (const id of ['accessButton', 'analyze', 'remove', 'action', 'editionList'])
         el(id).disabled = busy
     }
@@ -686,7 +764,87 @@
     }
     el('analyze').onclick = () => cleanup(false)
     el('remove').onclick = () => cleanup(true)
+    let loadedPolicy = false
+    const fields = ['limit', 'target', 'reserve', 'days']
+    function summaryOfRemoval(result) {
+      return (
+        result.editions +
+        ' whole editions · ' +
+        result.revisions +
+        ' revisions · ' +
+        result.maps +
+        ' analysis records · ' +
+        result.files +
+        ' files · ' +
+        bytes(result.bytes) +
+        (result.shortfall ? '. Still short by ' + bytes(result.shortfall) + '.' : '') +
+        (result.failed ? ' Could not remove ' + result.failed + ' files.' : '')
+      )
+    }
+    function showLimits(policy, report) {
+      loadedPolicy = true
+      for (const key of fields) el(key).value = policy[key]
+      el('enabled').checked = policy.enabled
+      el('policyState').textContent = policy.enabled ? 'Enabled' : 'Off'
+      el('automaticStatus').textContent = ''
+      el('lastCheck').className = report?.shortfall || report?.failed ? 'error' : ''
+      el('lastCheck').textContent = report
+        ? 'Last check · ' + date(report.at) + ' · ' + summaryOfRemoval(report)
+        : policy.enabled
+          ? 'Waiting for the first check. Refresh to see results.'
+          : ''
+    }
+    el('automation').oninput = () => {
+      el('automaticStatus').textContent = 'Unsaved settings'
+      el('automaticStatus').className = ''
+    }
+    async function limits(save) {
+      if (busy) return
+      const policy = { enabled: el('enabled').checked }
+      for (const key of fields) {
+        if (!el(key).reportValidity()) return
+        policy[key] = el(key).valueAsNumber
+      }
+      const status = el('automaticStatus')
+      status.className = ''
+      if (policy.target >= policy.limit) {
+        status.textContent = 'Set the cleanup target below the cache limit.'
+        status.className = 'error'
+        return
+      }
+      if (
+        save &&
+        policy.enabled &&
+        !confirm(
+          'Enable automatic cleanup? Files and entire editions may be permanently removed without further confirmation.',
+        )
+      )
+        return
+      busy = true
+      controls()
+      try {
+        if (save) {
+          await api('cache/policy', policy)
+          resetPlan()
+          showLimits(policy, null)
+          status.textContent = 'Limits saved.'
+        } else {
+          const result = await api('cache/preview', policy)
+          status.textContent = 'If enabled now · ' + summaryOfRemoval(result) + ' No changes made.'
+          if (result.shortfall) status.className = 'error'
+        }
+      } catch (error) {
+        status.className = 'error'
+        status.textContent = error.message
+      } finally {
+        busy = false
+        controls()
+      }
+    }
+    el('simulate').onclick = () => limits(false)
+    el('savePolicy').onclick = () => limits(true)
     function showCache(c) {
+      showLimits(c.policy, c.report)
       const count = c.hits + c.misses
       el('used').textContent = bytes(c.cacheBytes)
       el('files').textContent = c.files.toLocaleString() + ' unique files + index'

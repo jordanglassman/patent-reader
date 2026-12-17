@@ -98,7 +98,7 @@ The current fallback uses evidence about the file, with no publication date cuto
 
 - [x] Phase 1 · [Cache accounting](DEPLOYMENT.md#cache-accounting). Verify deduplication across revisions, missing references, persistent access times and hit counts, operator isolation and mobile layout. Implemented locally.
 - [x] Phase 2 · [Manual cleanup](DEPLOYMENT.md#manual-cache-cleanup) in the local administrator preview. Verify exact edition selection, preview expiry, cancellation, shared objects, stale plans, busy caches and partial filesystem failures.
-- [ ] Phase 3 · Add configurable size limits, a free disk reserve and automatic eviction.
+- [x] Phase 3 · [Automatic cleanup](DEPLOYMENT.md#automatic-cache-cleanup) implemented locally. Verify dry runs, persistent limits, reserve pressure, daily maintenance, legacy age tracking, shared files, recent-use protection and eviction order in isolated caches.
 - [ ] Phase 4 · Reprocess saved inputs after processor upgrades without new downloads.
 - [ ] Phase 6 · Evaluate object storage and a separate database if usage warrants it.
 

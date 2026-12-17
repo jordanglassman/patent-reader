@@ -1,5 +1,7 @@
 """Loopback and invitation-only API factories. GET routes never contact an upstream."""
 import os
+from contextlib import asynccontextmanager
+from threading import Event, Thread
 from functools import wraps
 import subprocess
 import sys
@@ -14,6 +16,7 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .cache import Cache
+from . import eviction
 from .admission import authorize
 from .invitations import Invitations
 from .figures import sheet_figures
@@ -56,7 +59,25 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
     if reader is None:
         root = Path(os.environ.get('PATENT_READER_CACHE', 'runs/cache'))
         reader = Reader(Cache(root), offline=os.environ.get('PATENT_READER_OFFLINE') == '1')
-    app = FastAPI(title='Patent Reader', version='1', swagger_ui_oauth2_redirect_url=None,
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        stop = Event()
+
+        def poll() -> None:
+            previous = None
+            while not stop.wait(eviction.POLL_SECONDS):
+                previous = eviction.check(reader.cache, previous)
+
+        worker = Thread(target=poll, name='cache-maintenance', daemon=True)
+        worker.start()
+        try:
+            yield
+        finally:
+            stop.set()
+            worker.join()
+
+    app = FastAPI(lifespan=lifespan, title='Patent Reader', version='1', swagger_ui_oauth2_redirect_url=None,
                   docs_url=None, redoc_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[access.host] if access else ['127.0.0.1', 'localhost'])
 
