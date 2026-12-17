@@ -2,6 +2,10 @@
 
 **For review.** [M1](ROADMAP.md) has first-pass retrieval evidence. The [M2 offline adapter](NORMALIZATION.md) uses Python and lxml for structured Google Patents HTML. The [M3 service](LOCAL_API.md) uses FastAPI, HTTPX, SQLite and immutable filesystem objects. It reuses the M1 Poppler and Tesseract command-line tools for PDF identity checks and drawing extraction. Review distribution terms before bundling those binaries. Provider reliability remains under review. Design for one local reader and keep deployment choices reversible.
 
+## Administrator overview
+
+The operator-only [Architecture tab](patent_reader/admin.html) at `/admin?view=architecture` summarizes the implemented system. Keep its request path and short explanations current when hosting, source selection, rendering, storage, citation processing or access changes. Distinguish local preview behavior from production. Leave proposals in this document until implemented.
+
 ## Local browser implementation
 
 The [M4 reader](READER.md) uses React, strict TypeScript and Vite. FastAPI serves static files alongside the versioned API. Each document revision owns its pane state. On resize the reader restores the relative position in the visible block or page. PDF.js draws nearby pages on demand and releases offscreen canvas buffers. Fonts, icons, the worker and scan decoders ship locally. The text renderer maps known node types to HTML and MathML without injecting provider HTML. Native selection operates on this tree.

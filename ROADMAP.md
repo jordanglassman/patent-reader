@@ -124,5 +124,6 @@ The current fallback uses evidence about the file, with no publication date cuto
 - [ ] Investigate remaining differences in width matching between Liberation Serif and Times New Roman on reviewed scans. Preserve confidence and rejection checks.
 - [x] Configure citedref.com and www on Lightsail with HTTPS, a dedicated service account and automatic startup. Verified external HTTPS, single-use invitations and Folio PDF highlights in Chrome.
 - [ ] [Personal cloud launch](DEPLOYMENT.md) after domain selection, service setup, HTTPS, traffic controls, backup and privacy review.
+- [x] Add a bookmarkable Architecture tab to the local administrator dashboard. Verify operator-only access, reload, mobile reading and switching back to Cache and Access.
 - [x] Deploy the [administrator dashboard](DEPLOYMENT.md#administrator-dashboard). Verify that reader credentials cannot grant operator access, setup links expire, copying works, pause preserves recognized browsers, and revocation and operator logout take effect immediately.
 - [ ] Evaluate invite-only pilot, additional admission levels and configurable limits after personal use.

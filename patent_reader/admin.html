@@ -321,7 +321,111 @@
     #cacheView p {
       margin-top: 8px;
     }
+    #overview[hidden] {
+      display: none;
+    }
+    #architectureView section {
+      margin-top: 16px;
+    }
+    .route {
+      background: #122f40;
+      border-color: #122f40;
+      color: white;
+    }
+    .route .row small {
+      color: #c1d7df;
+    }
+    .route ol {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      list-style: none;
+      padding: 0;
+      gap: 36px;
+      margin: 22px 0 0;
+    }
+    .route li {
+      position: relative;
+    }
+    .route li + li::before {
+      content: '→';
+      position: absolute;
+      left: -29px;
+      top: 18px;
+      color: #83ddd1;
+      font-size: 19px;
+    }
+    .route li small {
+      display: block;
+      color: #83ddd1;
+      font-weight: 600;
+    }
+    .route li strong {
+      display: block;
+      font-size: 17px;
+      margin: 3px 0;
+    }
+    .route p {
+      color: #e0ebef;
+    }
+    .paths {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      border-top: 1px solid #406070;
+      padding-top: 16px;
+      margin-top: 20px;
+    }
+    .paths strong {
+      color: #83ddd1;
+    }
+    .architectureGrid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0 16px;
+    }
+    .architectureGrid h2 {
+      color: #006c66;
+      font-size: 17px;
+      margin-bottom: 6px;
+    }
+    .architectureGrid p {
+      color: #304e5e;
+      font-size: 15px;
+    }
+    .architectureGrid section {
+      padding: 16px 20px;
+    }
+    #environment {
+      margin-top: 14px;
+    }
     @media (max-width: 720px) {
+      .route ol,
+      .paths,
+      .architectureGrid {
+        grid-template-columns: 1fr;
+      }
+      .route ol {
+        gap: 22px;
+        margin-top: 16px;
+      }
+      .route li + li::before {
+        content: '↓';
+        left: 0;
+        top: -23px;
+        font-size: 15px;
+      }
+      .route li small,
+      .route li strong {
+        display: inline;
+        margin-right: 6px;
+      }
+      .paths {
+        gap: 10px;
+      }
+      .views button {
+        padding: 8px 10px;
+      }
+
       nav,
       main {
         padding-inline: 14px;
@@ -366,7 +470,14 @@
       </div>
     </div>
     <p id="notice" role="status"></p>
-    <div class="stats">
+    <div class="tools views" role="group" aria-label="Dashboard view">
+      <button id="accessButton" aria-pressed="true" aria-controls="accessView">Access</button>
+      <button id="cacheButton" aria-pressed="false" aria-controls="cacheView">Cache</button>
+      <button id="architectureButton" aria-pressed="false" aria-controls="architectureView">
+        Architecture
+      </button>
+    </div>
+    <div class="stats" id="overview">
       <div><small>Pending invitations</small><strong id="pending">—</strong></div>
       <div>
         <small>Admitted browsers</small><strong id="admitted">—</strong><small id="active"></small>
@@ -378,9 +489,86 @@
         <small>Disk space free</small><strong id="free">—</strong><small id="total"></small>
       </div>
     </div>
-    <div class="tools views" role="group" aria-label="Dashboard view">
-      <button id="accessButton" aria-pressed="true" aria-controls="accessView">Access</button>
-      <button id="cacheButton" aria-pressed="false" aria-controls="cacheView">Cache</button>
+    <div id="architectureView" hidden>
+      <p id="environment"></p>
+      <section class="route" aria-label="Hosted request path">
+        <div class="row">
+          <h2>Opening a patent on citedref.com</h2>
+          <small>AWS Lightsail · One Ubuntu server</small>
+        </div>
+        <ol>
+          <li>
+            <small>01 · Browser</small><strong>React + TypeScript</strong>
+            <p>Sends a US number or Google Patents URL to the reader API.</p>
+          </li>
+          <li>
+            <small>02 · HTTPS</small><strong>Caddy</strong>
+            <p>Handles the secure connection and forwards requests to the app.</p>
+          </li>
+          <li>
+            <small>03 · Server</small><strong>Python + FastAPI</strong>
+            <p>Checks access, resolves the edition and looks up its saved files.</p>
+          </li>
+          <li>
+            <small>04 · Storage</small><strong>SQLite + disk</strong>
+            <p>SQLite indexes revisions. Disk files hold originals and processed copies.</p>
+          </li>
+        </ol>
+        <div class="paths">
+          <p>
+            <strong>Already saved</strong><br />The API returns links to the saved text, drawings
+            and PDF.
+          </p>
+          <p>
+            <strong>Missing source files</strong><br />The server can fetch Google Patents HTML and
+            the public USPTO PDF independently.
+          </p>
+        </div>
+      </section>
+      <div class="architectureGrid">
+        <section>
+          <h2>Where the content comes from</h2>
+          <p>
+            Python parses text and metadata from HTML. It verifies the PDF and extracts drawing
+            sheets. OCR never supplies claim or specification text.
+          </p>
+        </section>
+        <section>
+          <h2>What runs in the browser</h2>
+          <p>
+            Vite builds the React reader. FastAPI serves it. React manages the panes, HTML and
+            MathML display selectable text, and PDF.js renders pages.
+          </p>
+        </section>
+        <section>
+          <h2>How citations work</h2>
+          <p>
+            Folio matches reader text to printed lines using scan geometry on the server or PDF text
+            in the browser. Citations stay fixed as text reflows.
+          </p>
+        </section>
+        <section>
+          <h2>What the cache keeps</h2>
+          <p>
+            Revisions share identical files. Processor updates reuse saved inputs offline. Older
+            revisions stay until manual or optional automatic cleanup.
+          </p>
+        </section>
+        <section>
+          <h2>What visitors share</h2>
+          <p>
+            Invited browsers share cached documents. Each browser keeps its own Library. A separate
+            SQLite database tracks invitations and sessions. Admin access is independent.
+          </p>
+        </section>
+        <section>
+          <h2>How changes go live</h2>
+          <p>
+            We test locally, then deploy to Lightsail separately. There, systemd runs the FastAPI
+            app through Uvicorn. Each environment has its own cache.
+          </p>
+        </section>
+      </div>
     </div>
     <div id="accessView">
       <section>
@@ -949,17 +1137,28 @@
       }
     }
     el('checkUpdates').onclick = () => showUpdates(true)
-    function selectView(cache) {
+    const views = ['access', 'cache', 'architecture']
+    function selectView(view) {
       clearTimeout(updateTimer)
       resetPlan()
       el('editionList').value = ''
-      el('accessView').hidden = cache
-      el('cacheView').hidden = !cache
-      el('accessButton').setAttribute('aria-pressed', String(!cache))
-      el('cacheButton').setAttribute('aria-pressed', String(cache))
+      for (const name of views) {
+        el(name + 'View').hidden = name !== view
+        el(name + 'Button').setAttribute('aria-pressed', String(name === view))
+      }
+      el('overview').hidden = view === 'architecture'
+      document.querySelector('h1').textContent =
+        view === 'architecture' ? 'System architecture' : 'Access & usage'
+      history.replaceState(null, '', view === 'access' ? '/admin' : '/admin?view=' + view)
     }
-    el('accessButton').onclick = () => selectView(false)
-    el('cacheButton').onclick = () => run(async () => selectView(true))
+    el('environment').textContent = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(
+      location.hostname,
+    )
+      ? 'Local preview · Connects directly to FastAPI. Some features may be awaiting deployment.'
+      : 'This diagram describes the hosted setup. It does not monitor service health.'
+    el('accessButton').onclick = () => selectView('access')
+    el('architectureButton').onclick = () => selectView('architecture')
+    el('cacheButton').onclick = () => run(async () => selectView('cache'))
     async function refresh() {
       const s = (snapshot = await api('status'))
       if (latest && !s.entries.some((e) => e.id === latest && e.state === 'Pending')) dismiss()
@@ -1033,6 +1232,8 @@
     window.addEventListener('pageshow', (event) => {
       if (event.persisted) location.reload()
     })
+    const initial = new URLSearchParams(location.search).get('view')
+    if (views.includes(initial)) selectView(initial)
     run(async () => {})
   </script>
 </html>
