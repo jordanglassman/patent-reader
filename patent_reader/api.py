@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .cache import Cache
-from . import eviction
+from . import eviction, reprocess
 from .admission import authorize
 from .invitations import Invitations
 from .figures import sheet_figures
@@ -70,12 +70,15 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
                 previous = eviction.check(reader.cache, previous)
 
         worker = Thread(target=poll, name='cache-maintenance', daemon=True)
+        updates = Thread(target=reprocess.worker, args=(reader, stop), name='cache-updates', daemon=True)
         worker.start()
+        updates.start()
         try:
             yield
         finally:
             stop.set()
             worker.join()
+            updates.join()
 
     app = FastAPI(lifespan=lifespan, title='Patent Reader', version='1', swagger_ui_oauth2_redirect_url=None,
                   docs_url=None, redoc_url=None)

@@ -142,3 +142,16 @@ The reader checks settings and disk conditions once per minute while running. Wi
 Each pass removes unreferenced files and expired older revisions. A missing file referenced by the newest revision postpones age-based cleanup of that edition. If additional space is needed, the worker discards regenerable analysis starting with the largest files, then whole editions least recently opened first. Editions without access timestamps or opened within 24 hours are excluded from whole-edition eviction. Saved drawings stay with their editions. File counts respect shared references across all revisions and analysis tables. Browser history and admissions remain separate.
 
 Operator endpoints are POST `/admin/cache/preview` and `/admin/cache/policy`. Both require a complete policy with boolean `enabled` and whole numbers `limit`, `target`, `reserve` and `days`. GET `/admin/cache` includes the saved policy and aggregate report. See [offline maintenance tests](test_eviction.py) and [operator checks](test_admin.py).
+
+
+### Saved document updates
+
+After startup, one background worker per cache checks the installed processors against the last completed pass. The first run and processor changes trigger a pass over the latest saved revision of each edition. The reader remains available. A large grant may take time to align. Restart all services sharing a cache together when upgrading. An interrupted pass restarts its checks and reuses completed work.
+
+Under **Administration → Cache → Update saved documents**, choose **Check for updates** to rerun the local checks, including retries after failures. This never calls a patent source. Missing downloads still require the reader’s online retry. Operator-only GET and POST requests to `/admin/cache/updates` return progress and queue a pass respectively. The report contains counts only. The check does not record document opens or affect the eviction order.
+
+- The worker checks input hashes and HTML edition identity, updates metadata and uses the same version and integrity checks as the reader for normalized text, paragraph labels and drawing sheets. Unverified previews never become PDF inputs.
+- Eligible grants use the local Folio processor. Previously requested cover matches and figure labels use their existing versioned caches. Browser-only PDF.js alignment still runs when viewing a document. Rebuilt analysis can leave the document revision unchanged.
+- **Skipped** covers absent or damaged source files and snapshots overtaken by a refresh. **Need review** covers a changed publication date for a verified PDF or a downgrade of a previously ready artifact. **Failed** covers processing errors. These outcomes leave the prior revision in place. The pass never deletes older revisions. Manual and scheduled cleanup remain separate.
+
+Bump the relevant processor version when processing rules change. The worker also tracks edition-specific normalization rules, review data, metadata code and Folio dependencies. A new version triggers a check. Each processor’s input and version keys determine whether its output needs rebuilding. See [offline regression tests](test_reprocess.py) and [operator browser checks](web/tests/admin.mjs).

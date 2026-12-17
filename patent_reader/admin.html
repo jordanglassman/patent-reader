@@ -477,6 +477,19 @@
           Unreferenced files have no link in the cache index. Some may still be processing.
         </p>
       </section>
+      <section>
+        <div class="row">
+          <h2>Update saved documents</h2>
+          <button id="checkUpdates">Check for updates</button>
+        </div>
+        <p>
+          After a processor upgrade, the reader checks saved text, drawings and citation maps
+          automatically. Run the same check here to retry failed updates. This uses only local
+          files.
+        </p>
+        <p role="status" id="updateStatus">Checking status…</p>
+        <p id="updateDetail"></p>
+      </section>
       <section id="automation">
         <div class="row">
           <h2>Automatic cleanup</h2>
@@ -889,7 +902,55 @@
         : ''
       el('unreferenced').hidden = !c.sizes.unreferenced
     }
+    let updateTimer
+    async function showUpdates(start = false) {
+      clearTimeout(updateTimer)
+      const button = el('checkUpdates')
+      button.disabled = true
+      const status = el('updateStatus')
+      const detail = el('updateDetail')
+      try {
+        if (start) await api('cache/updates', {})
+        const r = await api('cache/updates')
+        const done = r.state === 'complete'
+        status.textContent = done
+          ? 'Finished ' + date(r.at)
+          : r.state === 'running'
+            ? 'Updating saved documents…'
+            : 'Waiting for the background check…'
+        detail.textContent =
+          r.total === undefined
+            ? ''
+            : r.checked +
+              ' of ' +
+              r.total +
+              ' checked · ' +
+              r.updated +
+              ' new revisions · ' +
+              r.unchanged +
+              ' unchanged revisions · ' +
+              r.skipped +
+              ' skipped · ' +
+              r.review +
+              ' need review · ' +
+              r.failed +
+              ' failed'
+        if (r.failed || r.review)
+          detail.textContent +=
+            '. Previous revisions were kept for failed updates and those needing review.'
+        if (r.skipped)
+          detail.textContent +=
+            ' Skipped documents lacked usable source files or changed during processing.'
+        if (!done && !el('cacheView').hidden) updateTimer = setTimeout(showUpdates, 2000)
+        button.disabled = r.state === 'queued' || r.state === 'running'
+      } catch (e) {
+        status.textContent = e.message
+        button.disabled = false
+      }
+    }
+    el('checkUpdates').onclick = () => showUpdates(true)
     function selectView(cache) {
+      clearTimeout(updateTimer)
       resetPlan()
       el('editionList').value = ''
       el('accessView').hidden = cache
@@ -915,7 +976,10 @@
         ? 'Paused. Pending links cannot be used. Existing browsers keep access.'
         : 'Invite only. Each link admits one browser.'
       rows()
-      if (!el('cacheView').hidden) showCache(await api('cache'))
+      if (!el('cacheView').hidden) {
+        showCache(await api('cache'))
+        await showUpdates()
+      }
     }
     el('filter').onchange = rows
     el('refresh').onclick = () => run(async () => resetPlan())

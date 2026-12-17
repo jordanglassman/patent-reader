@@ -17,6 +17,14 @@ def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def manifest_bytes(record: dict) -> bytes:
+    return json.dumps(record, sort_keys=True).encode()
+
+
+class RevisionChanged(Exception):
+    """A foreground refresh superseded the background snapshot."""
+
+
 class Cache:
     def __init__(self, root: Path):
         self.blobs = root / 'objects'
@@ -27,6 +35,8 @@ class Cache:
                 revision TEXT PRIMARY KEY, edition TEXT NOT NULL, number TEXT NOT NULL,
                 manifest BLOB NOT NULL)''')
             db.execute('CREATE INDEX IF NOT EXISTS by_number ON revisions(number)')
+            db.execute('''CREATE TABLE IF NOT EXISTS reprocessing (
+                id INTEGER PRIMARY KEY CHECK(id=1), signature TEXT, report TEXT NOT NULL)''')
             db.execute('''CREATE TABLE IF NOT EXISTS cache_policy (
                 id INTEGER PRIMARY KEY CHECK(id=1), settings TEXT NOT NULL, report TEXT)''')
             db.execute('''CREATE TABLE IF NOT EXISTS superseded (
@@ -96,10 +106,16 @@ class Cache:
             return None
         return data if digest(data) == key else None
 
-    def publish(self, record: dict) -> str:
-        data = json.dumps(record, sort_keys=True).encode()
+    def publish(self, record: dict, *, expected: str | None = None) -> str:
+        data = manifest_bytes(record)
         revision = digest(data)
         with closing(sqlite3.connect(self.index)) as db, db:
+            if expected is not None:
+                db.execute('BEGIN IMMEDIATE')
+                latest = db.execute('SELECT revision FROM revisions WHERE edition=? ORDER BY rowid DESC LIMIT 1',
+                                    (record['edition'],)).fetchone()
+                if latest != (expected,):
+                    raise RevisionChanged
             db.execute('''INSERT OR IGNORE INTO superseded
                 SELECT revision, ? FROM revisions WHERE edition=? ORDER BY rowid DESC LIMIT 1''',
                 (int(time.time()), record['edition']))

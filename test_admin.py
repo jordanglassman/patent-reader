@@ -151,3 +151,14 @@ def test_operator_policy_controls(site, tmp_path):
     assert not operator.get('/admin/cache').json()['policy']['enabled']
     assert operator.post(url, headers=HEADERS, json=policy).status_code == 204
     assert operator.get('/admin/cache').json()['policy'] == policy
+
+
+def test_reprocessing_requires_operator_and_origin(site):
+    store, operator, guest = site
+    path = '/admin/cache/updates'
+    assert guest.get(path).status_code == 401
+    assert guest.post(path, headers=HEADERS).status_code == 401
+    activate(store, operator)
+    assert operator.post(path).status_code == 403
+    assert operator.post(path, headers=HEADERS).status_code == 202
+    assert operator.get(path).json() == {'state':'queued'}
