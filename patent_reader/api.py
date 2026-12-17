@@ -1,5 +1,6 @@
 """Loopback and invitation-only API factories. GET routes never contact an upstream."""
 import os
+from functools import wraps
 import subprocess
 import sys
 import shutil
@@ -99,7 +100,15 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         except OSError as exc:
             raise HTTPException(503, 'Local storage unavailable') from exc
 
+    def protect_revision(handler):
+        @wraps(handler)
+        def protected(*args, **kwargs):
+            with reader.cache.guard():
+                return handler(*args, **kwargs)
+        return protected
+
     @app.get('/v1/documents/{edition}/{revision}/{asset}')
+    @protect_revision
     def get_asset(edition: str, revision: str, asset: str) -> Response:
         record = reader.cache.find(edition, revision)
         if record is None:
@@ -135,6 +144,7 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         return Response(data, media_type=mime)
 
     @app.get('/v1/documents/{edition}/{revision}/figures/{page}')
+    @protect_revision
     def get_figures(edition: str, revision: str, page: int) -> dict:
         record = reader.cache.find(edition, revision)
         if not record or not record.get('pdf'):

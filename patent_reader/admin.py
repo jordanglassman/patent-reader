@@ -16,6 +16,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .cache import Cache
 from .cache_stats import inventory
+from .cleanup import Changed, Cleanup, cleanup
 from .invitations import DAY, Invitations, fingerprint, token
 
 COOKIE = '__Host-reader-admin'
@@ -103,6 +104,21 @@ def dispatch(store: Invitations, cache: Cache, method: str, path: str, cookie: s
             return JSONResponse(summary(store, cache))
     if method != 'POST':
         return Response(status_code=405)
+    if path == '/admin/cache/cleanup':
+        try:
+            operation = Cleanup.model_validate_json(body)
+        except ValidationError:
+            return Response(status_code=422)
+        try:
+            return JSONResponse(cleanup(cache, operation, key))
+        except BlockingIOError:
+            return Response(status_code=423)
+        except Changed:
+            return Response(status_code=409)
+        except LookupError:
+            return Response(status_code=404)
+        except (OSError, ValueError, sqlite3.Error):
+            return Response(status_code=503)
     if path == '/admin/logout':
         with store.connection() as db:
             db.execute('DELETE FROM operators WHERE digest=?', (key,))

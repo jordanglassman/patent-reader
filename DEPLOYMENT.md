@@ -106,8 +106,21 @@ Before rollout check US8429346B1 at 2:10–20 for the reviewed endpoints and qua
 
 ### Cache accounting
 
-Choose **Cache** under **Administration**, then **Refresh** for a new snapshot. The operator-only GET `/admin/cache` returns aggregate numbers. Storage totals include the SQLite index and unique cache object sizes in bytes across all revisions. They exclude filesystem allocation overhead and temporary files. Optional Folio maps, figure labels and cover matches count toward usage. Unreferenced objects may include work in progress. Missing files are counted by distinct reference without verifying file contents. Phase 1 never deletes files.
+Choose **Cache** under **Administration**, then **Refresh** for a new snapshot. The operator-only GET `/admin/cache` returns aggregate numbers. Storage totals include the SQLite index and unique cache object sizes in bytes across all revisions. They exclude filesystem allocation overhead and temporary files. Optional Folio maps, figure labels and cover matches count toward usage. Unreferenced objects may include work in progress. Missing files are counted by distinct reference without verifying file contents. The accounting view never deletes files.
 
 The cache database adds two tables on startup. Each successful document open updates the edition’s latest access time, including retries and refreshes. The dashboard counts editions accessed in the last 30 days among those with known timestamps. No historical times are inferred. Neither table stores a visitor ID or a sequence of events.
 
 Regular successful opens count as hits when they require no upstream request, including local reprocessing and partial offline results. A successful open that attempts either source counts as one miss. Failed opens, explicit retry and refresh operations, and individual asset reads are excluded from the hit rate. Counts persist across restarts and start with the first qualifying open. Statistics are best effort if the index is locked. Test with `python -m pytest test_cache_stats.py test_api.py test_admin.py` and `bash test_admin_https.sh`.
+
+### Manual cache cleanup
+
+Under **Administration → Cache → Manual cleanup**, select an operation and choose **Preview cleanup**. Review the revision count, analysis records, files and estimated savings. The estimate counts unique file lengths, excluding SQLite page reuse and filesystem overhead. **Cancel** leaves everything intact. **Confirm removal** affects every reader of that cache. There is no undo or automatic eviction.
+
+- **Unreferenced files** removes only regular objects with digest filenames and no index references. Temporary files and symlinks are skipped.
+- **Older revisions** keeps the newest saved revision per edition, even when incomplete. Removing previous revisions breaks historical links and may remove snapshots needed for reproducing bug reports.
+- **Selected editions** takes up to 50 exact US edition identifiers including kind codes. It removes their revisions and last-access records. It also removes linked cover matches, figure analysis for discarded sheets and identifiable Folio maps. An edition can be fetched again online. Browser histories remain separate.
+- **All Folio maps and figure analysis** clears regenerable analysis including negative or unidentifiable map entries. Future use may take longer.
+
+The operator-only POST endpoint `/admin/cache/cleanup` accepts an action and optional edition list. No edition inventory is returned. Confirmation requires the signed preview from the same operator within five minutes. The service recomputes the plan under an exclusive file lock and rejects changes. SQLite removals commit before file deletion. If files remain after a failure, preview unreferenced files again.
+
+Use the single-worker configuration on a local filesystem. Restart every service sharing the cache after upgrading so all readers use the same lock. Avoid concurrent external scripts that write directly to the cache. Run `python -m pytest test_cleanup.py test_admin.py test_cache_stats.py` and `bash test_admin_https.sh` to check the behavior in disposable caches.

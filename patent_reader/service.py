@@ -35,7 +35,7 @@ class Reader:
 
     def open(self, value: str, mode: str = 'open') -> dict:
         key = sources.identifier(value)
-        with self.lock:
+        with self.lock, self.cache.guard():
             old = self.cache.find(key)
             if not old and (self.offline or mode == 'cached'):
                 raise LookupError('Edition is not cached')

@@ -1,5 +1,7 @@
 """Immutable content files and transactional edition manifests."""
-from contextlib import closing
+from contextlib import closing, contextmanager
+from collections.abc import Iterator
+import fcntl
 import hashlib
 import json
 import logging
@@ -31,6 +33,14 @@ class Cache:
             db.execute("""CREATE TABLE IF NOT EXISTS cache_usage (
                 id INTEGER PRIMARY KEY CHECK(id=1), since INTEGER NOT NULL,
                 hits INTEGER NOT NULL, misses INTEGER NOT NULL)""")
+
+    @contextmanager
+    def guard(self, *, cleanup: bool = False) -> Iterator[None]:
+        """Protect multi-file operations across local and hosted reader processes."""
+        with self.index.with_suffix('.lock').open('ab') as lock:
+            mode = fcntl.LOCK_EX | fcntl.LOCK_NB if cleanup else fcntl.LOCK_SH
+            fcntl.flock(lock, mode)
+            yield
 
     def record_open(self, edition: str, hit: bool | None) -> None:
         """Persist only the latest edition access and aggregate regular opens."""

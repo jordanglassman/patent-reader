@@ -1,4 +1,5 @@
 """Operator-only cache accounting. Never return keys or per-edition activity."""
+from collections.abc import Iterator
 from contextlib import closing
 import json
 import os
@@ -13,6 +14,14 @@ DERIVATIVES = (
     ('figure_maps', 'digest', 'figures'),
     ('cover_matches', 'digest', 'figures'),
 )
+
+
+def references(record: dict) -> Iterator[tuple[str, str]]:
+    for kind in ('html', 'text', 'pdf', 'preview'):
+        if kind in record:
+            yield record[kind]['sha256'], kind
+    for sheet in record.get('drawings', {}).get('sheets', []):
+        yield sheet['sha256'], 'drawings'
 
 
 def inventory(cache: Cache) -> dict:
@@ -36,11 +45,8 @@ def inventory(cache: Cache) -> dict:
                 raise OSError('Damaged cache index')
             revisions += 1
             record = json.loads(data)
-            for kind in ('html', 'text', 'pdf', 'preview'):
-                if kind in record:
-                    reference(record[kind]['sha256'], kind)
-            for sheet in record.get('drawings', {}).get('sheets', []):
-                reference(sheet['sha256'], 'drawings')
+            for key, kind in references(record):
+                reference(key, kind)
         tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         for table, column, kind in DERIVATIVES:
             if table in tables:

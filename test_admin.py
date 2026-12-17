@@ -107,3 +107,29 @@ def test_cache_statistics_are_aggregate_only(site, tmp_path):
     assert 'no-store' in result.headers['cache-control']
     assert result.json()['recent'] == result.json()['hits'] == 1
     assert 'synthetic-private' not in result.text and 'secret-number' not in result.text
+
+
+def test_cleanup_requires_operator_origin_and_fresh_preview(site, tmp_path):
+    store, operator, guest = site
+    cache = Cache(tmp_path/'cache')
+    url = '/admin/cache/cleanup'
+    op = dict(action='unreferenced')
+    assert guest.post(url, headers=HEADERS, json=op).status_code == 401
+    activate(store, operator)
+    assert operator.post(url, json=op).status_code == 403
+    def post(**params):
+        return operator.post(url, headers=HEADERS, json=params)
+    assert post(action='editions', editions=['../invalid']).status_code == 422
+    assert post(action='editions', editions=['US1234567B2']).status_code == 404
+    ref = cache.put(b'temporary')
+    with cache.guard():
+        assert post(**op).status_code == 423
+    preview = post(**op).json()
+    assert preview['bytes'] == 9 and cache.read(ref) == b'temporary'
+    cache.publish(dict(edition='US1234567B2', number='US1234567', text=dict(sha256=ref)))
+    assert post(**op, confirmation=preview['confirmation']).status_code == 409
+    assert cache.read(ref) == b'temporary'
+    op = dict(action='editions', editions=['US1234567B2'])
+    preview = post(**op).json()
+    assert post(**op, confirmation=preview['confirmation']).json()['bytes'] == 9
+    assert cache.find('US1234567B2') is None and cache.read(ref) is None

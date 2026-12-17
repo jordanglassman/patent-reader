@@ -263,6 +263,29 @@
     #missing {
       color: #972e17;
     }
+    #cleanup select,
+    #cleanup input {
+      max-width: 100%;
+      width: 100%;
+      min-width: 0;
+      margin: 6px 0 12px;
+    }
+    #cleanup label {
+      display: block;
+      margin-top: 12px;
+    }
+    #cleanupPreview {
+      background: #f4f7f7;
+      padding: 16px;
+      border-radius: 8px;
+      margin-top: 14px;
+    }
+    #cleanupPreview button {
+      margin-top: 12px;
+    }
+    #cleanupStatus {
+      overflow-wrap: anywhere;
+    }
     #cacheView p {
       margin-top: 8px;
     }
@@ -423,6 +446,38 @@
           is deleted automatically.
         </p>
       </section>
+      <section id="cleanup">
+        <h2>Manual cleanup</h2>
+        <p>
+          Changes affect everyone using this cache. Preview the impact before removing anything.
+        </p>
+        <label for="action">What to remove</label>
+        <select id="action">
+          <option value="unreferenced">Unreferenced files</option>
+          <option value="older">Older revisions of all editions</option>
+          <option value="editions">Selected editions and all their revisions</option>
+          <option value="maps">All Folio maps and figure analysis</option>
+        </select>
+        <div id="selection" hidden>
+          <label for="editionList">Full US edition numbers, separated by spaces or commas</label>
+          <input
+            id="editionList"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="US…B2, US…A1"
+            maxlength="1200"
+          />
+        </div>
+        <p id="effect"></p>
+        <button id="analyze">Preview cleanup</button>
+        <div id="cleanupPreview" hidden>
+          <strong id="estimate"></strong>
+          <p id="impact"></p>
+          <button class="danger" id="remove">Confirm removal</button>
+          <button id="cancel">Cancel</button>
+        </div>
+        <p role="status" id="cleanupStatus"></p>
+      </section>
       <section>
         <h2>Cache activity</h2>
         <p id="activity"></p>
@@ -431,8 +486,8 @@
           the document was available. Failed opens, manual retries and refreshes are excluded.
         </p>
         <p>
-          Recent use counts distinct editions with access data. The cache keeps only the latest open time per
-          edition, without a visitor ID. Earlier activity is unknown.
+          Recent use counts distinct editions with access data. The cache keeps only the latest open
+          time per edition, without a visitor ID. Earlier activity is unknown.
         </p>
       </section>
     </div>
@@ -467,6 +522,16 @@
         location.replace('/admin')
         throw Error('Administrator access expired.')
       }
+      if (!res.ok && path === 'cache/cleanup') {
+        throw Error(
+          {
+            404: 'One or more editions are absent. Check the full numbers and try again.',
+            409: 'The preview expired or the selection changed. Preview again.',
+            422: 'Enter 1 to 50 full edition numbers including US and the kind code.',
+            423: 'The reader is using the cache. Try again after processing finishes.',
+          }[res.status] || 'Could not verify cleanup. Refresh and preview again.',
+        )
+      }
       if (!res.ok)
         throw Error('Request failed (HTTP ' + res.status + '). Refresh to check the current state.')
       if (res.status !== 204) return res.json()
@@ -476,6 +541,8 @@
       el('pause').disabled = busy || !snapshot
       el('refresh').disabled = busy
       el('cacheButton').disabled = busy
+      for (const id of ['accessButton', 'analyze', 'remove', 'action', 'editionList'])
+        el(id).disabled = busy
     }
     function dismiss() {
       latest = undefined
@@ -532,12 +599,100 @@
       }
       el('empty').hidden = body.rows.length > 0
     }
+    let plan
+    const effects = {
+      unreferenced: 'Only files with no references in the cache index will be removed.',
+      older:
+        'Keeps only the most recent revision of each edition. Older links and bug report snapshots will stop working, even if the latest revision is incomplete.',
+      editions:
+        'Removes every saved copy of up to 50 editions. Existing links will stop working. Recovery requires another download. Some Folio maps may remain until cleared separately.',
+      maps: 'Clears computed maps, figure labels and cover matches. The reader will rebuild them as needed. Original documents and drawings stay available.',
+    }
+    function resetPlan() {
+      plan = undefined
+      el('cleanupPreview').hidden = true
+      el('cleanupStatus').textContent = ''
+      el('selection').hidden = el('action').value !== 'editions'
+      el('effect').textContent = effects[el('action').value]
+    }
+    el('action').onchange = resetPlan
+    el('editionList').oninput = resetPlan
+    el('cancel').onclick = resetPlan
+    resetPlan()
+    async function cleanup(apply) {
+      if (busy || (apply && !plan)) return
+      const action = el('action').value
+      const editions =
+        action === 'editions'
+          ? [
+              ...new Set(
+                el('editionList')
+                  .value.toUpperCase()
+                  .split(/[,\s]+/)
+                  .filter(Boolean),
+              ),
+            ]
+          : []
+      const operation = apply ? plan : { action, editions }
+      resetPlan()
+      busy = true
+      controls()
+      const status = el('cleanupStatus')
+      status.textContent = apply ? 'Removing…' : 'Checking references…'
+      try {
+        const c = await api('cache/cleanup', operation)
+        if (apply) {
+          el('editionList').value = ''
+          status.textContent =
+            'Removed ' +
+            c.revisions +
+            ' revisions, ' +
+            c.maps +
+            ' analysis records and ' +
+            c.files +
+            ' files (' +
+            bytes(c.bytes) +
+            ').' +
+            (c.failed
+              ? ' Files left behind · ' + c.failed + '. Preview unreferenced files to retry.'
+              : '')
+          try {
+            await refresh()
+          } catch {
+            status.textContent += ' Refresh to update totals.'
+          }
+        } else if (!c.files && !c.revisions && !c.maps) {
+          status.textContent = 'Nothing to remove.'
+        } else {
+          plan = { ...operation, confirmation: c.confirmation }
+          status.textContent = ''
+          el('estimate').textContent = 'Estimated savings · ' + bytes(c.bytes)
+          el('impact').textContent =
+            (editions.length ? editions.join(', ') + ' · ' : '') +
+            c.revisions +
+            ' revisions · ' +
+            c.maps +
+            ' analysis records · ' +
+            c.files +
+            ' files. Shared files still in use are kept. Removal cannot be undone.'
+          el('cleanupPreview').hidden = false
+        }
+      } catch (e) {
+        status.textContent = e.message
+      } finally {
+        busy = false
+        controls()
+      }
+    }
+    el('analyze').onclick = () => cleanup(false)
+    el('remove').onclick = () => cleanup(true)
     function showCache(c) {
       const count = c.hits + c.misses
       el('used').textContent = bytes(c.cacheBytes)
       el('files').textContent = c.files.toLocaleString() + ' unique files + index'
       el('revisions').textContent = c.revisions.toLocaleString()
-      el('recent').textContent = c.unknown === c.editions ? '—' : c.recent + ' of ' + (c.editions - c.unknown)
+      el('recent').textContent =
+        c.unknown === c.editions ? '—' : c.recent + ' of ' + (c.editions - c.unknown)
       el('unknown').textContent = c.unknown + ' without access data'
       el('rate').textContent = count
         ? (c.hits / count).toLocaleString(undefined, { style: 'percent', maximumFractionDigits: 1 })
@@ -577,6 +732,8 @@
       el('unreferenced').hidden = !c.sizes.unreferenced
     }
     function selectView(cache) {
+      resetPlan()
+      el('editionList').value = ''
       el('accessView').hidden = cache
       el('cacheView').hidden = !cache
       el('accessButton').setAttribute('aria-pressed', String(!cache))
@@ -603,7 +760,7 @@
       if (!el('cacheView').hidden) showCache(await api('cache'))
     }
     el('filter').onchange = rows
-    el('refresh').onclick = () => run(async () => {})
+    el('refresh').onclick = () => run(async () => resetPlan())
     el('pause').onclick = () => {
       const pause = !snapshot.paused
       if (
