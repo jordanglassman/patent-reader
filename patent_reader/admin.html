@@ -387,41 +387,41 @@
     .route p {
       color: #e0ebef;
     }
-    .paths {
+    #architectureView code {
+      font: 0.94em ui-monospace, monospace;
+      overflow-wrap: anywhere;
+    }
+    .reference {
+      padding-block: 0;
+    }
+    .reference > div {
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 18px;
-      border-top: 1px solid #406070;
-      padding-top: 16px;
-      margin-top: 20px;
+      grid-template-columns: 180px minmax(0, 1fr);
+      gap: 20px;
+      padding: 15px 0;
     }
-    .paths strong {
-      color: #83ddd1;
+    .reference > div + div {
+      border-top: 1px solid #dee6e6;
     }
-    .architectureGrid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 0 16px;
-    }
-    .architectureGrid h2 {
-      color: #006c66;
-      font-size: 17px;
-      margin-bottom: 6px;
-    }
-    .architectureGrid p {
-      color: #304e5e;
+    .reference h2 {
       font-size: 15px;
     }
-    .architectureGrid section {
-      padding: 16px 20px;
+    .reference p {
+      color: #304e5e;
+      line-height: 1.6;
+    }
+    .reference code {
+      color: #005c57;
+      background: #edf5f4;
+      padding: 1px 3px;
+      border-radius: 3px;
     }
     #environment {
       margin-top: 14px;
     }
     @media (max-width: 720px) {
       .route ol,
-      .paths,
-      .architectureGrid {
+      .reference > div {
         grid-template-columns: 1fr;
       }
       .route ol {
@@ -439,8 +439,8 @@
         display: inline;
         margin-right: 6px;
       }
-      .paths {
-        gap: 10px;
+      .reference > div {
+        gap: 5px;
       }
       .views button {
         padding: 8px 10px;
@@ -513,82 +513,77 @@
       <p id="environment"></p>
       <section class="route" aria-label="Hosted request path">
         <div class="row">
-          <h2>Opening a patent on citedref.com</h2>
-          <small>AWS Lightsail · One Ubuntu server</small>
+          <h2>Hosted request path</h2>
+          <small>citedref.com · AWS Lightsail · Ubuntu 24.04</small>
         </div>
         <ol>
           <li>
-            <small>01 · Browser</small><strong>React + TypeScript</strong>
-            <p>Sends a US number or Google Patents URL to the reader API.</p>
+            <small>Client</small><strong>React + TypeScript</strong>
+            <p>Vite build served by FastAPI</p>
           </li>
           <li>
-            <small>02 · HTTPS</small><strong>Caddy</strong>
-            <p>Handles the secure connection and forwards requests to the app.</p>
+            <small>Reverse proxy</small><strong>Caddy</strong>
+            <p>TLS termination, HTTP/1.1 and HTTP/2</p>
           </li>
           <li>
-            <small>03 · Server</small><strong>Python + FastAPI</strong>
-            <p>Checks access, resolves the edition and looks up its saved files.</p>
+            <small>Application</small><strong>Uvicorn + FastAPI</strong>
+            <p>One worker on <code>127.0.0.1:8000</code></p>
           </li>
           <li>
-            <small>04 · Storage</small><strong>SQLite + disk</strong>
-            <p>SQLite indexes revisions. Disk files hold originals and processed copies.</p>
+            <small>Persistence</small><strong>SQLite + filesystem</strong>
+            <p>Revision index and content-addressed files</p>
           </li>
         </ol>
-        <div class="paths">
-          <p>
-            <strong>Already saved</strong><br />The API returns links to the saved text, drawings
-            and PDF.
-          </p>
-          <p>
-            <strong>Missing source files</strong><br />The server can fetch Google Patents HTML and
-            the public USPTO PDF independently.
-          </p>
+      </section>
+      <section class="reference" aria-label="Subsystem reference">
+        <div>
+          <h2>Document API</h2>
+          <p><code>POST /v1/documents</code> resolves a US identifier or Google Patents URL and
+            returns a manifest with per-artifact status. The client fetches each asset via
+            <code>GET /v1/documents/{edition}/{revision}/{asset}</code>.</p>
+        </div>
+        <div>
+          <h2>Source processing</h2>
+          <p>On a cache miss, the server retrieves Google Patents HTML and the USPTO PDF independently.
+            It normalizes structured text and metadata to JSON and extracts drawing sheets from the
+            verified PDF. OCR never supplies specification or claim text.</p>
+        </div>
+        <div>
+          <h2>Client rendering</h2>
+          <p>React manages pane state, selection and navigation. The text pane renders HTML and
+            MathML, the drawings pane displays PNG sheets, and PDF.js renders PDF pages.</p>
+        </div>
+        <div>
+          <h2>Citation mapping</h2>
+          <p>Folio aligns printed scan geometry with normalized text on the server. The client
+            checks the edition ID and SHA-256 hashes of the PDF and text. A <code>204</code> response from
+            <code>…/folio</code> triggers alignment against the PDF.js text layer.</p>
+        </div>
+        <div>
+          <h2>Document cache</h2>
+          <p><code>index.sqlite3</code> stores revision manifests. Files in <code>objects/</code>
+            are keyed by SHA-256 and shared across revisions. Processor changes trigger offline
+            reprocessing of saved inputs. Manual or scheduled cleanup removes unreferenced files.</p>
+        </div>
+        <div>
+          <h2>Access control</h2>
+          <p>FastAPI enforces the admission policy for new browsers and checks credentials on
+            protected requests. A separate SQLite database stores policy, invitations and session
+            records. Operator credentials are independent of reader credentials.</p>
+        </div>
+        <div>
+          <h2>Session storage</h2>
+          <p>Library history and personal figure labels use browser <code>localStorage</code>.
+            <code>/v1/private</code> sessions retain one edition in process memory and skip cache
+            and history writes. Sessions expire after 30 minutes without a document request.</p>
+        </div>
+        <div>
+          <h2>Deployment</h2>
+          <p>Local and hosted instances have independent releases and caches. On Lightsail,
+            <code>systemd</code> runs <code>patent-reader.service</code> from
+            <code>/opt/patent-reader</code>. Persistent data resides in <code>/var/lib/patent-reader</code>.</p>
         </div>
       </section>
-      <div class="architectureGrid">
-        <section>
-          <h2>Where the content comes from</h2>
-          <p>
-            Python parses text and metadata from HTML. It verifies the PDF and extracts drawing
-            sheets. OCR never supplies claim or specification text.
-          </p>
-        </section>
-        <section>
-          <h2>What runs in the browser</h2>
-          <p>
-            Vite builds the React reader. FastAPI serves it. React manages the panes, HTML and
-            MathML display selectable text, and PDF.js renders pages.
-          </p>
-        </section>
-        <section>
-          <h2>How citations work</h2>
-          <p>
-            Folio matches reader text to printed lines using scan geometry on the server or PDF text
-            in the browser. Citations stay fixed as text reflows.
-          </p>
-        </section>
-        <section>
-          <h2>What the cache keeps</h2>
-          <p>
-            Revisions share identical files. Processor updates reuse saved inputs offline. Older
-            revisions stay until manual or optional automatic cleanup. Private tabs keep one document in memory and skip Library history.
-          </p>
-        </section>
-        <section>
-          <h2>What visitors share</h2>
-          <p>
-            Admitted browsers share cached documents. New browsers follow the live Access policy. Each browser keeps its own Library. A separate
-            SQLite database tracks invitations and sessions. Admin access is independent.
-          </p>
-        </section>
-        <section>
-          <h2>How changes go live</h2>
-          <p>
-            We test locally, then deploy to Lightsail separately. There, systemd runs the FastAPI
-            app through Uvicorn. Each environment has its own cache.
-          </p>
-        </section>
-      </div>
     </div>
     <div id="accessView">
       <section>
@@ -1216,8 +1211,8 @@
     el('environment').textContent = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(
       location.hostname,
     )
-      ? 'Local preview · Connects directly to FastAPI. Some features may be awaiting deployment.'
-      : 'This diagram describes the hosted setup. It does not monitor service health.'
+      ? 'Local preview · Direct connection to FastAPI. The diagram shows the hosted configuration.'
+      : 'Hosted configuration · Static architecture reference'
     el('accessButton').onclick = () => selectView('access')
     el('architectureButton').onclick = () => selectView('architecture')
     el('cacheButton').onclick = () => run(async () => selectView('cache'))
