@@ -1,3 +1,4 @@
+import { privateMode, beginPrivate, endPrivate } from './private'
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { Citations } from './folio/CitationBar'
 import type { Index, Mark } from './folio/reader'
@@ -5,6 +6,7 @@ import { Fragment, useCallback, useMemo, useEffect, useRef, useState } from 'rea
 import { createRoot } from 'react-dom/client'
 import {
   BookOpen,
+  LockKeyhole,
   FileText,
   Images,
   File,
@@ -162,6 +164,8 @@ function Workspace({ doc, tree }: { doc: Manifest; tree?: DocumentTree }) {
 }
 
 function App() {
+  const [available, setAvailable] = useState(!privateMode)
+  const [sessionMessage, setSessionMessage] = useState('Starting private session…')
   const [privateLibrary, setPrivateLibrary] = useState(false)
   const [saved, setSaved] = useState<string[]>([])
   const [offline, setOffline] = useState(true)
@@ -194,7 +198,11 @@ function App() {
     setError(undefined)
     setBusy(true)
     try {
-      const d = await read<Manifest>('/v1/documents', { identifier, mode }, controller.signal)
+      const d = await read<Manifest>(
+        privateMode ? '/v1/private/documents' : '/v1/documents',
+        { identifier, mode },
+        controller.signal,
+      )
       let t: DocumentTree | undefined
       if (d.text) {
         try {
@@ -221,16 +229,17 @@ function App() {
       setDoc(d)
       setTree(t)
       setQuery('')
+      if (privateMode) return
       const library = Array.from(new Set([...existing, d.edition]))
       setSaved(library)
-      if (privateLibrary)
-        localStorage.setItem('privateLibrary', JSON.stringify(library))
+      if (privateLibrary) localStorage.setItem('privateLibrary', JSON.stringify(library))
       localStorage.setItem('lastEdition', d.edition)
       document.title = d.edition + ' · Patent Reader'
     } catch (e) {
       if (!controller.signal.aborted)
         setError({
-          requested: (e instanceof RequestFailure && e.foreignPublication) || safeIdentifier(identifier),
+          requested:
+            (e instanceof RequestFailure && e.foreignPublication) || safeIdentifier(identifier),
           foreignPublication: e instanceof RequestFailure ? e.foreignPublication : undefined,
           stage: 'Open document',
           action:
@@ -253,6 +262,32 @@ function App() {
     }
   }
   useEffect(() => {
+    if (privateMode) {
+      document.title = 'Private · Patent Reader'
+      void beginPrivate(() => {
+        pending.current?.abort()
+        setAvailable(false)
+        setBusy(false)
+        setDoc(undefined)
+        setTree(undefined)
+        setQuery('')
+        setError(undefined)
+        setSessionMessage(
+          'Private session ended after 30 minutes without a request. Reload to start again.',
+        )
+        void endPrivate()
+      })
+        .then((offline) => {
+          setOffline(offline)
+          setAvailable(true)
+        })
+        .catch(() =>
+          setSessionMessage(
+            'Could not start a private session. Close unused private tabs and reload.',
+          ),
+        )
+      return
+    }
     read<{ offline: boolean; editions: string[]; privateLibrary?: boolean }>('/v1/library')
       .then(({ offline, editions, privateLibrary }) => {
         if (privateLibrary) {
@@ -281,7 +316,7 @@ function App() {
   }, [])
   return (
     <Offline.Provider value={offline}>
-      <header>
+      <header className={privateMode ? 'privateHeader' : undefined}>
         <div className="brand">
           <BookOpen />
           Patent Reader
@@ -294,15 +329,18 @@ function App() {
         >
           <input
             aria-label="Patent number or URL"
+            autoComplete="off"
+            spellCheck={false}
+            disabled={!available}
             placeholder="US patent number, publication or Google Patents URL"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             required
           />
-          <button disabled={busy}>
+          <button disabled={busy || !available}>
             Open <ArrowRight />
           </button>
-          {!privateLibrary && (
+          {!privateMode && !privateLibrary && (
             <button
               type="button"
               className="randomOpen"
@@ -320,19 +358,41 @@ function App() {
             </button>
           )}
         </form>
-        <label className="picker library">
-          <FolderOpen />
-          Library
-          <select aria-label="Library" value="" onChange={(e) => open(e.target.value, 'cached')}>
-            <option value="" disabled>
-              {privateLibrary ? 'Recently opened here' : 'Cached documents'}
-            </option>
-            {saved.map((id) => (
-              <option key={id}>{id}</option>
-            ))}
-          </select>
-        </label>
-        {privateLibrary && (
+        {!privateMode && (
+          <label className="picker library">
+            <FolderOpen />
+            Library
+            <select aria-label="Library" value="" onChange={(e) => open(e.target.value, 'cached')}>
+              <option value="" disabled>
+                {privateLibrary ? 'Recently opened here' : 'Cached documents'}
+              </option>
+              {saved.map((id) => (
+                <option key={id}>{id}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        {privateMode ? (
+          <button
+            className="privateToggle"
+            onClick={() => {
+              pending.current?.abort()
+              void endPrivate()
+              location.replace('/')
+            }}
+          >
+            <LockKeyhole /> End private session
+          </button>
+        ) : (
+          <button
+            className="privateToggle"
+            disabled={busy}
+            onClick={() => location.replace('/?private=1')}
+          >
+            <LockKeyhole /> Private
+          </button>
+        )}
+        {!privateMode && privateLibrary && (
           <button
             onClick={async () => {
               if (
@@ -368,10 +428,34 @@ function App() {
         !busy && (
           <div className="empty">
             <PanelLeft size={40} />
-            <h1>Open a patent</h1>
-            {offline
-              ? 'Choose a cached edition from the library. Online retrieval is disabled.'
-              : 'Enter a US grant number, publication number or Google Patents URL above.'}
+            <h1>{privateMode ? 'Private session' : 'Open a patent'}</h1>
+            {privateMode ? (
+              available ? (
+                <>
+                  <p>
+                    This tab keeps one document in memory. Nothing is added to your Library or saved
+                    document cache.
+                  </p>
+                  <p>
+                    {offline
+                      ? 'Offline · Enter a previously saved US edition to read it without updating its history.'
+                      : 'Online · Google Patents and the USPTO receive retrieval requests. Copies still go to your clipboard.'}
+                  </p>
+                  <p>
+                    Ends when you close or reload this tab, or after 30 minutes without a document
+                    request.
+                  </p>
+                </>
+              ) : (
+                sessionMessage
+              )
+            ) : (
+              <>
+                {offline
+                  ? 'Choose a cached edition from the library. Online retrieval is disabled.'
+                  : 'Enter a US grant number, publication number or Google Patents URL above.'}
+              </>
+            )}
           </div>
         )
       )}

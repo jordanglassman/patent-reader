@@ -61,6 +61,10 @@ class Cache:
             fcntl.flock(lock, mode)
             yield
 
+    @contextmanager
+    def pdf_path(self, key: str) -> Iterator[Path]:
+        yield self.blobs / key
+
     def record_open(self, edition: str, hit: bool | None) -> None:
         """Persist only the latest edition access and aggregate regular opens."""
         now = int(time.time())

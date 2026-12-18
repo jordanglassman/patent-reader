@@ -1,3 +1,4 @@
+import { privateMode } from './private'
 import { FigureJump } from './figures'
 import { MarginGuide } from './folio/MarginGuide'
 import type { Index } from './folio/reader'
@@ -375,7 +376,7 @@ export function TextPane({
             </section>
           ))}
           {!sections.length && <p>Structured text unavailable. Check the published PDF.</p>}
-          {doc.html && (
+          {!privateMode && doc.html && (
             <a className="source" target="_blank" rel="noreferrer" href={doc.html.url}>
               Source on Google Patents <ExternalLink size={14} />
             </a>

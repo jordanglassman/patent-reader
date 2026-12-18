@@ -93,3 +93,7 @@ The viewer opens the original sheet at its natural index. A shared sheet needs a
 ## Hosted administration
 
 The [operator dashboard](DEPLOYMENT.md#administrator-dashboard) is served by the hosted access middleware before reader authentication. Exact HTTPS host and mutation origin checks apply to both. Only a server-side CLI can create a one-time operator link. Its 256-bit random token is replaced atomically with an independent seven-day session using a Secure, HttpOnly, SameSite=Strict host cookie. Store only hashes in a separate SQLite table. The dashboard uses a nonce-based content policy and same-origin calls, with no third-party scripts. It exposes aggregate cache counts and bytes, never the library inventory. Separate reader and operator cookies allow both roles in one browser without either granting the other.
+
+## Private reading sessions
+
+The [private API](LOCAL_API.md#private-tab-api) reuses retrieval, normalization, PDF rendering and Folio with a per-tab memory store and transient SQLite indexes. The server looks up a random token by digest, bound to the visitor in hosted mode. The client uses authenticated fetches and revocable image URLs. No document identifiers enter navigation URLs or page titles. End and page exit request release. A missed exit expires after 30 minutes without requests, with a minute sweep. Work already in progress can finish. Temporary files used by PDF tools are removed on normal completion or handled errors.

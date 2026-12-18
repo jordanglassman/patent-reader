@@ -1,3 +1,4 @@
+import { privateMode } from './private'
 import { useEffect, useState } from 'react'
 import { Copy, ExternalLink } from 'lucide-react'
 
@@ -44,13 +45,13 @@ export function EditionTools({ edition }: { edition: string }) {
           <Copy size={14} /> Formatted
         </button>
       )}
-      <a
+      {!privateMode && <a
         href={'https://patents.google.com/patent/' + encodeURIComponent(edition) + '/en'}
         target="_blank"
         rel="noreferrer"
       >
         Google Patents <ExternalLink size={14} />
-      </a>
+      </a>}
       {copied && <span role="status">Copied {copied}</span>}
       {manual && (
         <div role="alert">

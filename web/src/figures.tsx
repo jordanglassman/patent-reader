@@ -1,3 +1,4 @@
+import { privateMode } from './private'
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { read, type Manifest, type Sheet } from './model'
 import { reviewedFigures } from './figureLabels'
@@ -82,6 +83,7 @@ export function coverTarget(entries: Target[], cover: Cover | null) {
 }
 
 function personalLabels(key: string) {
+  if (privateMode) return []
   try {
     return (localStorage.getItem(key) ?? '').split(' ').filter((v) => /^[a-z0-9.-]{1,12}$/i.test(v))
   } catch {
@@ -94,7 +96,7 @@ export function useFigures(doc: Manifest) {
   const keyFor = (s: Sheet) => 'figureLabels:' + doc.revision + ':' + s.page
   const [personal, setPersonal] = useState(() => sheets.map((s) => personalLabels(keyFor(s))))
   function save(index: number, values: string[]) {
-    localStorage.setItem(keyFor(sheets[index]), values.join(' '))
+    if (!privateMode) localStorage.setItem(keyFor(sheets[index]), values.join(' '))
     setPersonal(personal.map((v, i) => (i === index ? values : v)))
   }
   const reviewed = useMemo(

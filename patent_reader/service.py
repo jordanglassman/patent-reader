@@ -147,7 +147,8 @@ class Reader:
                                  for n in doc.walk('item'))):
             # Reader.open has already digest-checked this edition's PDF.
             try:
-                readings = paragraph_labels.scan(self.cache.blobs / pdf_sha256)
+                with self.cache.pdf_path(pdf_sha256) as pdf:
+                    readings = paragraph_labels.scan(pdf)
             except FAILURES:
                 pass  # Retain the provisional labels and retry on the next open.
             else:

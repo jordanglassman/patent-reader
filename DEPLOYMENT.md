@@ -155,3 +155,7 @@ Under **Administration → Cache → Update saved documents**, choose **Check fo
 - **Skipped** covers absent or damaged source files and snapshots overtaken by a refresh. **Need review** covers a changed publication date for a verified PDF or a downgrade of a previously ready artifact. **Failed** covers processing errors. These outcomes leave the prior revision in place. The pass never deletes older revisions. Manual and scheduled cleanup remain separate.
 
 Bump the relevant processor version when processing rules change. The worker also tracks edition-specific normalization rules, review data, metadata code and Folio dependencies. A new version triggers a check. Each processor’s input and version keys determine whether its output needs rebuilding. See [offline regression tests](test_reprocess.py) and [operator browser checks](web/tests/admin.mjs).
+
+## Private tabs
+
+Keep a single reader worker. Its in-memory private sessions disappear on restart. Allow the same-origin `X-Reader-Session` header through the proxy and exclude it, bodies and document paths from logging. Disable access logs. Check memory headroom for eight tabs plus concurrent processing. Private reading excludes editions from application storage and history. It does not conceal requests from providers, remove admission records or guarantee forensic erasure of browser data, swap, crash dumps or temporary files left by a process crash.

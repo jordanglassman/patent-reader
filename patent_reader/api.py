@@ -2,7 +2,6 @@
 import os
 from contextlib import asynccontextmanager
 from threading import Event, Thread
-from functools import wraps
 import subprocess
 import sys
 import shutil
@@ -11,13 +10,15 @@ from typing import Literal
 
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .cache import Cache
 from . import eviction, reprocess
-from .admission import authorize
+from .admission import VISITOR, authorize
+from .invitations import fingerprint
+from .private import Capacity, Sessions
 from .invitations import Invitations
 from .figures import sheet_figures
 from .folio import scan_map
@@ -60,6 +61,8 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         root = Path(os.environ.get('PATENT_READER_CACHE', 'runs/cache'))
         reader = Reader(Cache(root), offline=os.environ.get('PATENT_READER_OFFLINE') == '1')
 
+    sessions = Sessions(reader)
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         stop = Event()
@@ -67,6 +70,7 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         def poll() -> None:
             previous = None
             while not stop.wait(eviction.POLL_SECONDS):
+                sessions.expire()
                 previous = eviction.check(reader.cache, previous)
 
         worker = Thread(target=poll, name='cache-maintenance', daemon=True)
@@ -106,13 +110,50 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
             return dict(offline=reader.offline, editions=[], privateLibrary=True)
         return dict(offline=reader.offline, editions=reader.cache.editions())
 
-    @app.post('/v1/documents', response_model=Manifest, response_model_exclude_unset=True)
-    def open_document(body: OpenRequest) -> dict:
+    def owner(request: Request) -> str:
+        return fingerprint(request.cookies.get(VISITOR, '')) if access else ''
+
+    @app.post('/v1/private')
+    def start_private(request: Request) -> dict:
+        try:
+            return dict(token=sessions.start(owner(request)), offline=reader.offline)
+        except Capacity:
+            raise HTTPException(429, 'Too many private tabs')
+
+    @app.post('/v1/private/end')
+    def end_private(request: Request) -> Response:
+        sessions.get(owner(request), request.headers.get('x-reader-session', ''), end=True)
+        return Response(status_code=204)
+
+    def active_reader(request: Request) -> Reader:
+        token = request.headers.get('x-reader-session', '')
+        if request.url.path.startswith('/v1/private/'):
+            private = sessions.get(owner(request), token)
+            if not private:
+                raise HTTPException(410, 'Private session ended')
+            return private
+        if token:
+            raise HTTPException(400, 'Private requests require a private route')
+        return reader
+
+    def protected_cache(active: Reader = Depends(active_reader)):
+        cache = active.cache
+        with cache.guard():
+            yield cache
+
+    @app.exception_handler(Capacity)
+    async def private_limit(request: Request, exc: Capacity) -> JSONResponse:
+        return JSONResponse({'detail': 'Document exceeds private memory limit'}, status_code=413)
+
+    documents = APIRouter()
+
+    @documents.post('/documents', response_model=Manifest, response_model_exclude_unset=True)
+    def open_document(body: OpenRequest, active: Reader = Depends(active_reader)) -> dict:
         try:
             mode = body.mode
             if access and not reader.offline and mode in ('cached', 'refresh'):
                 mode = 'open'
-            return reader.open(body.identifier, mode)
+            return active.open(body.identifier, mode)
         except UnsupportedJurisdiction as exc:
             raise HTTPException(422, dict(code='non_us', publication=exc.publication)) from exc
         except ValueError as exc:
@@ -124,24 +165,16 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         except OSError as exc:
             raise HTTPException(503, 'Local storage unavailable') from exc
 
-    def protect_revision(handler):
-        @wraps(handler)
-        def protected(*args, **kwargs):
-            with reader.cache.guard():
-                return handler(*args, **kwargs)
-        return protected
-
-    @app.get('/v1/documents/{edition}/{revision}/{asset}')
-    @protect_revision
-    def get_asset(edition: str, revision: str, asset: str) -> Response:
-        record = reader.cache.find(edition, revision)
+    @documents.get('/documents/{edition}/{revision}/{asset}')
+    def get_asset(edition: str, revision: str, asset: str, cache: Cache = Depends(protected_cache)) -> Response:
+        record = cache.find(edition, revision)
         if record is None:
             raise HTTPException(404)
         if asset == 'representative':
             if not record.get('pdf') or not (record.get('drawings') or {}).get('sheets'):
                 raise HTTPException(404)
             try:
-                match = representative(reader.cache, record)
+                match = representative(cache, record)
             except (OSError, ValueError, subprocess.SubprocessError) as exc:
                 raise HTTPException(503, 'Cover comparison unavailable') from exc
             return JSONResponse(dict(pdfSha256=record['pdf']['sha256'], match=match))
@@ -149,7 +182,7 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
             if not record.get('text') or not record.get('pdf'):
                 raise HTTPException(404)
             try:
-                mapping = scan_map(reader.cache, record)
+                mapping = scan_map(cache, record)
             except (ImportError, OSError, ValueError, subprocess.SubprocessError) as exc:
                 raise HTTPException(422, 'Could not align the printed columns') from exc
             return Response(mapping, media_type='application/json') if mapping else Response(status_code=204)
@@ -162,40 +195,42 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
             mime = 'image/png'
         if not ref:
             raise HTTPException(404)
-        data = reader.cache.read(ref['sha256'])
+        data = cache.read(ref['sha256'])
         if data is None:
             raise HTTPException(409, 'Damaged or missing artifact. Reopen to repair.')
         return Response(data, media_type=mime)
 
-    @app.get('/v1/documents/{edition}/{revision}/figures/{page}')
-    @protect_revision
-    def get_figures(edition: str, revision: str, page: int) -> dict:
-        record = reader.cache.find(edition, revision)
+    @documents.get('/documents/{edition}/{revision}/figures/{page}')
+    def get_figures(edition: str, revision: str, page: int, cache: Cache = Depends(protected_cache)) -> dict:
+        record = cache.find(edition, revision)
         if not record or not record.get('pdf'):
             raise HTTPException(404)
         sheet = next((s for s in (record.get('drawings') or {}).get('sheets', [])
                       if s['page'] == page), None)
         if not sheet:
             raise HTTPException(404)
-        png = reader.cache.read(sheet['sha256'])
+        png = cache.read(sheet['sha256'])
         if png is None:
             raise HTTPException(409, 'Missing or damaged drawing sheet')
         try:
-            figures = sheet_figures(reader.cache, sheet['sha256'], png)
+            figures = sheet_figures(cache, sheet['sha256'], png)
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             raise HTTPException(503, 'Local figure recognition unavailable') from exc
         return dict(pdfSha256=record['pdf']['sha256'], page=page, figures=figures)
 
-    @app.get('/v1/documents/{edition}/{revision}/{asset}/pages/{page}')
-    def get_page(edition: str, revision: str, asset: str, page: int) -> Response:
+    @documents.get('/documents/{edition}/{revision}/{asset}/pages/{page}')
+    def get_page(edition: str, revision: str, asset: str, page: int, cache: Cache = Depends(protected_cache)) -> Response:
         if page < 1 or asset not in ('pdf', 'preview'):
             raise HTTPException(404)
-        pdf = get_asset(edition, revision, asset)
+        pdf = get_asset(edition, revision, asset, cache)
         try:
             image = render_page(bytes(pdf.body), page)
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             raise HTTPException(422, 'Cannot render this PDF page locally') from exc
         return Response(image, media_type='image/png')
+
+    app.include_router(documents, prefix='/v1')
+    app.include_router(documents, prefix='/v1/private')
 
     dist = Path(__file__).resolve().parents[1] / 'web' / 'dist'
     if (dist / 'index.html').is_file():

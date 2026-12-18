@@ -1,3 +1,4 @@
+import { sessionHeaders } from '../private'
 import { navigable } from './citations.mjs'
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import type { Manifest } from '../model'
@@ -82,7 +83,8 @@ export async function loadIndex(
 ): Promise<Index> {
   const { text, nodes } = body()
   if (!text.trim()) throw Error('Missing structured grant text.')
-  const response = await fetch(doc.pdf!.href.replace(/\/pdf$/, '/folio'), { signal })
+  const url = doc.pdf!.href.replace(/\/pdf$/, '/folio')
+  const response = await fetch(url, { signal, headers:sessionHeaders(url), redirect:'error' })
   if (!response.ok) throw Error('Unable to load the column map.')
   let map: LineMap
   let pages: { width: number; height: number }[]

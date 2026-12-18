@@ -1,3 +1,4 @@
+import { privateMode } from './private'
 import { createContext, useContext, useState, useEffect, useRef } from 'react'
 import { AlertCircle, Copy, X } from 'lucide-react'
 import { report, type Issue } from './issues'
@@ -55,7 +56,7 @@ export function IssueBanner({
   retry?: () => void
 }) {
   const offline = useContext(Offline)
-  const text = report(issue, offline)
+  const text = report(issue, offline, privateMode)
   return (
     <div className="warning" role={dismiss ? 'alert' : 'status'}>
       <AlertCircle />
@@ -64,12 +65,12 @@ export function IssueBanner({
           <div key={m}>{m}</div>
         ))}
       </div>
-      {issue.pdfPage && issue.doc?.pdf && (
+      {!privateMode && issue.pdfPage && issue.doc?.pdf && (
         <a href={issue.doc.pdf.href + '#page=' + issue.pdfPage} target="_blank" rel="noreferrer">
           Open PDF page {issue.pdfPage}
         </a>
       )}
-      {issue.foreignPublication && (
+      {!privateMode && issue.foreignPublication && (
         <a
           href={'https://patents.google.com/patent/' + encodeURIComponent(issue.foreignPublication) + '/en'}
           target="_blank"

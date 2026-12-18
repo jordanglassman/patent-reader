@@ -107,7 +107,7 @@ The current fallback uses evidence about the file, with no publication date cuto
 - [ ] Add personal Library controls to remove entries independently of operator cleanup of the shared cache.
 - [x] Show the disk space used by the active cache in the administrator dashboard.
 - [ ] Add a button to refresh a document from its sources while retaining the last usable revision if retrieval fails.
-- [ ] Phase 5 · Offer a private session that leaves no persistent document cache or reading history in Patent Reader.
+- [x] Phase 5 · Isolate private tabs from the document cache, usage counts and Library. Check asset isolation, temporary PDF cleanup, expiry, reload and return to normal reading in test_private.py and the Chrome and HTTPS suites.
 
 ### Random testing
 

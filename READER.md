@@ -78,3 +78,9 @@ The report identifies the affected document, so treat it as potentially sensitiv
 The [US20230008565A1 regression](NORMALIZATION.md#radar-publication-regression) tests both the archived warning report and the corrected edition. The original revision is retained. The corrected reader uses the verified printed labels [0294] and [0295] only for the reviewed source pair.
 
 The US20230176187A1 regression verifies [list numbering across two PDF pages](NORMALIZATION.md#multi-page-list-regression), repeated definitions and paragraphs split around equations. This check uses the saved publication when present.
+
+## Private reading
+
+Choose **Private** in the top bar or bookmark `/?private=1`. The purple header identifies a private tab. Enter an edition directly. Online opens contact public sources again, even for a saved document. Offline opens require an already saved edition. Opening a different edition replaces the current one. Figure labels last only while viewing that document. External links are hidden.
+
+**End private session** returns to normal reading. Reload starts blank. The session expires after 30 minutes without a document request, even if you are scrolling through loaded text. Neither the Library nor saved documents record the private open. Browser admission stays active. The clipboard, including auto-copied selections and any bug reports you copy, is outside this protection. Public providers can see online requests.

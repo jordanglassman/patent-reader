@@ -1,3 +1,4 @@
+import { privateMode, ReaderImage } from './private'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ExternalLink, Maximize, Minus, Plus, Pencil } from 'lucide-react'
 import type { Manifest, Sheet } from './model'
@@ -188,7 +189,7 @@ function Gallery({
             <Pencil />
           </button>
         )}
-        {doc.pdf && (
+        {!privateMode && doc.pdf && (
           <a
             title="Open published PDF"
             href={doc.pdf.href + '#page=' + sheet.page}
@@ -218,7 +219,7 @@ function Gallery({
           <label>
             My figure numbers on this sheet
             <input
-              name="labels"
+              name="labels" autoComplete="off"
               defaultValue={personal[index].join(' ')}
               placeholder="e.g. 2A 2B"
               maxLength={250}
@@ -226,7 +227,7 @@ function Gallery({
               title="Separate figure numbers with spaces or commas."
             />
           </label>
-          <button>Save locally</button>
+          <button>{privateMode ? 'Apply for now' : 'Save locally'}</button>
           {saveError && (
             <span role="alert">Browser storage unavailable. Labels were not saved.</span>
           )}
@@ -294,7 +295,7 @@ function Gallery({
                           clamp(40px - 50cqh - 50%, ${pan.y}px, 50cqh + 50% - 40px)`,
             }}
           >
-            <img
+            <ReaderImage
               key={sheet.href}
               src={sheet.href}
               alt={'Drawing from page ' + sheet.page}

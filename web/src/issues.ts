@@ -244,7 +244,7 @@ export function safeIdentifier(input: string) {
     : 'unrecognized input (omitted)'
 }
 
-export function report(issue: Issue, offline: boolean) {
+export function report(issue: Issue, offline: boolean, privateSession = false) {
   const d = issue.doc
   const target = d?.edition ?? issue.requested
   return [
@@ -252,20 +252,24 @@ export function report(issue: Issue, offline: boolean) {
     'Please reproduce, diagnose and fix this issue in Patent Reader. Add a regression test and verify the result.',
     'Stage: ' + issue.stage,
     'Server: ' + (offline ? 'offline' : 'online') + ' · Reader API v1',
-    'Reproduce: ' + issue.action,
+    privateSession
+      ? 'Reproduce: Start a private session and enter the edition above. Inspect the warning there.'
+      : 'Reproduce: ' + issue.action,
     'Observed: ' + issue.messages.join(' '),
     'Expected: ' + issue.expected,
     ...(d
       ? [
           'Edition: ' + d.edition,
-          'Cache revision: ' + d.revision,
+          (privateSession ? 'Private revision: ' : 'Cache revision: ') + d.revision,
           'Artifact states: ' + JSON.stringify(d.status),
           ...(d.text
             ? ['Text processor and source SHA-256: ' + d.text.version, 'Text JSON: ' + d.text.href]
             : []),
           ...(d.pdf ? ['PDF SHA-256: ' + d.pdf.sha256] : []),
           ...(d.preview ? ['Unverified PDF preview SHA-256: ' + d.preview.sha256] : []),
-          'Start with the saved revision. Inspect the normalized diagnostics and original cached inputs before refreshing.',
+          privateSession
+            ? 'Private mode saved no new revision. Compare source hashes before drawing conclusions.'
+            : 'Start with the saved revision. Inspect the normalized diagnostics and original cached inputs before refreshing.',
         ]
       : []),
     ...issue.details,

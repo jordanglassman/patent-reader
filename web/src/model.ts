@@ -1,3 +1,4 @@
+import { sessionHeaders, privateMode } from './private'
 export interface Block {
   source_path: string
   kind: string
@@ -52,19 +53,21 @@ export class RequestFailure extends Error {
   }
 }
 export async function read<T>(url: string, body?: object, signal?: AbortSignal): Promise<T> {
+  const headers = sessionHeaders(url)
+  if (body) headers['Content-Type'] = 'application/json'
   const response = await fetch(url, {
     signal,
-    ...(body
-      ? {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-        }
-      : {}),
+    headers,
+    redirect: 'error',
+    ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
   })
   if (!response.ok) {
     const messages: Record<number, string> = {
-      404: 'This edition is not cached. Choose a saved document or start the server in online mode.',
+      410: 'Your private session ended. Reload to start a new private session.',
+      413: 'This document is too large for private mode.',
+      404: privateMode
+        ? 'This edition is unavailable offline. Private mode has not saved it.'
+        : 'This edition is not cached. Choose a saved document or start the server in online mode.',
       422: 'Check the US number or Google Patents URL. Include the kind code for ambiguous editions.',
       502: 'Could not verify this edition with the available sources.',
     }
@@ -76,9 +79,14 @@ export async function read<T>(url: string, body?: object, signal?: AbortSignal):
       /^(?!US)[A-Z]{2}\d{1,20}(?:[A-Z]\d?)?$/.test(detail.publication)
     ) {
       const id = detail.publication
-      const description = id.startsWith('CN') ? 'a Chinese patent document' : 'a non-US patent document'
+      const description = id.startsWith('CN')
+        ? 'a Chinese patent document'
+        : 'a non-US patent document'
       throw new RequestFailure(
-        id + ' is ' + description + '. Patent Reader currently supports only US patents and published US applications.',
+        id +
+          ' is ' +
+          description +
+          '. Patent Reader currently supports only US patents and published US applications.',
         422,
         'non_us',
         id,

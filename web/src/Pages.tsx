@@ -1,3 +1,4 @@
+import { privateMode, ReaderImage, sessionHeaders } from './private'
 import type { Mark } from './folio/reader'
 import { IssueBanner } from './IssueBanner'
 import type { Issue } from './issues'
@@ -90,14 +91,14 @@ function PdfPage({ pdf, page, doc }: { pdf: PDFDocumentProxy; page: number; doc:
             details: ['PDF.js: ' + reason.current, 'GET ' + href + '/pages/' + page + ' failed'],
           }}
         />
-        {doc.pdf && (
+        {!privateMode && doc.pdf && (
           <a target="_blank" rel="noreferrer" href={href + '#page=' + page}>
             Open original PDF
           </a>
         )}
       </div>
     ) : (
-      <img
+      <ReaderImage
         src={href + '/pages/' + page}
         draggable={false}
         alt={'PDF page ' + page}
@@ -141,6 +142,7 @@ export function Pages({
     if (!source) return
     const task = getDocument({
       url: source.href,
+      httpHeaders: sessionHeaders(source.href),
       isOffscreenCanvasSupported: false,
       isImageDecoderSupported: false,
       stopAtErrors: true,
@@ -163,7 +165,7 @@ export function Pages({
           action: 'Open the PDF pane.',
           messages: [
             doc.pdf
-              ? 'The PDF could not be opened in the reader. Use the arrow above to open the original file.'
+              ? privateMode ? 'The PDF could not be opened in the reader.' : 'The PDF could not be opened in the reader. Use the arrow above to open the original file.'
               : 'The unverified scan could not be displayed.',
           ],
           expected: 'Show the PDF pages.',
@@ -237,7 +239,7 @@ export function Pages({
           <span>Fit</span>
         </button>
         <span className="grow" />
-        {doc.pdf && (
+        {!privateMode && doc.pdf && (
           <a
             title="Open published PDF"
             href={doc.pdf.href + '#page=' + current}

@@ -84,3 +84,9 @@ With a resolved HTML edition and a readable scan whose header cannot establish i
 ### Application cover validation
 
 For a matching application number whose A1 suffix reads as Al or AI, retry the same cover crop using sparse text segmentation. Require an exact A1 reading and check both passes for conflicting identifiers. A readable labeled publication date that disagrees with the structured record also blocks verification. [US20260380856A1 regression](test_api.py) covers the original ambiguous readings, synthetic conflicts and an optional local replay of all 23 drawing sheets.
+
+## Private tab API
+
+POST `/v1/private` returns `{token, offline}`. Keep the token only in memory. Send it in `X-Reader-Session` on POST `/v1/private/documents`, its returned private asset paths and POST `/v1/private/end` (204). Normal document routes reject the private header. Missing, expired or mismatched private sessions return 410. Hosted requests also require the original admitted browser. Never put the token in a URL or log it.
+
+Each successful open replaces the tab's document. Online opens bypass the shared cache. Offline opens copy saved inputs under the shared cache lock without recording access. The per-process limits are eight sessions (429) and 192 MiB of retained artifact bytes per document (413). These limits exclude working memory. Test with `python -m pytest test_private.py`, the reader Playwright suite and `bash test_invitations_https.sh`.
