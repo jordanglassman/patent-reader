@@ -698,3 +698,43 @@ header.privateHeader {
 @media (max-width: 1100px) {
   header {flex-wrap: wrap}
 }
+
+.forgetBrowser {
+  width: min(430px, calc(100% - 32px));
+  padding: 24px;
+  color: #162c3d;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 16px 60px #122f4033;
+  line-height: 1.5;
+}
+.forgetBrowser::backdrop {
+  background: #122f4070;
+}
+.forgetBrowser h2 {
+  margin: 0;
+  font: 600 18px 'Inter Variable', sans-serif;
+  text-transform: none;
+  color: inherit;
+}
+.forgetBrowser p {
+  margin: 10px 0 20px;
+}
+.forgetBrowser > div {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.forgetBrowser button {
+  border: 1px solid var(--line);
+  padding: 9px 14px;
+  font-weight: 600;
+}
+.forgetBrowser button:last-child {
+  color: white;
+  background: #993c27;
+}
+.forgetBrowser button:last-child:hover {
+  background: #80311f;
+}

@@ -1,3 +1,4 @@
+import { ForgetBrowser } from './ForgetBrowser'
 import { privateMode, beginPrivate, endPrivate } from './private'
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { Citations } from './folio/CitationBar'
@@ -392,25 +393,7 @@ function App() {
             <LockKeyhole /> Private
           </button>
         )}
-        {!privateMode && privateLibrary && (
-          <button
-            onClick={async () => {
-              if (
-                !window.confirm(
-                  'Forget this browser and clear local history and figure labels? The current entry rules will apply on your next visit.',
-                )
-              )
-                return
-              const response = await fetch('/access/forget', { method: 'POST' })
-              if (response.ok) {
-                localStorage.clear()
-                window.location.replace('/?forgot=1')
-              } else window.alert('Could not forget this browser. Please try again.')
-            }}
-          >
-            Forget this browser
-          </button>
-        )}
+        {!privateMode && privateLibrary && <ForgetBrowser />}
         <span className="state">{offline ? 'Offline' : 'Online'}</span>
       </header>
       {busy && (

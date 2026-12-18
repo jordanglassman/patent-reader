@@ -171,10 +171,14 @@ try {
     await click('Resume admissions')
     await confirm('Confirm change')
     await expect(p.locator('#policy')).toContainText('Level ' + level)
-    if (level === 0) {
-      visitor.once('dialog', dialog => dialog.accept())
-      await visitor.getByText('Forget this browser').click()
-      await expect(visitor.getByText('Browser forgotten')).toBeVisible()
+    if (level === 0 || level === 3) {
+      await visitor.getByRole('button', { name: 'Forget this browser' }).click()
+      await visitor.getByRole('dialog').getByRole('button', {name: 'Confirm forget'}).click()
+      if (level === 0) await expect(visitor.getByText('Browser forgotten')).toBeVisible()
+      else {
+        await expect(visitor.getByLabel('Enter the displayed code')).toBeVisible()
+        await expect(visitor.getByRole('button')).toBeDisabled()
+      }
       expect((await visitor.context().cookies()).some(c => c.name === '__Host-reader-visitor')).toBe(false)
     }
     await visitor.close()
