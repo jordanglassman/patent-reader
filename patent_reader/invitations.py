@@ -14,6 +14,10 @@ from urllib.parse import urlsplit
 DAY = 86400
 REMEMBER = 90 * DAY
 IDLE = 2 * 3600
+LEVELS = (0, 1, 2, 3, 6, 7)
+WORDS = ('amber apple birch brook cedar cloud coral dune fern field frost grape hill iris '
+         'jade lake lemon maple marble mint moon ocean olive orbit pearl pine plum rain '
+         'river sand sky stone sun tiger tulip wave').split()
 
 
 def token() -> str:
@@ -38,6 +42,12 @@ class Invitations:
             db.executescript('''
                 CREATE TABLE IF NOT EXISTS policy (id INTEGER PRIMARY KEY, paused INTEGER NOT NULL);
                 INSERT OR IGNORE INTO policy VALUES (1, 0);
+                CREATE TABLE IF NOT EXISTS entrance (
+                    id INTEGER PRIMARY KEY, level INTEGER NOT NULL, delay INTEGER NOT NULL,
+                    revision INTEGER NOT NULL);
+                INSERT OR IGNORE INTO entrance VALUES (1, 6, 5, 0);
+                CREATE TABLE IF NOT EXISTS challenges (
+                    digest TEXT PRIMARY KEY, answer TEXT NOT NULL, issued REAL NOT NULL);
                 CREATE TABLE IF NOT EXISTS operators (
                     digest TEXT PRIMARY KEY, active INTEGER NOT NULL, expires INTEGER NOT NULL);
                 CREATE TABLE IF NOT EXISTS admissions (
@@ -73,6 +83,69 @@ class Invitations:
             assert result.lastrowid is not None
             return result.lastrowid, self.origin + '/invite#' + code
 
+    @staticmethod
+    def policy(db: sqlite3.Connection) -> dict:
+        paused, level, delay, revision = db.execute("""
+            SELECT paused, level, delay, revision FROM policy JOIN entrance USING(id) WHERE id=1
+        """).fetchone()
+        return dict(level=7 if paused else level, resume=level, delay=delay, revision=revision)
+
+    def configure(self, level: int, delay: int, revision: int) -> bool:
+        if level not in LEVELS or not 1 <= delay <= 300:
+            raise ValueError('Invalid admission policy')
+        with self.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            current = self.policy(db)
+            if current['revision'] != revision:
+                return False
+            self._set(db, current['resume'] if level == 7 else level, delay, level == 7)
+            return True
+
+    @staticmethod
+    def _set(db: sqlite3.Connection, level: int, delay: int, paused: bool) -> None:
+        db.execute('UPDATE policy SET paused=? WHERE id=1', (paused,))
+        db.execute('UPDATE entrance SET level=?, delay=?, revision=revision+1 WHERE id=1',
+                   (level, delay))
+        db.execute('DELETE FROM challenges')
+
+    def entrance(self) -> dict:
+        with self.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            policy = self.policy(db)
+            level = policy['level']
+            info = dict(level=level, revision=policy['revision'])
+            if level in (2, 3):
+                key = token()
+                answer = f'{secrets.choice(WORDS)}-{secrets.choice(WORDS)}-{secrets.randbelow(1000):03d}'
+                now = time.time()
+                db.execute('DELETE FROM challenges WHERE issued<=?', (now - 600,))
+                db.execute('INSERT INTO challenges VALUES (?,?,?)',
+                           (fingerprint(key), fingerprint(answer), now))
+                info.update(key=key, code=answer, delay=policy['delay'] if level == 3 else 0)
+            return info
+
+    def admit(self, level: int, revision: int, key: str = '', answer: str = '') -> tuple[str, str] | None:
+        with self.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            policy = self.policy(db)
+            if level not in (0, 1, 2, 3) or level != policy['level'] or revision != policy['revision']:
+                return None
+            now = time.time()
+            if level in (2, 3):
+                delay = policy['delay'] if level == 3 else 0
+                used = db.execute("""DELETE FROM challenges WHERE digest=? AND answer=?
+                    AND issued>? AND issued<=?""",
+                    (fingerprint(key), fingerprint(answer.strip().lower()), now - 600, now - delay))
+                if used.rowcount != 1:
+                    return None
+            visitor, session = token(), token()
+            started = int(now)
+            db.execute("""INSERT INTO admissions(label, expires, visitor, remembered, session, started, activity)
+                VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (f'Level {level}', started, fingerprint(visitor), started + REMEMBER,
+                 fingerprint(session), started, started))
+            return visitor, session
+
     def redeem(self, code: str) -> tuple[str, str] | None:
         if not re.fullmatch(r'[A-Za-z0-9_-]{43}', code):
             return None
@@ -81,7 +154,8 @@ class Invitations:
         with self.connection() as db:
             changed = db.execute('''UPDATE admissions SET invite=NULL, visitor=?, remembered=?,
                 session=?, started=?, activity=? WHERE invite=? AND expires>?
-                AND (SELECT paused FROM policy WHERE id=1)=0''',
+                AND (SELECT paused FROM policy WHERE id=1)=0
+                AND (SELECT level FROM entrance WHERE id=1)=6''',
                 (fingerprint(visitor), now + REMEMBER, fingerprint(session), now, now,
                  fingerprint(code), now))
             return (visitor, session) if changed.rowcount == 1 else None
@@ -111,7 +185,9 @@ class Invitations:
 
     def pause(self, paused: bool) -> None:
         with self.connection() as db:
-            db.execute('UPDATE policy SET paused=? WHERE id=1', (paused,))
+            db.execute('BEGIN IMMEDIATE')
+            current = self.policy(db)
+            self._set(db, current['resume'], current['delay'], paused)
 
     def revoke(self, record: int) -> bool:
         with self.connection() as db:
@@ -136,7 +212,7 @@ def main() -> None:
             parser.error('Unknown invitation or browser ID')
     elif args.action == 'list':
         with store.connection() as db:
-            print('Paused' if db.execute('SELECT paused FROM policy').fetchone()[0] else 'Invite only')
+            print('Admission level', store.policy(db)['level'])
             for row in db.execute("""SELECT id, label,
                 CASE WHEN coalesce(remembered, expires)<=? THEN 'expired'
                 WHEN visitor IS NULL THEN 'pending' ELSE 'admitted' END,

@@ -97,8 +97,8 @@ try {
   await click('Pause admissions')
   await expect(p.locator('#policy')).toContainText('Paused')
   await guest.goto(invite)
-  await guest.getByRole('button').click()
-  await expect(guest.getByRole('status')).toContainText('unavailable')
+  await expect(guest.getByRole('status')).toContainText('paused')
+  await expect(guest.getByRole('button')).toHaveCount(0)
   await click('Resume admissions')
   await expect(p.locator('#policy')).toContainText('Invite only')
   await guest.goto(invite)
@@ -116,6 +116,41 @@ try {
   await expect(p.locator('#admitted')).toHaveText('0')
   await guest.goto(origin)
   await expect(guest.getByRole('heading')).toHaveText('Private access')
+  const apply = async level => {
+    await p.getByLabel('Admission level').selectOption(String(level))
+    if (level === 3) await p.locator('#delay').fill('2')
+    await click('Apply policy')
+    await expect(p.locator('#policy')).toContainText('Level ' + level)
+    await expect(p.locator('#refresh')).toBeEnabled()
+  }
+  for (const level of [3, 2, 1, 0]) {
+    await apply(level)
+    expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    const visitor = await browser.newPage(opts)
+    await visitor.goto(origin)
+    if (level >= 2) {
+      const code = await visitor.locator('code').innerText()
+      await visitor.getByLabel('Enter the displayed code').fill(code.toUpperCase())
+      if (level === 3) await expect(visitor.getByRole('button')).toBeDisabled()
+    }
+    if (level > 0) await visitor.getByRole('button', { name: 'Continue', exact: true }).click()
+    await expect(visitor.getByLabel('Patent number or URL')).toBeVisible()
+    await click('Pause admissions')
+    await expect(p.locator('#policy')).toContainText('Paused')
+    await visitor.reload()
+    await expect(visitor.getByLabel('Patent number or URL')).toBeVisible()
+    await click('Resume admissions')
+    await expect(p.locator('#policy')).toContainText('Level ' + level)
+    if (level === 0) {
+      visitor.once('dialog', dialog => dialog.accept())
+      await visitor.getByText('Forget this browser').click()
+      await expect(visitor.getByText('Browser forgotten')).toBeVisible()
+      expect((await visitor.context().cookies()).some(c => c.name === '__Host-reader-visitor')).toBe(false)
+    }
+    await visitor.close()
+  }
+  await apply(7)
+  await apply(6)
   await click('Sign out of admin')
   await expect(p.getByRole('status')).toContainText('separate administrator')
   console.log('Admin HTTPS browser checks passed')

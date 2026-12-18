@@ -113,3 +113,70 @@ def test_configuration_fails_closed(monkeypatch, tmp_path):
     for origin in ['http://reader.example', 'https://reader.example/path', 'https://*.example']:
         with pytest.raises(ValueError):
             Invitations(tmp_path/'access.sqlite3', origin)
+
+
+def test_public_modes_and_stale_forms(store, client):
+    invite = code(store)
+    def post(**body):
+        return client.post('/access/enter', headers=HEADERS, json=body)
+
+    assert post(level=1, revision=0).status_code == 403
+    assert store.configure(1, 5, 0)
+    assert not store.redeem(invite)
+    assert client.get('/v1/library').status_code == 401
+    assert client.post('/access/enter', json=dict(level=1, revision=1)).status_code == 403
+    assert post(level=True, revision=1).status_code == 422
+    assert post(level=0, revision=1).status_code == 422
+    assert post(level=1, revision=0).status_code == 403
+    assert post(level=1, revision=1).status_code == 204
+    store.pause(True)
+    assert client.get('/v1/library').is_success
+    client.cookies.clear()
+    assert post(level=1, revision=1).status_code == 403
+    assert store.configure(0, 5, 2)
+    assert client.get('/admin/status').status_code == 401
+    client.get('/')
+    assert VISITOR in client.cookies and client.get('/v1/library').is_success
+    assert client.get('/admin/status').status_code == 401
+    assert store.configure(6, 5, 3)
+    assert store.redeem(invite)
+
+
+def test_code_delay_single_use_and_expiry(store, client, monkeypatch):
+    now = 1000
+    monkeypatch.setattr('patent_reader.invitations.time.time', lambda: now)
+    assert store.configure(3, 10, 0)
+    info = store.entrance()
+    key, answer = info['key'], info['code']
+    assert key.encode() not in store.path.read_bytes() and answer.encode() not in store.path.read_bytes()
+    payload = dict(level=3, revision=1, key=key, answer=' ' + answer.upper() + ' ')
+    assert client.post('/access/enter', headers=HEADERS, json=payload).status_code == 403
+    now += 10
+    assert not store.admit(3, 1, key, 'wrong')
+    assert not store.admit(2, 1, key, answer)
+    with ThreadPoolExecutor(5) as pool:
+        assert sum(bool(x) for x in pool.map(lambda _: store.admit(**payload), range(5))) == 1
+    assert client.post('/access/enter', headers=HEADERS, json=payload).status_code == 403
+    assert store.configure(2, 10, 1)
+    old = store.entrance()
+    now += 600
+    assert not store.admit(2, 2, old['key'], old['code'])
+    old = store.entrance()
+    store.pause(True)
+    store.pause(False)
+    assert not store.admit(2, 4, old['key'], old['code'])
+    current = store.entrance()
+    assert store.admit(2, 4, current['key'], current['code'])
+
+
+def test_upgrade_remains_paused(tmp_path):
+    import sqlite3
+    from contextlib import closing
+    path = tmp_path / 'legacy.db'
+    with closing(sqlite3.connect(path)) as db:
+        db.executescript('CREATE TABLE policy(id INTEGER PRIMARY KEY, paused INTEGER NOT NULL);'
+                         'INSERT INTO policy VALUES(1,1);')
+    upgraded = Invitations(path, ORIGIN)
+    assert upgraded.entrance()['level'] == 7
+    upgraded.pause(False)
+    assert upgraded.entrance()['level'] == 6

@@ -97,3 +97,9 @@ The [operator dashboard](DEPLOYMENT.md#administrator-dashboard) is served by the
 ## Private reading sessions
 
 The [private API](LOCAL_API.md#private-tab-api) reuses retrieval, normalization, PDF rendering and Folio with a per-tab memory store and transient SQLite indexes. The server looks up a random token by digest, bound to the visitor in hosted mode. The client uses authenticated fetches and revocable image URLs. No document identifiers enter navigation URLs or page titles. End and page exit request release. A missed exit expires after 30 minutes without requests, with a minute sweep. Work already in progress can finish. Temporary files used by PDF tools are removed on normal completion or handled errors.
+
+## Hosted admission policy
+
+The [Access selector](DEPLOYMENT.md#admission-policy-selector) updates SQLite through the operator-only API. The existing pause flag takes precedence over the saved level. A revision check prevents stale dashboard edits. Policy changes and code invalidation share one transaction. A fresh level 0 visit to the reader root establishes the ordinary browser cookies automatically. Other levels require a server-checked entry step or block admission. Reader APIs and assets continue to require an admitted browser. Administrator authorization is independent.
+
+The entry screen contains only server-generated settings and, for levels 2–3, a random challenge identifier and readable code. SQLite holds their digests and issuance time. A transaction checks the current policy and server time, consumes a matching challenge and issues the usual credentials. Expired codes are unusable and removed when issuing another challenge. No external provider or persistent IP history is involved.

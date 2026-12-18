@@ -15,32 +15,87 @@ p {color:#506672}
 button {font:inherit; font-weight:600; color:white; background:#006d67; border:none;
   padding:10px 16px; border-radius:6px; width:100%; cursor:pointer}
 button:disabled {opacity:.6}
+code {display:block; font-size:19px; font-weight:bold; color:#006d67; user-select:all; margin:10px 0}
+input {width:100%; box-sizing:border-box; padding:10px; font:inherit; border:1px solid #93a4af; border-radius:6px; margin:6px 0 16px}
+small {color:#506672}
 </style>
 <main>
 <h1>Private access</h1>
 <p role="status">Open your invitation link to continue.</p>
+<form autocomplete="off">
+<div id="challenge" hidden>
+<label for="answer">Enter the displayed code</label>
+<code></code>
+<small>Paste is fine. Case doesn’t matter. Valid for 10 minutes.</small>
+<input id="answer" maxlength="64" spellcheck="false" autocapitalize="none">
+</div>
 <button hidden>Enter Patent Reader</button>
+</form>
 </main>
 <script nonce="NONCE">
-const code = location.pathname === '/invite' ? location.hash.slice(1) : ''
-history.replaceState(null, '', '/')
+const info = ENTRY_INFO
+const invite = location.pathname === '/invite' ? location.hash.slice(1) : ''
+const destination = location.search === '?private=1' ? '/?private=1' : '/'
+history.replaceState(null, '', destination)
 const button = document.querySelector('button')
-const message = document.querySelector('p')
-if (/^[\w-]{43}$/.test(code)) {
+const message = document.querySelector('[role=status]')
+const input = document.querySelector('input')
+const heading = document.querySelector('h1')
+const challenge = info.level === 2 || info.level === 3
+const invited = info.level === 6 && /^[\w-]{43}$/.test(invite)
+if (info.level === 0) {
+  document.title = heading.textContent = 'Browser forgotten'
+  message.textContent = 'Opening the reader again will register this browser automatically.'
+  button.type = 'button'
+  button.textContent = 'Open reader'
   button.hidden = false
+  button.onclick = () => location.replace('/')
+} else if (info.level === 7) {
+  message.textContent = 'New admissions are paused. Please try again later.'
+} else if (invited) {
   message.textContent = 'Use this one-time invitation on this browser? You’ll stay signed in on this device.'
-  button.onclick = async () => {
+} else if (info.level === 1 || challenge) {
+  document.title = heading.textContent = 'Reader access'
+  message.textContent = 'This browser will be remembered for 90 days after your last visit.'
+  button.textContent = 'Continue'
+  if (challenge) {
+    document.querySelector('#challenge').hidden = false
+    document.querySelector('code').textContent = info.code
+    input.focus()
+    if (info.delay) {
+      const deadline = Date.now() + info.delay * 1000
+      const tick = () => {
+        const left = Math.ceil((deadline - Date.now()) / 1000)
+        button.disabled = left > 0
+        button.textContent = left > 0 ? 'Continue in ' + left + 's' : 'Continue'
+        if (left > 0) setTimeout(tick, 250)
+      }
+      tick()
+    }
+  }
+}
+if (invited || info.level === 1 || challenge) {
+  button.hidden = false
+  document.querySelector('form').onsubmit = async event => {
+    event.preventDefault()
+    if (button.disabled) return
     button.disabled = true
     try {
-      const response = await fetch('/access/redeem', {
-        method:'POST', headers:{'Content-Type':'text/plain'}, body:code
+      const response = await fetch(invited ? '/access/redeem' : '/access/enter', {
+        method:'POST', redirect:'error',
+        body: invited ? invite : JSON.stringify({
+          level:info.level, revision:info.revision, key:info.key, answer:input.value
+        })
       })
-      if (response.ok) return location.replace('/')
-      message.textContent = 'This invitation is unavailable, expired, or already used. Ask for a new link.'
+      if (response.status === 204) return location.replace(destination)
+      message.textContent = invited
+        ? 'This invitation is unavailable, expired, or already used. Ask for a new link.'
+        : challenge ? 'Check the code and try again. Reload for a new code if it expired or access changed.'
+                    : 'Access changed. Reload to check the current entry requirements.'
     } catch {
-      message.textContent = 'Connection interrupted. Reload to check access or try again.'
-      button.disabled = false
+      message.textContent = 'Connection interrupted. Try again.'
     }
+    button.disabled = false
   }
 }
 </script>

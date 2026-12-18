@@ -162,3 +162,31 @@ def test_reprocessing_requires_operator_and_origin(site):
     assert operator.post(path).status_code == 403
     assert operator.post(path, headers=HEADERS).status_code == 202
     assert operator.get(path).json() == {'state':'queued'}
+
+
+def test_admission_selector(site):
+    store, operator, guest = site
+    path = '/admin/admission'
+    change = dict(level=3, delay=10, revision=0)
+    assert guest.post(path, headers=HEADERS, json=change).status_code == 401
+    activate(store, operator)
+
+    def status():
+        return operator.get('/admin/status').json()['admission']
+
+    def apply(**updates):
+        return operator.post(path, headers=HEADERS, json=change | updates).status_code
+
+    assert status() == dict(level=6, resume=6, delay=5, revision=0)
+    assert operator.post(path, json=change).status_code == 403
+    for invalid in [dict(level=i) for i in (True, '2', 4, 5, 8, -1)] + [
+            dict(delay=0), dict(delay=301), dict(delay=1.5), dict(admin=True)]:
+        assert apply(**invalid) == 422
+    assert apply() == 204
+    assert apply(level=0) == 409
+    assert status() == dict(level=3, resume=3, delay=10, revision=1)
+    assert apply(level=7, revision=1) == 204
+    assert status()['resume'] == 3 and status()['level'] == 7
+    store.pause(False)
+    assert status()['level'] == 3
+    assert Invitations(store.path, ORIGIN).entrance()['delay'] == 10

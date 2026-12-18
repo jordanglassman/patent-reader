@@ -397,14 +397,14 @@ function App() {
             onClick={async () => {
               if (
                 !window.confirm(
-                  'Forget this browser and clear local history and figure labels? You’ll need a new invitation.',
+                  'Forget this browser and clear local history and figure labels? The current entry rules will apply on your next visit.',
                 )
               )
                 return
               const response = await fetch('/access/forget', { method: 'POST' })
               if (response.ok) {
                 localStorage.clear()
-                window.location.replace('/')
+                window.location.replace('/?forgot=1')
               } else window.alert('Could not forget this browser. Please try again.')
             }}
           >

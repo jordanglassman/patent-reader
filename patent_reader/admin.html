@@ -140,6 +140,7 @@
       padding-left: 22px;
       border-left: 1px solid #dee6e6;
     }
+    #delayField[hidden] { display: none }
     form {
       display: flex;
       align-items: end;
@@ -557,7 +558,7 @@
         <section>
           <h2>What visitors share</h2>
           <p>
-            Invited browsers share cached documents. Each browser keeps its own Library. A separate
+            Admitted browsers share cached documents. New browsers follow the live Access policy. Each browser keeps its own Library. A separate
             SQLite database tracks invitations and sessions. Admin access is independent.
           </p>
         </section>
@@ -574,12 +575,32 @@
       <section>
         <div class="row">
           <div>
-            <h2>Reader invitations</h2>
+            <h2>Admission policy</h2>
             <p id="policy"></p>
           </div>
           <button id="pause" disabled>Pause admissions</button>
         </div>
-        <form>
+        <form id="admissionForm">
+          <label>Admission level
+            <select id="level" disabled>
+              <option value="0">0 · Unrestricted</option>
+              <option value="1">1 · Acknowledgment</option>
+              <option value="2">2 · Displayed code</option>
+              <option value="3">3 · Displayed code with delay</option>
+              <option value="6" selected>6 · Invitation only</option>
+              <option value="7">7 · Suspend admissions</option>
+            </select>
+          </label>
+          <label id="delayField" hidden>Delay in seconds (1–300)
+            <input type="number" min="1" max="300" required id="delay" />
+          </label>
+          <button class="primary" id="applyLevel" disabled>Apply policy</button>
+        </form>
+        <p id="levelHint" aria-live="polite"></p>
+      </section>
+      <section id="inviteTools">
+        <h2>Reader invitations</h2>
+        <form id="inviteForm">
           <label
             >Private label (optional)<input
               maxlength="80"
@@ -637,8 +658,7 @@
         </div>
         <p id="empty" hidden>No records in this view.</p>
         <p>
-          Times are local. Admitted browsers renew for 90 days with use. Revoking access blocks
-          future requests.
+          Times are local. Admitted browsers renew for 90 days with use. Revocation ends that credential. At levels 0–3, the browser can enter again.
         </p>
       </section>
     </div>
@@ -794,6 +814,8 @@
         location.replace('/admin')
         throw Error('Administrator access expired.')
       }
+      if (path === 'admission' && res.status === 409)
+        throw Error('Another operator changed the admission policy. Refresh before applying changes.')
       if (!res.ok && ['cache/policy', 'cache/preview'].includes(path)) {
         if (res.status === 423) throw Error('Cache busy. Try again after processing finishes.')
         if (res.status === 422)
@@ -816,6 +838,7 @@
     function controls() {
       el('create').disabled = busy || !snapshot || snapshot.paused || !el('result').hidden
       el('pause').disabled = busy || !snapshot
+      updateEntryControls()
       el('refresh').disabled = busy
       el('cacheButton').disabled = busy
       for (const control of document.querySelectorAll('#automation input, #automation button'))
@@ -1171,9 +1194,14 @@
       el('free').textContent = bytes(s.free)
       el('total').textContent = 'of ' + bytes(s.total) + ' total'
       el('pause').textContent = s.paused ? 'Resume admissions' : 'Pause admissions'
-      el('policy').textContent = s.paused
-        ? 'Paused. Pending links cannot be used. Existing browsers keep access.'
-        : 'Invite only. Each link admits one browser.'
+      const {level, delay, resume} = s.admission
+      el('policy').textContent = 'Live · Level ' + level + ' · ' + descriptions[level] +
+        (level === 3 ? ' Delay of ' + delay + ' seconds.' : '') +
+        (s.paused ? ' Resume restores level ' + resume + '.' : '')
+      el('level').value = String(level)
+      el('delay').value = delay
+      el('inviteTools').hidden = level !== 6
+      updateEntryControls()
       rows()
       if (!el('cacheView').hidden) {
         showCache(await api('cache'))
@@ -1182,20 +1210,47 @@
     }
     el('filter').onchange = rows
     el('refresh').onclick = () => run(async () => resetPlan())
-    el('pause').onclick = () => {
-      const pause = !snapshot.paused
-      if (
-        confirm(
-          pause
-            ? 'Pause all pending invitations? Admitted browsers keep access.'
-            : 'Allow unexpired invitations to be used again?',
-        )
-      )
-        run(async () => {
-          await api(pause ? 'pause' : 'resume', {})
-        })
+    const descriptions = {
+      0: 'Anyone with the URL enters immediately.',
+      1: 'Anyone with the URL can enter by clicking Continue.',
+      2: 'Anyone with the URL can enter by copying a code displayed on the page.',
+      3: 'Anyone with the URL can enter after waiting and entering the displayed code.',
+      6: 'Invite only. Each unexpired link admits one browser.',
+      7: 'Paused. New browsers cannot enter, even with a valid invitation.',
     }
-    document.querySelector('form').onsubmit = (e) => {
+    function updateEntryControls() {
+      const level = Number(el('level').value)
+      const delay = el('delay')
+      el('delayField').hidden = level !== 3
+      delay.disabled = busy || level !== 3
+      el('level').disabled = busy || !snapshot
+      const changed = snapshot && (level !== snapshot.admission.level ||
+        (level === 3 && delay.valueAsNumber !== snapshot.admission.delay))
+      el('applyLevel').disabled = busy || !changed
+      el('levelHint').textContent = descriptions[level] + ' Recognized browsers keep access.'
+    }
+    el('level').onchange = updateEntryControls
+    el('delay').oninput = updateEntryControls
+    function changeLevel(level, delay) {
+      const { revision } = snapshot.admission
+      const extra = level === 3 ? ' Wait time is ' + delay + ' seconds.' : ''
+      if (!confirm('Apply level ' + level + '? ' + descriptions[level] + extra +
+        ' Recognized browsers keep access.')) return
+      run(async () => {
+        await api('admission', {level, delay, revision})
+        notice('Admission policy updated.')
+      })
+    }
+    el('admissionForm').onsubmit = event => {
+      event.preventDefault()
+      const level = Number(el('level').value)
+      if (!el('applyLevel').disabled)
+        changeLevel(level, level === 3 ? el('delay').valueAsNumber : snapshot.admission.delay)
+    }
+    el('pause').onclick = () => {
+      changeLevel(snapshot.paused ? snapshot.admission.resume : 7, snapshot.admission.delay)
+    }
+    el('inviteForm').onsubmit = (e) => {
       e.preventDefault()
       if (el('create').disabled) return
       run(async () => {

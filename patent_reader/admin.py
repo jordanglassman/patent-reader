@@ -18,7 +18,7 @@ from .cache import Cache
 from . import eviction, reprocess
 from .cache_stats import inventory
 from .cleanup import Changed, Cleanup, cleanup
-from .invitations import DAY, Invitations, fingerprint, token
+from .invitations import DAY, LEVELS, Invitations, fingerprint, token
 
 COOKIE = '__Host-reader-admin'
 LIFETIME = 7 * DAY
@@ -50,7 +50,7 @@ def summary(store: Invitations, cache: Cache) -> dict:
     now = int(time.time())
     with store.connection() as db:
         db.row_factory = sqlite3.Row
-        paused = bool(db.execute('SELECT paused FROM policy').fetchone()[0])
+        admission = store.policy(db)
         entries = [dict(row) for row in db.execute('''SELECT id, label, activity,
             coalesce(remembered, expires) AS expiry,
             CASE WHEN coalesce(remembered,expires)<=? THEN 'Expired'
@@ -64,9 +64,16 @@ def summary(store: Invitations, cache: Cache) -> dict:
         for item in files:
             if re.fullmatch('[a-f0-9]{64}', item.name):
                 size += item.stat(follow_symlinks=False).st_size
-    return dict(paused=paused, entries=entries, now=now, editions=editions, cacheBytes=size,
+    return dict(paused=admission['level'] == 7, admission=admission, entries=entries, now=now, editions=editions, cacheBytes=size,
                 free=disk.free, total=disk.total,
                 activeDay=sum(e['state'] == 'Admitted' and e['activity'] > now-DAY for e in entries))
+
+
+class AdmissionPolicy(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    level: int
+    delay: int = Field(ge=1, le=300)
+    revision: int = Field(ge=0)
 
 
 class Invite(BaseModel):
@@ -147,6 +154,15 @@ def dispatch(store: Invitations, cache: Cache, method: str, path: str, cookie: s
         response = Response(status_code=204)
         response.delete_cookie(COOKIE, secure=True, httponly=True, samesite='strict')
         return response
+    if path == '/admin/admission':
+        try:
+            settings = AdmissionPolicy.model_validate_json(body)
+        except ValidationError:
+            return Response(status_code=422)
+        if settings.level not in LEVELS:
+            return Response(status_code=422)
+        changed = store.configure(settings.level, settings.delay, settings.revision)
+        return Response(status_code=204 if changed else 409)
     if path == '/admin/invitations':
         try:
             invitation = Invite.model_validate_json(body)

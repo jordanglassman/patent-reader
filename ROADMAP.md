@@ -126,4 +126,5 @@ The current fallback uses evidence about the file, with no publication date cuto
 - [ ] [Personal cloud launch](DEPLOYMENT.md) after domain selection, service setup, HTTPS, traffic controls, backup and privacy review.
 - [x] Add a bookmarkable Architecture tab to the local administrator dashboard. Verify operator-only access, reload, mobile reading and switching back to Cache and Access.
 - [x] Deploy the [administrator dashboard](DEPLOYMENT.md#administrator-dashboard). Verify that reader credentials cannot grant operator access, setup links expire, copying works, pause preserves recognized browsers, and revocation and operator logout take effect immediately.
-- [ ] Evaluate invite-only pilot, additional admission levels and configurable limits after personal use.
+- [x] Local hosted preview · Switch levels 0, 1, 2, 3, 6 and 7 without restart. Verify legacy pause state, single-use codes, delay, expiry, operator isolation, stale changes and returning browsers in isolated HTTPS tests.
+- [ ] Add configurable traffic and processing limits, review the pilot and deploy the selector with level 6 as default. Revisit CAPTCHA, shared passwords and automatic escalation based on usage.

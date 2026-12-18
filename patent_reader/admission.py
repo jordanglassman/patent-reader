@@ -1,8 +1,10 @@
 """Gate all hosted HTTP routes, including static files and document assets."""
+import json
 from pathlib import Path
 import secrets
 
 from fastapi import Request, Response
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from fastapi.responses import HTMLResponse
 from starlette.concurrency import run_in_threadpool
 
@@ -13,10 +15,18 @@ VISITOR = '__Host-reader-visitor'
 SESSION = '__Host-reader-session'
 
 
-def screen() -> Response:
+class Entry(BaseModel):
+    model_config = ConfigDict(strict=True, extra='forbid')
+    level: int = Field(ge=1, le=3)
+    revision: int = Field(ge=0)
+    key: str = Field(default='', max_length=43)
+    answer: str = Field(default='', max_length=64)
+
+
+def screen(info: dict) -> Response:
     nonce = secrets.token_urlsafe()
     page = Path(__file__).with_name('admission.html').read_text().replace('NONCE', nonce)
-    return HTMLResponse(page, headers={'Content-Security-Policy':
+    return HTMLResponse(page.replace('ENTRY_INFO', json.dumps(info)), headers={'Content-Security-Policy':
         f"default-src 'none'; connect-src 'self'; script-src 'nonce-{nonce}'; "
         f"style-src 'nonce-{nonce}'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"})
 
@@ -40,7 +50,25 @@ async def authorize(store: Invitations, request: Request, call_next, cache: Cach
         return response
 
     pair = await run_in_threadpool(store.recognize, visitor, session)
-    if path == '/access/redeem' and request.method == 'POST':
+    if not pair and request.method == 'GET' and path in ('/', '/invite'):
+        info = await run_in_threadpool(store.entrance)
+        if info['level'] != 0 or request.query_params.get('forgot') == '1':
+            return screen(info)
+        pair = await run_in_threadpool(store.admit, 0, info['revision'])
+    if path == '/access/enter' and request.method == 'POST':
+        if not pair:
+            body = bytearray()
+            async for chunk in request.stream():
+                if len(body) + len(chunk) > 512:
+                    return Response(status_code=413)
+                body.extend(chunk)
+            try:
+                entry = Entry.model_validate_json(body)
+            except ValidationError:
+                return Response(status_code=422)
+            pair = await run_in_threadpool(store.admit, **entry.model_dump())
+        response = Response(status_code=204 if pair else 403)
+    elif path == '/access/redeem' and request.method == 'POST':
         if not pair:
             if request.headers.get('content-length') != '43':
                 return Response(status_code=403)
@@ -48,7 +76,7 @@ async def authorize(store: Invitations, request: Request, call_next, cache: Cach
             pair = await run_in_threadpool(store.redeem, code)
         response = Response(status_code=204 if pair else 403)
     elif not pair:
-        return screen() if request.method == 'GET' and path in ('/', '/invite') else Response(status_code=401)
+        return Response(status_code=401)
     elif path == '/invite':
         # Explicit empty fragment prevents carrying the invitation into the reader.
         response = Response(status_code=303, headers={'Location': '/#'})

@@ -54,26 +54,30 @@ python -m patent_reader.invitations revoke 1
 
 - Create prints a single-use invitation once. The default validity is 24 hours. Labels are optional and private to the operator. List shows record IDs, labels, state and expiration in UTC. The same ID follows a pending link into its admitted browser. Revoking that ID invalidates either. To force a new admission, revoke the browser and issue another link.
 - The secret is in the URL fragment. A normal preview GET receives a generic page. The page removes the fragment from the address bar and submits it in a same-origin POST only on confirmation. A recognized browser goes directly to the reader without consuming another invitation. Avoid copying tokens into logs, tickets or shared chats.
-- Pause blocks redemption immediately, including outstanding invitations. Pending links can be used again after resume if still valid. Revoke any unwanted links before resuming.
+- Pause blocks redemption immediately, including outstanding invitations. Pending links can be used again at level 6 if still valid. Revoke any unwanted links before resuming.
 - Each browser has a rolling 90-day credential and a separate session with a 24-hour absolute limit and two-hour idle limit. Sessions renew silently while the credential is recognized. The device credential remains sufficient for access. Do not use shared browser profiles. Tokens contain 256 bits of randomness and the database stores hashes. Both cookies use host scope, Secure, HttpOnly, SameSite=Lax and path /. Browser access is rechecked for every request. Revocation cannot remove already downloaded files or displayed pages.
-- Forget this browser revokes the current admission and clears local history and personal figure labels on the dedicated origin. A new invitation is then required. Clearing cookies alone can leave browser history and labels behind. Server-side revocation does not erase browser storage.
+- Forget this browser revokes the current admission and clears local history and personal figure labels on the dedicated origin. The current admission rules apply on the next visit. Clearing cookies alone can leave browser history and labels behind. Server-side revocation does not erase browser storage.
 - The hosted Library lists only editions opened on that browser. The hosted API omits the server inventory. Public documents, normalized text and derived images use a shared cache. The admissions database does not associate browsers with document numbers. Shared cache timing, requests and server files can still reveal activity. Do not promise anonymity from the operator or upstream providers. Never store confidential work product in shared records.
 - Hosted pages and assets have no-store, no-referrer and noindex directives. No sitemap or document preview is provided. Keep proxy logs free of bodies, invitation tokens, cookies, document paths and personal identifiers.
 
-## Admission policy backlog
+## Admission policy selector
 
-| Level | Behavior | Status |
+In **Admin → Access**, choose an admission level, select **Apply policy** and confirm. The change takes effect immediately on this server. Refresh before editing if another operator changed the policy. The invitation-only default and the previous pause state survive upgrades.
+
+| Level | What a new browser sees | Availability |
 |---|---|---|
-| 0 | Unrestricted | Local only |
-| 1 | Acknowledgment button | Deferred |
-| 2 | Enter a displayed random code | Possible default for later URL sharing |
-| 3 | Same code with configurable delay | Deferred |
-| 4 | CAPTCHA | Optional |
-| 5 | Privately distributed shared password | Optional |
-| 6 | Single-use invitation link | Hosted default |
-| 7 | Suspend new admissions | Available immediately |
+| 0 | The reader opens immediately and remembers the browser | Local hosted preview |
+| 1 | A notice about browser recognition and a Continue button | Local hosted preview |
+| 2 | A displayed code to enter or paste | Local hosted preview |
+| 3 | The same code with a wait of 1–300 seconds, initially 5 | Local hosted preview |
+| 4 | CAPTCHA | Deferred |
+| 5 | Privately distributed shared password | Deferred |
+| 6 | A single-use invitation link with confirmation | Hosted default |
+| 7 | New admissions suspended | Available |
 
-Levels 2 and 3 would let any visitor enter. Generate a human-readable challenge such as `marble-orbit-472`, allow paste and case-insensitive entry, validate server-side and expire after ten minutes or one use. Keep policy changes live and grandfather recognized browsers by default. Consider bounded multi-use invitations later.
+**Levels 0–3 allow anyone with the URL to enter.** The displayed code discourages casual visits and can be automated. Traffic controls are still pending. Keep Level 6 for an invitation-only deployment. At levels 0–3, revoking a browser removes its credential but the visitor can enter again. Switching back to 6 or 7 leaves every previously admitted browser recognized until revoked or expired.
+
+Pause and Level 7 do the same thing. Resume restores the last active level, which may allow public entry. Only level 6 accepts invitations. Pending links keep their original expiry and remain unused at other levels. A policy change invalidates outstanding displayed codes. Codes accept paste and ignore case, expire after ten minutes and are single-use. Use a separate unrecognized browser profile when testing the selector. Administrator access is independent at every level.
 
 ## Before exposing the service
 
