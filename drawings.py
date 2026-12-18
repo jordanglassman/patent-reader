@@ -19,7 +19,7 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def extract(pdf, dest):
+def extract(pdf, dest, *, verify_single=None):
     info = subprocess.check_output(['pdfinfo', str(pdf)], timeout=15).decode()
     fields = dict(line.split(':', 1) for line in info.splitlines() if ':' in line)
     count = int(fields['Pages'])
@@ -38,10 +38,10 @@ def extract(pdf, dest):
         scans = sorted(Path(tmp).glob('scan-*.pbm'))
         if len(scans) != count:
             raise ValueError('Incomplete image extraction')
-        return inspect_scans(scans, pdf, dest)
+        return inspect_scans(scans, pdf, dest, verify_single=verify_single)
 
 
-def inspect_scans(scans, pdf, dest):
+def inspect_scans(scans, pdf, dest, *, verify_single=None):
     labels, densities = [], []
     for i, path in enumerate(scans):
         with Image.open(path) as image:
@@ -69,6 +69,14 @@ def inspect_scans(scans, pdf, dest):
                     if page_labels(image)[:2] == ['[0001]', '[0002]']:
                         pages = pages[:i]
                         break
+    if (verify_single and cover and warning and not any(labels) and len(scans) >= 3
+            and pages in ([], [2])):
+        try:
+            if verify_single(scans[1], scans[2]):
+                pages, warning = [2], ''
+        except (ValueError, OSError, subprocess.SubprocessError):
+            # Optional corroboration failed. Retain all candidates and the original warning.
+            pass
     dest.mkdir()
     result = dict(pdf_sha256=digest(pdf), page_count=len(scans), warning=warning,
                   labels=labels, sheets=[])

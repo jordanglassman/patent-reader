@@ -1,13 +1,14 @@
 """Resolve one edition, recover its artifacts independently and publish atomically."""
 from collections.abc import Callable
 from copy import deepcopy
+from functools import partial
 import subprocess
 from threading import Lock
 
 import httpx
 from lxml import etree
 
-from . import google_html, historical, paragraph_labels, sources
+from . import google_html, historical, paragraph_labels, sources, unnumbered
 from .cache import Cache
 from .folio_fonts import digit_version
 
@@ -167,13 +168,28 @@ class Reader:
             return
         old = record.get('drawings', {})
         candidate_version = version + ':paragraph-boundary-1'
-        expected = candidate_version if old.get('warning') else version
+        source = record.get('html', {}).get('sha256')
+        published = record.get('metadata', {}).get('publication_date')
+        corroborate = bool(edition.endswith('A1') and source and published)
+        if corroborate:
+            candidate_version += f':{unnumbered.VERSION}:{source}'
+
+        def sheet_version(sheets: list[dict], warning: str) -> str:
+            if warning or (corroborate and any(s['printed'] is None for s in sheets)):
+                return candidate_version
+            return version
+
+        expected = sheet_version(old.get('sheets', []), old.get('warning', ''))
         valid = old.get('version') == expected and all(
             self.cache.read(s['sha256']) is not None for s in old['sheets'])
         if valid and not (mode in ('retry', 'refresh') and old['warning']):
             return
         try:
-            images, warning = sources.sheets(data)
+            verify_single = None
+            if corroborate:
+                verify_single = partial(unnumbered.verify, edition=edition, published=published,
+                                        source=self.cache.read(source) or b'')
+            images, warning = sources.sheets(data, verify_single=verify_single)
         except FAILURES as exc:
             errors['drawings'] = type(exc).__name__
             if not valid:
@@ -181,11 +197,9 @@ class Reader:
             return
         if reviewed_drawing and [image['page'] for image in images] == [1]:
             warning = ''
-        if warning:
-            version = candidate_version
         sheets = [dict(page=s['page'], printed=s['printed'], sha256=self.cache.put(s['data']))
                   for s in images]
-        record['drawings'] = dict(version=version, warning=warning, sheets=sheets)
+        record['drawings'] = dict(version=sheet_version(sheets, warning), warning=warning, sheets=sheets)
 
     @staticmethod
     def status(record: dict) -> dict:

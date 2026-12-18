@@ -230,3 +230,9 @@ For US5279576A the first cover reading returned `US0052795764,` and `Jan, 18, 19
 ## Recent publication stress test — December 13, 2026
 
 [100 applications from November 12 through December 3](evidence/recent100/README.md). All 100 PDFs verified after cover recognition improvements. The reader returned 1,067 sheet images across 99 records. 82 records opened without warnings, up from 67 on the same files. [Details and unresolved warnings](evidence/recent100/results.csv).
+
+## Single unnumbered drawing page — US20250213434A1
+
+The original PDF (SHA-256 `cd4a780fbe6e4b81918453f3c7df137775f318138757d85ac37c34e0fbe81e0b`) has 32 pages. Visual review confirmed that page 2 contains both photographs and no printed sheet number. The density detector counted 50 occupied rows, exceeding its cutoff of 40. Page 3 begins the specification. The structured drawing descriptions at paragraphs 0042 and 0043 correspond to FIG. 1 and FIG. 2.
+
+For an A1 publication with a detected cover and no sheet labels, accept page 2 only when its application header matches the edition and date, page 3 starts with printed paragraph labels 0001 and 0002, and recognized figure labels match the full ordered list of individual figure descriptions. Keep the printed sheet number null. Preserve the existing warning and candidates if corroboration fails. [Regression tests](test_unnumbered.py) include synthetic conflicts and an offline replay with both original inputs pinned by digest.
