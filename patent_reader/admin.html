@@ -118,6 +118,25 @@
     .danger:hover {
       background: #fff0e8;
     }
+    dialog {
+      width: min(440px, calc(100% - 32px));
+      padding: 24px;
+      border: 1px solid #d8e2e3;
+      border-radius: 12px;
+      color: inherit;
+      box-shadow: 0 16px 60px #122f4033;
+    }
+    dialog::backdrop {
+      background: #122f4070;
+    }
+    dialog p {
+      margin: 10px 0 22px;
+      overflow-wrap: anywhere;
+      font-size: 15px;
+    }
+    dialog .tools {
+      justify-content: flex-end;
+    }
     section,
     .stats {
       background: white;
@@ -784,6 +803,14 @@
       </section>
     </div>
   </main>
+  <dialog id="confirmation" aria-labelledby="question" aria-describedby="consequence">
+    <h2 id="question"></h2>
+    <p id="consequence"></p>
+    <div class="tools">
+      <button id="decline" autofocus>Cancel</button>
+      <button id="accept" class="primary"></button>
+    </div>
+  </dialog>
   <script nonce="NONCE">
     const el = (id) => document.getElementById(id)
     let snapshot,
@@ -800,6 +827,19 @@
         ' ' +
         ['B', 'KiB', 'MiB', 'GiB', 'TiB'][i]
       )
+    }
+    function ask(question, consequence, action) {
+      const dialog = el('confirmation')
+      el('question').textContent = question
+      el('consequence').textContent = consequence
+      el('accept').textContent = action
+      dialog.returnValue = ''
+      el('decline').onclick = () => dialog.close()
+      el('accept').onclick = () => dialog.close('confirmed')
+      return new Promise(resolve => {
+        dialog.onclose = () => resolve(dialog.returnValue === 'confirmed')
+        dialog.showModal()
+      })
     }
     function notice(text, error = false) {
       el('notice').className = error ? 'error' : ''
@@ -885,13 +925,10 @@
         const button = document.createElement('button')
         button.className = 'danger'
         button.textContent = item.state === 'Expired' ? 'Remove' : 'Revoke'
-        button.onclick = () => {
-          if (
-            !confirm(
-              button.textContent + ' “' + name + '” (#' + item.id + ')? This cannot be undone.',
-            )
-          )
-            return
+        button.onclick = async () => {
+          const action = button.textContent
+          if (!(await ask(action + ' access record?', '“' + name + '” (#' + item.id +
+            '). This cannot be undone.', action))) return
           run(async () => {
             await api('revoke/' + item.id, {})
             notice('Access record removed.')
@@ -1039,9 +1076,11 @@
       if (
         save &&
         policy.enabled &&
-        !confirm(
-          'Enable automatic cleanup? Files and entire editions may be permanently removed without further confirmation.',
-        )
+        !(await ask(
+          'Enable automatic cleanup?',
+          'Files and entire editions may be permanently removed without further confirmation.',
+          'Enable cleanup',
+        ))
       )
         return
       busy = true
@@ -1231,11 +1270,11 @@
     }
     el('level').onchange = updateEntryControls
     el('delay').oninput = updateEntryControls
-    function changeLevel(level, delay) {
+    async function changeLevel(level, delay) {
       const { revision } = snapshot.admission
       const extra = level === 3 ? ' Wait time is ' + delay + ' seconds.' : ''
-      if (!confirm('Apply level ' + level + '? ' + descriptions[level] + extra +
-        ' Recognized browsers keep access.')) return
+      const explanation = descriptions[level] + extra + ' Recognized browsers keep access.'
+      if (!(await ask('Apply level ' + level + '?', explanation, 'Confirm change'))) return
       run(async () => {
         await api('admission', {level, delay, revision})
         notice('Admission policy updated.')
