@@ -26,7 +26,7 @@ function CopyReport({ text }: { text: string }) {
   }
   return (
     <>
-      <button className="copyReport" onClick={copy} aria-live="polite">
+      <button title="Copy the issue details and document identifiers" className="copyReport" onClick={copy} aria-live="polite">
         <Copy />
         {state === 'copied' ? 'Copied for Codex' : 'Copy bug report'}
       </button>
@@ -34,6 +34,7 @@ function CopyReport({ text }: { text: string }) {
         <label className="manualReport">
           Clipboard access was blocked. Copy the selected report with ⌘C or Ctrl+C.
           <textarea
+            title="Press Ctrl+C or ⌘C to copy the report"
             aria-label="Bug report"
             readOnly
             ref={manual}
@@ -66,12 +67,13 @@ export function IssueBanner({
         ))}
       </div>
       {!privateMode && issue.pdfPage && issue.doc?.pdf && (
-        <a href={issue.doc.pdf.href + '#page=' + issue.pdfPage} target="_blank" rel="noreferrer">
+        <a title="Check the cited PDF page in a new tab" href={issue.doc.pdf.href + '#page=' + issue.pdfPage} target="_blank" rel="noreferrer">
           Open PDF page {issue.pdfPage}
         </a>
       )}
       {!privateMode && issue.foreignPublication && (
         <a
+          title="Open this publication in Google Patents in a new tab"
           href={'https://patents.google.com/patent/' + encodeURIComponent(issue.foreignPublication) + '/en'}
           target="_blank"
           rel="noreferrer"
@@ -80,7 +82,7 @@ export function IssueBanner({
         </a>
       )}
       <CopyReport key={text} text={text} />
-      {retry && <button onClick={retry}>Retry</button>}
+      {retry && <button title="Try the failed operation again" onClick={retry}>Retry</button>}
       {dismiss && (
         <button title="Dismiss" onClick={dismiss}>
           <X />

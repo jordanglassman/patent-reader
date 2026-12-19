@@ -172,7 +172,7 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <button type="submit" disabled={!index}>
+        <button title="Select the passage at this column and line" type="submit" disabled={!index}>
           Go
         </button>
       </form>
@@ -182,15 +182,17 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
       >
         <input
           type="checkbox"
+          title="Show approximate printed line positions in the margin"
           checked={guide}
           disabled={!index}
           onChange={(e) => setGuide(e.target.checked)}
         />
         Margin labels
       </label>
-      <label className="guideToggle">
+      <label className="guideToggle" title="Open the PDF on successful citation lookups">
         <input
           type="checkbox"
+          title="Open the PDF on successful citation lookups"
           checked={autoOpenPdf}
           onChange={(e) => setAutoOpenPdf(e.target.checked)}
         />
@@ -213,7 +215,7 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
           >
             <Copy />
           </button>
-          <button onClick={() => jump(result, true)}>Show in PDF</button>
+          <button title="Open the PDF and highlight this citation" onClick={() => jump(result, true)}>Show in PDF</button>
         </>
       )}
       <span aria-live="polite">{note}</span>

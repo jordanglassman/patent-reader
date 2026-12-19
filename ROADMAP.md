@@ -31,6 +31,8 @@ Documentation review precedes engineering. Each milestone ends with reproducible
 
 ## M4 — Working reader (R3, R5, R7–R8)
 
+- [x] Check the Related applications tree and collapsed source paragraphs against saved grants and publications, including unheaded opening priority statements and section boundaries. See [browser tests](web/tests/related.spec.ts).
+
 - [x] [Random opening tests](web/tests/random.spec.ts) check the 50/40/10 grant, recent application and older application split, ordinary submission, cached-only offline choices and retry after failure. [Rebuild the test pool](build_random_editions.py) from the public retrieval snapshots with `python build_random_editions.py`. [Evidence checks](test_random_editions.py) require a matching dated edition or a dated publication record with the exact edition link. The personal Library is excluded from the distributable pool.
 
 

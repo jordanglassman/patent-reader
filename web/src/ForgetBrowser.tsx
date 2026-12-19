@@ -1,24 +1,12 @@
 import { useRef, useState } from 'react'
 
-export function ForgetBrowser({ unrestricted }: { unrestricted: boolean }) {
-  const action = unrestricted ? 'Clear browsing data' : 'Forget this browser'
+export function ForgetBrowser() {
+  const action = 'Forget this browser'
   const dialog = useRef<HTMLDialogElement>(null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
 
   async function forget() {
-    if (unrestricted) {
-      try {
-        for (const key of Object.keys(localStorage)) {
-          if (key === 'privateLibrary' || key === 'lastEdition' || key.startsWith('figureLabels:'))
-            localStorage.removeItem(key)
-        }
-        window.location.replace('/')
-      } catch {
-        setError('Could not clear Cited References data. Please try again.')
-      }
-      return
-    }
     setPending(true)
     setError('')
     try {
@@ -38,7 +26,7 @@ export function ForgetBrowser({ unrestricted }: { unrestricted: boolean }) {
 
   return (
     <>
-      <button aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
+      <button title="Review how to end access on this browser" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
         {action}
       </button>
       <dialog
@@ -53,17 +41,16 @@ export function ForgetBrowser({ unrestricted }: { unrestricted: boolean }) {
       >
         <h2 id="forgetTitle">{action}?</h2>
         <p id="forgetDetail">
-          {unrestricted
-            ? 'This clears your Cited References history and personal figure labels in this browser. Your access and shared documents stay unchanged.'
-            : 'This ends access and clears your Cited References history and figure labels in this browser. The current admission rules apply on your next visit.'}
+          This ends access and clears your Cited References history and figure labels in this browser.
+          The current admission rules apply on your next visit.
         </p>
         {error && <p role="alert">{error}</p>}
         <div>
-          <button disabled={pending} onClick={() => dialog.current?.close()}>
+          <button title="Keep access and local data" disabled={pending} onClick={() => dialog.current?.close()}>
             Cancel
           </button>
-          <button disabled={pending} onClick={forget}>
-            {unrestricted ? 'Clear data' : pending ? 'Forgetting…' : 'Confirm forget'}
+          <button title="End access and clear this browser’s reader data" disabled={pending} onClick={forget}>
+            {pending ? 'Forgetting…' : 'Confirm forget'}
           </button>
         </div>
       </dialog>

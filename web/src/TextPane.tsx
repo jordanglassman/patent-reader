@@ -1,3 +1,5 @@
+import { FamilyDiagram } from './FamilyDiagram'
+import { relatedApplications } from './relatedApplications'
 import { privateMode } from './private'
 import { FigureJump } from './figures'
 import { MarginGuide } from './folio/MarginGuide'
@@ -43,7 +45,7 @@ function Bibliography({ meta }: { meta: NonNullable<Manifest['metadata']> }) {
         <dd>
           {(expanded ? names.join(', ') : names[0]) || 'Not listed'}
           {extra > 0 && (
-            <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            <button title={expanded ? 'Show only the first inventor' : 'Show all inventors'} type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
               {expanded ? 'Show less' : '+' + extra + ' more'}
               <ChevronDown size={14} aria-hidden="true" />
             </button>
@@ -228,6 +230,7 @@ function ParagraphJump({ section, jump }: { section: Block; jump: (id: string) =
     <div className="paragraphJump">
       <input
         ref={input}
+        title="Enter a paragraph number and press Enter"
         aria-label="Paragraph number"
         placeholder="¶ No."
         inputMode="numeric"
@@ -240,6 +243,7 @@ function ParagraphJump({ section, jump }: { section: Block; jump: (id: string) =
       <label className="picker" title="Jump to paragraph">
         <ChevronDown />
         <select
+          title="Choose a numbered paragraph"
           aria-label="Jump to paragraph"
           value=""
           onChange={(e) => go(options[e.target.selectedIndex - 1])}
@@ -273,7 +277,7 @@ function JumpMenu({ section, jump }: { section: Block; jump: (id: string) => voi
   return (
     <label className="picker" title={label}>
       <ChevronDown size={15} />
-      <select aria-label={label} value="" onChange={(e) => jump(e.target.value)}>
+      <select title={label} aria-label={label} value="" onChange={(e) => jump(e.target.value)}>
         <option value="" disabled>
           {label}
         </option>
@@ -404,13 +408,17 @@ export function TextPane({
       })
     }
   }
+  const related = useMemo(
+    () => relatedApplications(tree?.sections.find((s) => s.kind === 'description')),
+    [tree],
+  )
   const meta = doc.metadata
   return (
     <ReuseContext.Provider value={perform}>
       <nav className="tools tabs" aria-label="Document sections">
         {sections.map((s) => (
           <Fragment key={s.id}>
-            <button aria-current={active === s.kind} onClick={() => jump(s.id)}>
+            <button title={'Go to the start of the ' + s.kind} aria-current={active === s.kind} onClick={() => jump(s.id)}>
               {s.kind}
             </button>
             <JumpMenu section={s} jump={jump} />
@@ -418,7 +426,7 @@ export function TextPane({
           </Fragment>
         ))}
         <span className="grow" />
-        <button title="Text size" onClick={() => setSize(size === 22 ? 16 : size + 2)}>
+        <button title={'Text size · ' + (size === 22 ? 'Reset to 16 px' : 'Increase to ' + (size + 2) + ' px')} onClick={() => setSize(size === 22 ? 16 : size + 2)}>
           Aa
         </button>
       </nav>
@@ -472,7 +480,7 @@ export function TextPane({
           }}
         >
           <div className="byline">
-            <button
+            <button title="Return to the top of the document"
               onClick={() => {
                 pane.current!.scrollTop = 0
               }}
@@ -482,6 +490,24 @@ export function TextPane({
           </div>
           <h1>{meta?.title || doc.edition}</h1>
           {meta && <Bibliography meta={meta} />}
+          {related.length > 0 && (
+            <details className="relatedApplications">
+              <summary title="Show or hide the application family tree">Related applications</summary>
+              <FamilyDiagram edition={doc.edition} excerpts={related} />
+              <details>
+                <summary title="Show or hide the original cross-reference wording">Original {related.length === 1 ? 'paragraph' : 'paragraphs'}</summary>
+                {related.map(({ id, label, text }) => (
+                  <p key={id}>
+                    {label && <strong>{label} </strong>}
+                    {text}
+                  </p>
+                ))}
+              </details>
+              <button title="Jump to the original cross-reference" type="button" onClick={() => jump(related[0].id)}>
+                View in description
+              </button>
+            </details>
+          )}
           {sections.map((s) => (
             <section key={s.id} id={s.id}>
               <div className="sectionHeading">
@@ -493,7 +519,7 @@ export function TextPane({
           ))}
           {!sections.length && <p>Structured text unavailable. Check the published PDF.</p>}
           {!privateMode && doc.html && (
-            <a className="source" target="_blank" rel="noreferrer" href={doc.html.url}>
+            <a title="Open the source in Google Patents in a new tab" className="source" target="_blank" rel="noreferrer" href={doc.html.url}>
               Source on Google Patents <ExternalLink size={14} />
             </a>
           )}

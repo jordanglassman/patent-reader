@@ -21,7 +21,7 @@ import {
 import { IssueBanner, Offline } from './IssueBanner'
 import { documentIssue, safeIdentifier, type Issue } from './issues'
 import { RequestFailure, read, type Manifest, type DocumentTree } from './model'
-import { EditionTools } from './EditionTools'
+import { EditionTools, formattedNumber } from './EditionTools'
 import { TextPane } from './TextPane'
 import { FigureContext, useFigures, type Target } from './figures'
 import { Drawings } from './Drawings'
@@ -91,7 +91,12 @@ function Workspace({ doc, tree }: { doc: Manifest; tree?: DocumentTree }) {
           {names.map((name, i) => {
             const Icon = icons[i]
             return (
-              <button key={name} aria-pressed={visible.includes(i)} onClick={() => toggle(i)}>
+              <button
+                key={name}
+                title={visible.includes(i)
+                  ? visible.length === 1 ? 'Keep at least one pane open' : 'Hide the ' + name + ' pane'
+                  : 'Show the ' + name + ' pane'}
+                aria-pressed={visible.includes(i)} onClick={() => toggle(i)}>
                 <Icon />
                 {name}
               </button>
@@ -144,6 +149,7 @@ function Workspace({ doc, tree }: { doc: Manifest; tree?: DocumentTree }) {
               {shown && visible.at(-1) !== i && (
                 <div
                   role="separator"
+                  title="Drag or use the arrow keys to resize the panes"
                   aria-orientation="vertical"
                   tabIndex={0}
                   aria-label={'Resize ' + name}
@@ -241,18 +247,18 @@ function App() {
       if (controller.signal.aborted) return
       if (!privateMode && linkedEdition() !== d.edition) {
         const path = '/#' + d.edition
-        if (doc) history.pushState(null, '', path)
+        if (doc || location.hash === '#home') history.pushState(null, '', path)
         else history.replaceState(null, '', path)
       }
       setDoc(d)
       setTree(t)
       setQuery('')
       if (privateMode) return
+      document.title = 'CR · ' + (formattedNumber(d.edition) ?? d.edition)
       const library = Array.from(new Set([...existing, d.edition]))
       setSaved(library)
       if (hosted) localStorage.setItem('privateLibrary', JSON.stringify(library))
       localStorage.setItem('lastEdition', d.edition)
-      document.title = d.edition + ' · Cited References'
     } catch (e) {
       if (!controller.signal.aborted)
         setError({
@@ -281,7 +287,6 @@ function App() {
   }
   useEffect(() => {
     if (privateMode) {
-      document.title = 'Private · Cited References'
       void beginPrivate(() => {
         pending.current?.abort()
         setAvailable(false)
@@ -327,7 +332,7 @@ function App() {
         if (requested) void open(requested, 'open', editions, privateLibrary)
         else if (/^#US/i.test(location.hash)) {
           setError({ stage: 'Reader link', messages: ['Invalid US edition in this link.'], action: 'Open a reader link.', expected: 'A US edition with kind code.', details: [] })
-        } else if (editions.length)
+        } else if (location.hash !== '#home' && editions.length)
           void open(editions.includes(last) ? last : editions[0], 'cached', editions, privateLibrary)
       })
       .catch(() =>
@@ -344,10 +349,15 @@ function App() {
   return (
     <Offline.Provider value={offline}>
       <header className={privateMode ? 'privateHeader' : undefined}>
-        <div className="brand">
+        <a
+          className="brand"
+          href={privateMode ? '/?private=1' : '/#home'}
+          aria-label="Cited References home"
+          title={privateMode ? 'Start a new private session' : 'Return to the reader home screen'}
+        >
           <BookOpen />
           <div>Cited References<small>a better patent reader</small></div>
-        </div>
+        </a>
         <form
           onSubmit={(e) => {
             e.preventDefault()
@@ -356,6 +366,7 @@ function App() {
         >
           <input
             aria-label="Patent number or URL"
+            title="Enter a US patent number, publication number or Google Patents URL"
             autoComplete="off"
             spellCheck={false}
             disabled={!available}
@@ -364,7 +375,7 @@ function App() {
             onChange={(e) => setQuery(e.target.value)}
             required
           />
-          <button disabled={busy || !available}>
+          <button title="Open the requested document" disabled={busy || !available}>
             Open <ArrowRight />
           </button>
           {!privateMode && !privateLibrary && (
@@ -389,7 +400,7 @@ function App() {
           <label className="picker library">
             <FolderOpen />
             Library
-            <select aria-label="Library" value="" onChange={(e) => open(e.target.value, 'cached')}>
+            <select title="Reopen a document from your Library" aria-label="Library" value="" onChange={(e) => open(e.target.value, 'cached')}>
               <option value="" disabled>
                 {privateLibrary ? 'Recently opened here' : 'Cached documents'}
               </option>
@@ -402,6 +413,7 @@ function App() {
         {privateMode ? (
           <button
             className="privateToggle"
+            title="End this session and return to the regular reader"
             onClick={() => {
               pending.current?.abort()
               void endPrivate()
@@ -413,15 +425,15 @@ function App() {
         ) : (
           <button
             className="privateToggle"
+            title="Read without adding documents to your Library"
             disabled={busy}
             onClick={() => location.replace('/?private=1')}
           >
             <LockKeyhole /> Private
           </button>
         )}
-        {!privateMode && privateLibrary && <ForgetBrowser unrestricted={unrestricted} />}
+        {!privateMode && privateLibrary && !unrestricted && <ForgetBrowser />}
         <Appearance />
-        <span className="state">{offline ? 'Offline' : 'Online'}</span>
       </header>
       {busy && (
         <div role="status" className="busy">

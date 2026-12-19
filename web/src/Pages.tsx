@@ -93,7 +93,7 @@ function PdfPage({ pdf, page, doc }: { pdf: PDFDocumentProxy; page: number; doc:
           }}
         />
         {!privateMode && doc.pdf && (
-          <a target="_blank" rel="noreferrer" href={href + '#page=' + page}>
+          <a title="Open this PDF page in a new tab" target="_blank" rel="noreferrer" href={href + '#page=' + page}>
             Open original PDF
           </a>
         )}
@@ -214,6 +214,7 @@ export function Pages({
             <>
               <input
                 key={current}
+                title="Enter a PDF page number and press Enter"
                 aria-label="Page number"
                 defaultValue={current}
                 inputMode="numeric"

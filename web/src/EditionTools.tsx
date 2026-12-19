@@ -3,7 +3,7 @@ import { ReaderLink } from './readerLink'
 import { useContext, useEffect, useState } from 'react'
 import { Copy, ExternalLink, Share2 } from 'lucide-react'
 
-function formattedNumber(edition: string) {
+export function formattedNumber(edition: string) {
   const publication = /^US(\d{4})(\d{6,7})(A\d)$/.exec(edition)
   if (publication) return 'US ' + publication[1] + '/' + publication[2] + ' ' + publication[3]
   const grant = /^US(\d{1,8})(A|B[12])$/.exec(edition)
@@ -46,6 +46,7 @@ export function EditionTools({ edition }: { edition: string }) {
       </div>
       {!privateMode && (
         <a
+          title="Open this edition in Google Patents in a new tab"
           href={'https://patents.google.com/patent/' + encodeURIComponent(edition) + '/en'}
           target="_blank"
           rel="noreferrer"
@@ -65,6 +66,7 @@ export function EditionTools({ edition }: { edition: string }) {
         <div role="alert">
           Clipboard blocked. Press ⌘C or Ctrl+C.
           <input
+            title="Press Ctrl+C or ⌘C to copy the selection"
             aria-label={manual.includes('://') ? 'Link to copy' : 'Number to copy'}
             readOnly
             autoFocus
@@ -74,7 +76,7 @@ export function EditionTools({ edition }: { edition: string }) {
               if (e.key === 'Escape') setManual('')
             }}
           />
-          <button onClick={() => setManual('')}>Dismiss</button>
+          <button title="Close the manual copy field" onClick={() => setManual('')}>Dismiss</button>
         </div>
       )}
     </div>

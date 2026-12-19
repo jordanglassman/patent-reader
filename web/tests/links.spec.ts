@@ -1,5 +1,21 @@
 import { test, expect } from '@playwright/test'
 
+test('brand opens home without restoring the last edition and titles follow navigation', async ({
+  page,
+}) => {
+  await page.goto('/#US20040000001A1')
+  await expect(page).toHaveTitle('CR · US 2004/0000001 A1')
+  await page.getByRole('link', { name: 'Cited References home' }).click()
+  await expect(page.getByRole('heading', { name: 'Open a patent' })).toBeVisible()
+  await expect(page).toHaveTitle('Cited References')
+  await page.getByLabel('Library').selectOption('US12500000B2')
+  await expect(page).toHaveTitle('CR · US 12,500,000 B2')
+  await page.goBack()
+  await expect(page).toHaveTitle('Cited References')
+  await page.goBack()
+  await expect(page).toHaveTitle('CR · US 2004/0000001 A1')
+})
+
 test('Share reopens the exact edition, paragraph, drawing and PDF page in a fresh browser', async ({
   page,
   browser,

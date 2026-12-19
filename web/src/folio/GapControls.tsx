@@ -80,7 +80,7 @@ export function GapControls({ gaps, guide, revealText }: Props) {
   return (
     <div className="gapControls" ref={controls}>
       <div className="gapNav">
-        <button onClick={() => move(-1)}>Previous gap</button>
+        <button title="Jump to the previous unmapped passage" onClick={() => move(-1)}>Previous gap</button>
         <span aria-live="polite">
           {current === null
             ? gaps.length === 1
@@ -88,7 +88,7 @@ export function GapControls({ gaps, guide, revealText }: Props) {
               : gaps.length + ' gaps'
             : current + 1 + ' of ' + gaps.length}
         </span>
-        <button onClick={() => move(1)}>Next gap</button>
+        <button title="Jump to the next unmapped passage" onClick={() => move(1)}>Next gap</button>
       </div>
       {guide &&
         createPortal(

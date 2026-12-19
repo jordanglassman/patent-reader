@@ -479,21 +479,21 @@
   <header>
     <nav>
       <strong>Cited References <span>Administration</span></strong
-      ><button id="logout">Sign out of admin</button>
+      ><button id="logout" title="End this administrator session">Sign out of admin</button>
     </nav>
   </header>
   <main>
     <div class="row">
       <h1>Access &amp; usage</h1>
       <div class="tools">
-        <small id="health">Checking service…</small><button id="refresh">Refresh</button>
+        <small id="health">Checking service…</small><button id="refresh" title="Reload the dashboard and discard the cleanup preview">Refresh</button>
       </div>
     </div>
     <p id="notice" role="status"></p>
     <div class="tools views" role="group" aria-label="Dashboard view">
-      <button id="accessButton" aria-pressed="true" aria-controls="accessView">Access</button>
-      <button id="cacheButton" aria-pressed="false" aria-controls="cacheView">Cache</button>
-      <button id="architectureButton" aria-pressed="false" aria-controls="architectureView">
+      <button id="accessButton" title="Manage reader access and invitations" aria-pressed="true" aria-controls="accessView">Access</button>
+      <button id="cacheButton" title="Inspect storage and configure cleanup" aria-pressed="false" aria-controls="cacheView">Cache</button>
+      <button id="architectureButton" title="Explore data sources and reader components" aria-pressed="false" aria-controls="architectureView">
         Architecture
       </button>
     </div>
@@ -549,6 +549,41 @@
             verified PDF. OCR never supplies specification or claim text.</p>
         </div>
         <div>
+          <h2>Bibliographic data</h2>
+          <p><code>sources.inspect_html</code> reads the English Google Patents page at
+            <code>patents.google.com/patent/{identifier}/en</code>. It checks the publication
+            number against the request before reading the article title, inventors, application
+            number, applicants and filing and publication dates. If applicant fields are absent,
+            the reader labels names taken from a matching “Application filed by” event.
+            For a grant, a linked US application publication event must match a direct association
+            to supply the application publication date. Grant dates come from grant events or,
+            for grants without those events, the grant publication date. Ambiguous dates stay blank.</p>
+        </div>
+        <div>
+          <h2>Related applications</h2>
+          <p><code>google_html.py</code> converts the abstract, description and claims from the
+            same HTML into ordered blocks with source paths, labels and headings. The browser reads
+            the revision’s <code>text</code> JSON and displays the opening cross-reference or
+            related applications section under the bibliography, stopping at the next heading
+            or other content boundary. Without a heading, it accepts only opening paragraphs
+            with explicit relationship language. “View in description” jumps to the source.
+            <code>familyTree.ts</code> matches explicit continuation, continuation-in-part,
+            divisional, benefit and priority phrases in that wording. It attaches “which” to
+            an adjacent filing and resolves three-digit shorthand only when unambiguous.
+            Shared ancestors can appear on multiple paths. Unsupported wording may leave gaps.
+            Expand “Original paragraph” below the tree to verify the source. The reader does
+            not fetch other filings or verify priority rights. An absent drawer does not
+            establish that no related filings exist.</p>
+        </div>
+        <div>
+          <h2>Published PDF</h2>
+          <p>The server requests the publication or grant number from
+            <code>image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/</code> and checks
+            the cover against the edition. The PDF supplies page images, drawing geometry and
+            printed citation evidence. The reader keeps separate text and PDF provenance so
+            readers can compare the structured wording with the published pages.</p>
+        </div>
+        <div>
           <h2>Client rendering</h2>
           <p>React manages pane state, selection and navigation. The text pane renders HTML and
             MathML, the drawings pane displays PNG sheets, and PDF.js renders PDF pages.</p>
@@ -592,11 +627,11 @@
             <h2>Admission policy</h2>
             <p id="policy"></p>
           </div>
-          <button id="pause" disabled>Pause admissions</button>
+          <button id="pause" title="Pause new admissions without signing out existing readers" disabled>Pause admissions</button>
         </div>
         <form id="admissionForm">
           <label>Admission level
-            <select id="level" disabled>
+            <select id="level" title="Choose how new browsers gain access" disabled>
               <option value="0">0 · Unrestricted</option>
               <option value="1">1 · Acknowledgment</option>
               <option value="2">2 · Displayed code</option>
@@ -606,9 +641,9 @@
             </select>
           </label>
           <label id="delayField" hidden>Delay in seconds (1–300)
-            <input type="number" min="1" max="300" required id="delay" />
+            <input type="number" min="1" max="300" required id="delay" title="Set the wait before readers can submit the code" />
           </label>
-          <button class="primary" id="applyLevel" disabled>Apply policy</button>
+          <button class="primary" id="applyLevel" title="Review the new admission policy before applying it" disabled>Apply policy</button>
         </form>
         <p id="levelHint" aria-live="polite"></p>
       </section>
@@ -618,12 +653,12 @@
           <label
             >Private label (optional)<input
               maxlength="80"
-              id="label"
+              id="label" title="Name this invitation for your own records"
               placeholder="e.g. Personal tablet"
               autocomplete="off"
           /></label>
           <label
-            >Link expires in<select id="hours">
+            >Link expires in<select id="hours" title="Choose how long the unused link stays valid">
               <option value="1">1 hour</option>
               <option value="24" selected>24 hours</option>
               <option value="72">3 days</option>
@@ -631,17 +666,17 @@
               <option value="720">30 days</option>
             </select></label
           >
-          <button class="primary" id="create" disabled>Create invitation</button>
+          <button class="primary" id="create" title="Generate a single-use reader invitation" disabled>Create invitation</button>
         </form>
         <div id="result" hidden>
           <strong>Single-use reader link</strong>
           <div class="tools">
-            <input id="link" aria-label="Invitation link" readonly /><button
-              id="copy"
+            <input id="link" title="Select the invitation URL to copy it" aria-label="Invitation link" readonly /><button
+              id="copy" title="Copy this one-time invitation to the clipboard"
               class="primary"
             >
               Copy link</button
-            ><button id="dismiss">Dismiss</button>
+            ><button id="dismiss" title="Hide this link permanently without revoking it">Dismiss</button>
           </div>
           <p id="hint" role="status">Copy it now. The server cannot retrieve this link later.</p>
         </div>
@@ -649,7 +684,7 @@
       <section>
         <div class="row">
           <h2>Invitations &amp; browsers</h2>
-          <select id="filter" aria-label="Filter access records">
+          <select id="filter" title="Show access records by status" aria-label="Filter access records">
             <option value="">All records</option>
             <option>Pending</option>
             <option>Admitted</option>
@@ -702,7 +737,7 @@
       <section>
         <div class="row">
           <h2>Update saved documents</h2>
-          <button id="checkUpdates">Check for updates</button>
+          <button id="checkUpdates" title="Check saved documents for processing updates">Check for updates</button>
         </div>
         <p>
           After a processor upgrade, the reader checks saved text, drawings and citation maps
@@ -723,19 +758,19 @@
         </p>
         <div id="limits">
           <label
-            >Cache limit (GiB)<input id="limit" type="number" min="1" max="100000" required
+            >Cache limit (GiB)<input id="limit" title="Start automatic cleanup above this cache size" type="number" min="1" max="100000" required
           /></label>
           <label
-            >Cleanup target (GiB)<input id="target" type="number" min="1" max="100000" required
+            >Cleanup target (GiB)<input id="target" title="Set the cache size to aim for after cleanup" type="number" min="1" max="100000" required
           /></label>
           <label
-            >Free disk reserve (GiB)<input id="reserve" type="number" min="0" max="100000" required
+            >Free disk reserve (GiB)<input id="reserve" title="Keep this much disk space free" type="number" min="0" max="100000" required
           /></label>
           <label
-            >Keep older revisions (days)<input id="days" type="number" min="1" max="3650" required
+            >Keep older revisions (days)<input id="days" title="Protect older revisions for this many days" type="number" min="1" max="3650" required
           /></label>
         </div>
-        <label><input id="enabled" type="checkbox" />Enable automatic removal for this cache</label>
+        <label><input id="enabled" title="Allow automatic cleanup after saving these limits" type="checkbox" />Enable automatic removal for this cache</label>
         <p>
           Daily maintenance removes unreferenced files and expired revisions. Under pressure, it
           clears analysis first, then removes entire editions in order of least recent use,
@@ -746,8 +781,8 @@
           Limits are checked in the background. Cleanup can break saved links and offline access.
         </p>
         <div class="tools">
-          <button id="simulate">Preview limits</button>
-          <button id="savePolicy" class="primary">Save limits</button>
+          <button id="simulate" title="Estimate what these limits would remove">Preview limits</button>
+          <button id="savePolicy" title="Save the cleanup rules for this cache" class="primary">Save limits</button>
         </div>
         <p role="status" id="automaticStatus"></p>
         <p id="lastCheck"></p>
@@ -758,7 +793,7 @@
           Changes affect everyone using this cache. Preview the impact before removing anything.
         </p>
         <label for="action">What to remove</label>
-        <select id="action">
+        <select id="action" title="Choose which cached data to review for removal">
           <option value="unreferenced">Unreferenced files</option>
           <option value="older">Older revisions of all editions</option>
           <option value="editions">Selected editions and all their revisions</option>
@@ -767,7 +802,7 @@
         <div id="selection" hidden>
           <label for="editionList">Full US edition numbers, separated by spaces or commas</label>
           <input
-            id="editionList"
+            id="editionList" title="Enter full edition numbers separated by spaces or commas"
             autocomplete="off"
             spellcheck="false"
             placeholder="US…B2, US…A1"
@@ -775,12 +810,12 @@
           />
         </div>
         <p id="effect"></p>
-        <button id="analyze">Preview cleanup</button>
+        <button id="analyze" title="Calculate what would be removed without deleting anything">Preview cleanup</button>
         <div id="cleanupPreview" hidden>
           <strong id="estimate"></strong>
           <p id="impact"></p>
-          <button class="danger" id="remove">Confirm removal</button>
-          <button id="cancel">Cancel</button>
+          <button class="danger" id="remove" title="Delete the data listed in this preview">Confirm removal</button>
+          <button id="cancel" title="Discard this preview without removing anything">Cancel</button>
         </div>
         <p role="status" id="cleanupStatus"></p>
       </section>
@@ -802,8 +837,8 @@
     <h2 id="question"></h2>
     <p id="consequence"></p>
     <div class="tools">
-      <button id="decline" autofocus>Cancel</button>
-      <button id="accept" class="primary"></button>
+      <button id="decline" title="Cancel without making changes" autofocus>Cancel</button>
+      <button id="accept" title="Confirm this action" class="primary"></button>
     </div>
   </dialog>
   <script nonce="NONCE">
@@ -828,6 +863,7 @@
       el('question').textContent = question
       el('consequence').textContent = consequence
       el('accept').textContent = action
+      el('accept').title = action + ' as described above'
       dialog.returnValue = ''
       el('decline').onclick = () => dialog.close()
       el('accept').onclick = () => dialog.close('confirmed')
@@ -920,6 +956,7 @@
         const button = document.createElement('button')
         button.className = 'danger'
         button.textContent = item.state === 'Expired' ? 'Remove' : 'Revoke'
+        button.title = item.state === 'Expired' ? 'Remove this expired record' : 'Revoke this link or browser access'
         button.onclick = async () => {
           const action = button.textContent
           if (!(await ask(action + ' access record?', '“' + name + '” (#' + item.id +
@@ -1227,6 +1264,7 @@
       el('storage').textContent = bytes(s.cacheBytes) + ' in cache'
       el('free').textContent = bytes(s.free)
       el('total').textContent = 'of ' + bytes(s.total) + ' total'
+      el('pause').title = s.paused ? 'Restore the previous admission policy' : 'Pause new admissions without signing out existing readers'
       el('pause').textContent = s.paused ? 'Resume admissions' : 'Pause admissions'
       const {level, delay, resume} = s.admission
       el('policy').textContent = 'Live · Level ' + level + ' · ' + descriptions[level] +

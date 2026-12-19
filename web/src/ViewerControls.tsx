@@ -95,6 +95,7 @@ export function ViewerNavigation<T extends Entry>({
           <span>Back</span>
         </button>
         <select
+          title={pages ? 'Choose a PDF page' : 'Choose a figure or drawing sheet'}
           aria-label={pages ? 'Jump to PDF page' : 'Jump to figure or sheet'}
           value={current}
           onChange={(e) => choose(entries[e.currentTarget.selectedIndex])}

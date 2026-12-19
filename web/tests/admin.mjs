@@ -50,7 +50,9 @@ try {
   await p.setViewportSize({ width: 360, height: 800 })
   expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   const reference = p.getByRole('region', { name: 'Subsystem reference' })
-  await expect(reference.getByRole('heading')).toHaveCount(8)
+  await expect(reference.getByRole('heading')).toHaveCount(11)
+  await expect(reference).toContainText('Related applications')
+  await expect(reference).toContainText('sources.inspect_html')
   await expect(reference).toContainText('GET /v1/documents/{edition}/{revision}/{asset}')
   await expect(reference).toContainText('index.sqlite3')
   const deployment = reference.getByRole('heading', { name: 'Deployment' })
@@ -179,32 +181,14 @@ try {
     await expect(p.locator('#policy')).toContainText('Level ' + level)
     if (level === 0) {
       await expect(visitor.getByRole('button', { name: 'Forget this browser' })).toBeVisible()
+      await visitor.evaluate(() => localStorage.setItem('figureLabels:synthetic:1', '2'))
+      const library = visitor.waitForResponse(r => r.url().endsWith('/v1/library'))
       await visitor.reload()
-      const clear = visitor.getByRole('button', { name: 'Clear browsing data' })
-      await expect(clear).toBeVisible()
+      expect((await (await library).json()).unrestricted).toBe(true)
+      await expect(visitor.getByLabel('Library')).toBeAttached()
+      await expect(visitor.getByRole('button', { name: 'Clear browsing data' })).toHaveCount(0)
       await expect(visitor.getByRole('button', { name: 'Forget this browser' })).toHaveCount(0)
-      const credential = async () =>
-        (await visitor.context().cookies()).find(c => c.name === '__Host-reader-visitor')?.value
-      const before = await credential()
-      expect(!!before).toBe(true)
-      await visitor.evaluate(() => {
-        localStorage.setItem('privateLibrary', '[]')
-        localStorage.setItem('lastEdition', 'synthetic')
-        localStorage.setItem('figureLabels:synthetic:1', '2')
-        localStorage.setItem('cited.theme', 'midnight')
-      })
-      await clear.click()
-      await visitor.getByRole('button', { name: 'Cancel' }).click()
-      expect(await visitor.evaluate(() => localStorage.getItem('lastEdition'))).toBe('synthetic')
-      await clear.click()
-      await Promise.all([
-        visitor.waitForEvent('load'),
-        visitor.getByRole('button', { name: 'Clear data' }).click(),
-      ])
-      await expect(clear).toBeVisible()
-      expect(await visitor.evaluate(() => Object.keys(localStorage))).toEqual(['cited.theme'])
-      await expect(visitor.locator('html')).toHaveAttribute('data-theme', 'midnight')
-      expect((await credential()) === before).toBe(true)
+      expect(await visitor.evaluate(() => localStorage.getItem('figureLabels:synthetic:1'))).toBe('2')
     }
     if (level === 3) {
       await visitor.getByRole('button', { name: 'Forget this browser' }).click()

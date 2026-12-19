@@ -287,7 +287,7 @@ function Gallery({
               title="Separate figure numbers with spaces or commas."
             />
           </label>
-          <button>{privateMode ? 'Apply for now' : 'Save locally'}</button>
+          <button title={privateMode ? 'Apply labels for this session' : 'Save figure labels in this browser'}>{privateMode ? 'Apply for now' : 'Save locally'}</button>
           {saveError && (
             <span role="alert">Browser storage unavailable. Labels were not saved.</span>
           )}

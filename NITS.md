@@ -11,7 +11,7 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 
 **Sharing a reading location (R8).** Copy an edition and visible reading positions with [Share](READER.md#share-a-reader-view). Keep access independent of the link.
 
-**Hosted browser controls (R13).** At Level 0 offer Clear browsing data in place of Forget this browser. Verify cancellation and retained access in the [hosted checks](web/tests/admin.mjs).
+**Hosted browser controls (R13).** At Level 0 hide both browser management buttons. Verify retained local data and restricted-mode controls in the [hosted checks](web/tests/admin.mjs).
 
 5. **Cryptic warnings make it difficult to verify a passage or report a bug.** Explain the impact, identify the affected numbers or formatting and include a one-click report for Codex (R12). Tested against US20230008565A1 and a failed lookup with a different document still visible.
 
@@ -30,3 +30,5 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 12. **Claim 4 appears inside claim 3 in US20260386463A1.** Provide separate selection and copying for the reviewed pair and explain the inline boundary with a link to PDF page 29 (R5, R9, R12).
 
 13. **US7417077B2 selection failed at 4:32.** Verified the missing rows on page 7 and tested 4:3 through 5:1 in both directions (R10–R11).
+
+14. **Related filings are buried in the description.** Show recognized relationships as a tree above the collapsible original wording and provide a jump to the original passage. [Regression coverage](web/tests/related.spec.ts).

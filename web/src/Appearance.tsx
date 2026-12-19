@@ -63,7 +63,7 @@ export function Appearance() {
     <>
       <button
         className="appearanceTrigger"
-        title="Appearance"
+        title="Change the theme, PDF and drawing colors"
         aria-label="Appearance"
         popoverTarget="appearance"
       >
@@ -73,6 +73,7 @@ export function Appearance() {
         <div className="appearanceTitle">
           <strong>Appearance</strong>
           <button
+            title="Close appearance settings"
             aria-label="Close appearance"
             popoverTarget="appearance"
             popoverTargetAction="hide"
@@ -82,7 +83,9 @@ export function Appearance() {
         </div>
         <div className="themeGrid" role="group" aria-label="Reader theme">
           {(Object.keys(themes) as (keyof typeof themes)[]).map((id) => (
-            <button key={id} aria-pressed={id === theme.value} onClick={() => theme.change(id)}>
+            <button
+              title={id === 'system' ? 'Follow your device’s light or dark setting' : 'Use the ' + themes[id] + ' theme'}
+              key={id} aria-pressed={id === theme.value} onClick={() => theme.change(id)}>
               {id === 'system' ? (
                 <Monitor />
               ) : (
@@ -105,6 +108,7 @@ export function Appearance() {
             <label key={name}>
               {name}
               <select
+                title={'Change colors for ' + name + ' only'}
                 aria-label={name + ' appearance'}
                 value={setting.value}
                 onChange={(e) => setting.change(e.target.value as keyof typeof treatments)}

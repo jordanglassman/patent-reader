@@ -29,9 +29,9 @@ small {color:#506672}
 <label for="answer">Enter the displayed code</label>
 <code></code>
 <small>Paste is fine. Case doesn’t matter. Valid for 10 minutes.</small>
-<input id="answer" maxlength="64" spellcheck="false" autocapitalize="none">
+<input title="Enter the code displayed above" id="answer" maxlength="64" spellcheck="false" autocapitalize="none">
 </div>
-<button hidden>Enter Cited References</button>
+<button title="Use this one-time invitation on this browser" hidden>Enter Cited References</button>
 </form>
 </main>
 <script nonce="NONCE">
@@ -50,6 +50,7 @@ if (info.level === 0) {
   document.title = heading.textContent = 'Browser forgotten'
   message.textContent = 'Opening the reader again will register this browser automatically.'
   button.type = 'button'
+  button.title = 'Register this browser and open the reader'
   button.textContent = 'Open reader'
   button.hidden = false
   button.onclick = () => location.replace('/')
@@ -60,6 +61,7 @@ if (info.level === 0) {
 } else if (info.level === 1 || challenge) {
   document.title = heading.textContent = 'Reader access'
   message.textContent = 'This browser will be remembered for 90 days after your last visit.'
+  button.title = challenge ? 'Submit the displayed code to open the reader' : 'Remember this browser and open the reader'
   button.textContent = 'Continue'
   if (challenge) {
     document.querySelector('#challenge').hidden = false

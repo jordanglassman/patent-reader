@@ -4,7 +4,7 @@ test('all six themes preserve the reading position and System follows the OS', a
   await page.goto('/')
   await expect(page.locator('.brand')).toContainText('Cited References')
   await expect(page.locator('.brand small')).toHaveText('a better patent reader')
-  await expect(page).toHaveTitle(/Cited References/)
+  await expect(page).toHaveTitle('CR · US 12,500,000 B2')
   await page.getByLabel('Jump to claim').selectOption({ label: 'Claim 12' })
   await expect(page).toHaveURL(/claim-12/)
   const position = page.url()

@@ -33,6 +33,7 @@ test('Random picks an uncached published edition online and leaves a failed numb
   )
   await page.goto('/')
   await expect(page.locator('.bar strong')).toHaveAttribute('title', saved[0])
+  await expect(page.locator('header')).not.toContainText(/Online|Offline/)
   const button = page.getByRole('button', { name: 'Random', exact: true })
   const input = page.getByLabel('Patent number or URL')
   let release!: () => void

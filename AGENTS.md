@@ -15,6 +15,8 @@ Never use employer-linked accounts, sessions, credentials or API keys for this p
 
 ## Engineering conventions
 
+- Give every new or updated reader, admission and admin control a brief, informative hover tooltip using the native title attribute. Describe the next action, update the tip when behavior or state changes, and preserve accessible names and keyboard use. Cover dynamic controls too. Run the tooltip regression tests when controls change.
+
 - Keep provider adapters, parsing, document model, storage, PDF geometry, citation alignment, API and reader independently testable. Keep provider markup out of UI components and HTTP handlers out of parsers.
 - Prefer maintained, well-established libraries. Patent Reader must remain open source. Check license compatibility, dependencies and maintenance before adoption. Record consequential tradeoffs in the architecture.
 - For the proposed stack, use strict TypeScript, PascalCase components, camelCase functions and typed Python with snake_case functions. Validate external data at boundaries. Define one versioned API contract and test client compatibility.
