@@ -37,6 +37,8 @@ const reviewed = new Map<string, [number, string]>([
   ['fa3b6b1b8c85530032b768d58b06a46169099bcfdbb82a78bd0af573647c1cad', [2, '1 2 3 4 5 6 7 8 9 10 11']],
   // US20260384463A1
   ['46857a7bc8a4728ed9be48510e9b055d6a1044d73d09ac0a49e7fdaca7c27ef7', [2, '1 2 3']],
+  // US20260384463A1 hosted PDF, identical page 2–4 PNG and pixel hashes.
+  ['8cb87e16f7ab029d3164784439db56dca38914da07375ea57245005fb389d651', [2, '1 2 3']],
   // US20260100000A1
   [
     'd374fe796640f0399f4423d25c9fa100c67b443c150398f9009f4463eeb24a54',

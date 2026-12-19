@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { reviewedFigures } from '../src/figureLabels'
 
 test('single sheet, click advance, direct jumps, fitting and pane layouts', async ({ page }) => {
   await page.goto('/')
@@ -432,4 +433,16 @@ test('US20260384463A1 page link recognizes the cover flowchart as Fig. 1', async
   await viewer.getByTitle('Next Sheet').click()
   await expect(viewer.locator('option:checked')).toHaveText('Fig. 2 · p. 3')
   await expect(viewer.locator('.coverBadge')).toHaveCount(0)
+})
+
+
+test('both reviewed US20260384463A1 captures identify the same three figures', () => {
+  for (const digest of [
+    '46857a7bc8a4728ed9be48510e9b055d6a1044d73d09ac0a49e7fdaca7c27ef7',
+    '8cb87e16f7ab029d3164784439db56dca38914da07375ea57245005fb389d651',
+  ]) {
+    expect([1, 2, 3, 4, 5].map((page) => reviewedFigures(digest, page))).toEqual([
+      [], ['1'], ['2'], ['3'], [],
+    ])
+  }
 })
