@@ -60,7 +60,11 @@ function linearMath(node: Element): string {
   }
 }
 
-export function formats(range: Range, selectedText?: string) {
+export function formats(
+  range: Range,
+  selectedText?: string,
+  suffix?: { citation: string; quotes: boolean; href?: string },
+) {
   const box = document.createElement('div')
   box.append(range.cloneContents())
   // cloneContents omits the common ancestor. Keep inline formatting even
@@ -96,6 +100,30 @@ export function formats(range: Range, selectedText?: string) {
     n.removeAttribute('id')
     n.removeAttribute('class')
   })
+  if (suffix && selectedText !== undefined) {
+    const { citation, quotes, href } = suffix
+    const reference = document.createElement(href ? 'a' : 'span')
+    reference.textContent = citation
+    if (href) reference.setAttribute('href', href)
+    // Keep quotation marks on the same line as the text when the cloned
+    // selection spans multiple paragraphs or claim parts.
+    const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT)
+    let first: Element | undefined
+    let last: Element | undefined
+    while (walker.nextNode()) {
+      const node = walker.currentNode
+      if (!node.textContent?.trim()) continue
+      last = node.parentElement?.closest('div,p,li,pre') ?? box
+      first ??= last
+    }
+    if (quotes) (first ?? box).prepend('“')
+    const end = last ?? box
+    end.append(quotes ? '” (' : ' (', reference, ').')
+    return {
+      html: box.outerHTML,
+      plain: (quotes ? '“' + selectedText + '”' : selectedText) + ' (' + citation + ').',
+    }
+  }
   const html = box.outerHTML
   if (selectedText !== undefined) return { html, plain: selectedText }
   for (const n of box.querySelectorAll('math')) {

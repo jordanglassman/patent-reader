@@ -1,3 +1,4 @@
+import { CopyWithCitation } from './CopyWithCitation'
 import { ClaimTree } from './ClaimTree'
 import { FamilyDiagram } from './FamilyDiagram'
 import { relatedApplications } from './relatedApplications'
@@ -296,10 +297,12 @@ export function TextPane({
   doc,
   tree,
   guide,
+  index,
 }: {
   doc: Manifest
   tree?: DocumentTree
   guide?: Index
+  index?: Index
 }) {
   const { root: pane, remember } = useAnchor('h1,h2,h3,.paragraph,.claim,.table')
   const sections = tree?.sections ?? []
@@ -427,6 +430,7 @@ export function TextPane({
           </Fragment>
         ))}
         <span className="grow" />
+        {tree && <CopyWithCitation tree={tree} anchors={anchors.byId} index={index} notify={setFeedback} />}
         <button title={'Text size · ' + (size === 22 ? 'Reset to 16 px' : 'Increase to ' + (size + 2) + ' px')} onClick={() => setSize(size === 22 ? 16 : size + 2)}>
           Aa
         </button>

@@ -24,6 +24,10 @@ The reader builds issue reports locally from the versioned manifest and text dia
 
 [M5 selection and copying](web/src/clipboard.ts) uses the browser’s selected range for completed mouse gestures and a separate whole-target range for button actions. Programmatic selections cannot trigger automatic copying. A detached copy removes control elements and internal identifiers. Rich HTML retains MathML and semantic elements. The plain-text path converts math to a linear form and uses browser layout to extract paragraph breaks and table separators. Clipboard writes stay in the browser. The manual copy handler applies only to an unchanged reader-selected range.
 
+### Copy with citation
+
+The reader resolves the selected DOM range against the current edition’s Folio index or unique numbered text anchors. Reject conflicting labels, gaps, intervening headings and missing coordinates. Reuse clipboard formatting and append the citation using DOM text nodes. Optional rich links use the reader origin and edition plus the printed range or first text anchor. Exclude unrelated view state, approximate links and private links. Store only formatting booleans under `citedCopy.v1` in regular tabs.
+
 ### Printed citation links
 
 [Reader links](web/src/readerLink.ts) accept a single compact `cite` fragment parameter. It takes precedence over text and PDF page positions. The reader holds it during pane initialization and [Folio](web/src/folio/CitationBar.tsx) resolves it once the current edition’s index is ready. The same checks apply to manual lookups and incoming links. No stored mapping, quoted passage or new HTTP endpoint is needed. The current view retains a high-confidence lookup until navigation changes the position. A manual selection exposes an explicit sharing action without adding its coordinates to browser history. Private workspaces have no link context.

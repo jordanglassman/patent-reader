@@ -144,7 +144,7 @@ function Workspace({ doc, tree }: { doc: Manifest; tree?: DocumentTree }) {
                 </div>
                 {i === 0 ? (
                   <FigureContext.Provider value={{ links: figures.links, jump }}>
-                    <TextPane doc={doc} tree={tree} guide={guide ? index : undefined} />
+                    <TextPane doc={doc} tree={tree} index={index} guide={guide ? index : undefined} />
                   </FigureContext.Provider>
                 ) : i === 1 ? (
                   <Drawings doc={doc} figures={figures} request={request} />

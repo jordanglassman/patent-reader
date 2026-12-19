@@ -44,3 +44,5 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 19. **US20260384463A1 missed the representative flowchart.** Allow a large cover separator beginning just above the usual search window. Visually checked Fig. 1, Fig. 2 and Fig. 3 on PDF pages 2–4 respectively. [Matcher tests](test_representative.py) and [drawing navigation tests](web/tests/drawings.spec.ts).
 
 20. **Drawing and PDF navigation stopped at the ends.** Wrap in both directions and let the selected last number or a click on the last figure or page return to the first. [Browser regressions](web/tests/wrap.spec.ts).
+
+21. **Cited selections can end at the start of the next paragraph.** Exclude an empty endpoint from the cited range and reject selections spanning unnumbered headings. [Clipboard regressions](web/tests/citedCopy.spec.ts).

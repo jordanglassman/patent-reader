@@ -895,3 +895,74 @@ header.privateHeader {
   padding: 8px 12px;
   font-size: 12px;
 }
+
+.citedCopy {
+  display: flex;
+  align-items: center;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--accent);
+}
+.tabs .citedCopy button {
+  height: 30px;
+  text-transform: none;
+  font: inherit;
+  font-weight: 550;
+}
+.citedCopy button + button {
+  border-left: 1px solid var(--line);
+}
+#citationOptions {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 14px;
+  width: min(254px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel, white);
+  color: var(--ink, #213642);
+  box-shadow: 0 8px 26px #0002;
+  font-size: 14px;
+}
+#citationOptions label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  cursor: pointer;
+}
+#citationOptions input { accent-color: var(--accent); }
+#citationOptions small { color: var(--muted, #506672); }
+.pane .reuseStatus:not(:empty) {
+  white-space: normal;
+  width: max-content;
+  max-width: 95%;
+}
+.tabs {
+  container: text-tools / inline-size;
+}
+.tabs > :not(.grow) {
+  flex-shrink: 0;
+}
+.citedCopy button:first-child svg {
+  display: none;
+}
+@media (max-width: 1050px) {
+  .tabs {
+    padding-inline: 4px;
+  }
+}
+@container text-tools (max-width: 625px) {
+  .citedCopy button:first-child span {
+    display: none;
+  }
+  .citedCopy button:first-child svg {
+    display: block;
+  }
+  .tabs > button {
+    padding-inline: 3px;
+  }
+}

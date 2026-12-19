@@ -46,6 +46,14 @@ One copy provides plain text and formatted HTML. The receiving editor chooses th
 
 If only plain text can be written, the reader warns that formatting was lost. If clipboard access fails, it selects the target for manual copying with ⌘C or Ctrl+C. The clipboard warning also offers **Copy bug report**.
 
+### Copy with citation
+
+Highlight a passage and choose **Copy with citation** in the text toolbar (the quotation mark icon in narrow panes). This replaces the ordinary copy with the selected text in quotation marks followed by a citation. For example, a grant citation looks like (U.S. Patent No. 12,500,000, col. 1, l. 20). A published application citation looks like (U.S. Patent Application Publication No. 2004/0000001, ¶ [0001]).
+
+Open the arrow beside the button to change quotation marks, include a kind code such as B2 or A1, hyperlink the citation, or use compact wording. Only quotation marks start enabled. The browser remembers these choices locally. Private tabs start with defaults, keep changes in memory and disable links.
+
+Rich text links open the cited lines, abstract, or first paragraph or claim of a range. Plain text contains no URL. Approximate lines require confirmation, retain ≈ and omit the link. If the reader cannot identify a reliable location, the button leaves the clipboard alone. Try a narrower selection or check the PDF.
+
 ## Build and restart
 
 Use the [Python setup](LOCAL_API.md) and Node.js 24. Run these commands from the repository root. The Vite build includes the PDF.js worker, image decoders and fonts. FastAPI serves the build on the same loopback origin. Restart after the first build.
