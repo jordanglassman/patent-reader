@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ReaderLink, pinpoint } from '../readerLink'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { Copy } from 'lucide-react'
 import { HelpButton, MarginLegend, UsageHelp } from './CitationHelp'
@@ -20,6 +21,8 @@ type Props = {
   show: (marks: Mark[], openPdf?: boolean) => void
 }
 export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, revealText }: Props) {
+  const link = useContext(ReaderLink)
+  const [manual, setManual] = useState('')
   const [autoOpenPdf, setAutoOpenPdf] = useState(false)
   const [status, setStatus] = useState('Checking printed lines…')
   const coverage = useMemo(() => {
@@ -38,7 +41,7 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
   }, [index])
   const [result, setResult] = useState('')
   const [note, setNote] = useState('')
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(link?.requested ?? '')
   const lookupSelection = useRef<Range | null>(null)
   const pendingSelection = useRef<Range | null>(null)
   // Wait for hidden panes to open, but finish transferring focus in the
@@ -57,9 +60,11 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
       if (lookupSelection.current !== range || !el?.isConnected) return
       const first = range.getClientRects()[0]
       if (first) el.scrollTop += first.top - el.getBoundingClientRect().top - 50
+      link?.pin(result.startsWith('≈') ? '' : pinpoint(result), el.scrollTop)
     })
   })
   useEffect(() => {
+    if (pdf === null && link?.pending()) link.pin('')
     if (!pdf) return
     const controller = new AbortController()
     loadIndex(doc, pdf, controller.signal)
@@ -68,10 +73,12 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
         setIndex(data)
       })
       .catch((e) => {
-        if (!controller.signal.aborted) setStatus(e.message || 'Mapping unavailable.')
+        if (controller.signal.aborted) return
+        if (link?.pending()) link.pin('')
+        setStatus(e.message || 'Mapping unavailable.')
       })
     return () => controller.abort()
-  }, [doc, pdf, setIndex])
+  }, [doc, pdf, setIndex, link])
   useEffect(() => {
     if (!index) return
     const ready = index
@@ -84,6 +91,8 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
       if (range === lookupSelection.current) return
       if (!document.querySelector('article')?.contains(range.commonAncestorContainer)) return
       lookupSelection.current = null
+      link?.pin('')
+      setManual('')
       const [a, b] = offsets(ready, range)
       const citation = a == null || b == null ? unavailable : cite(ready.text, ready.map, a, b)
       CSS.highlights?.delete('folio')
@@ -97,9 +106,15 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
       document.removeEventListener('selectionchange', select)
       CSS.highlights?.delete('folio')
     }
-  }, [index, show])
+  }, [index, show, link])
+  useEffect(() => {
+    const requested = link?.pending()
+    if (index && requested) jump(requested, false)
+  }, [index, link])
   function jump(value: string, openPdf = autoOpenPdf) {
     if (!index) return
+    setManual('')
+    link?.pin('')
     const selection = getSelection()
     if (selection?.rangeCount && selection.getRangeAt(0) === lookupSelection.current)
       selection.removeAllRanges()
@@ -215,7 +230,46 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
           >
             <Copy />
           </button>
-          <button title="Open the PDF and highlight this citation" onClick={() => jump(result, true)}>Show in PDF</button>
+          {link && !result.startsWith('≈') && (
+            <button
+              title="Copy a link to the full printed lines of this citation"
+              onClick={async () => {
+                const url = link.url(pinpoint(result))
+                try {
+                  await navigator.clipboard.writeText(url)
+                  setManual('')
+                  setNote('Citation link copied.')
+                } catch {
+                  setManual(url)
+                  setNote('Clipboard blocked. Press ⌘C or Ctrl+C.')
+                }
+              }}
+            >
+              Share citation
+            </button>
+          )}
+          {manual && (
+            <input
+              aria-label="Citation link to copy"
+              title="Press Ctrl+C or ⌘C to copy the citation link, or Escape to close"
+              readOnly
+              autoFocus
+              value={manual}
+              onFocus={(e) => e.currentTarget.select()}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  setManual('')
+                  setNote('')
+                }
+              }}
+            />
+          )}
+          <button
+            title="Open the PDF and highlight this citation"
+            onClick={() => jump(result, true)}
+          >
+            Show in PDF
+          </button>
         </>
       )}
       <span aria-live="polite">{note}</span>

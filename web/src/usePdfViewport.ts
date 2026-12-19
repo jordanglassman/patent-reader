@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
-import { limitZoom, wheelZoom, useRotations } from './ViewerControls'
+import { adjacentIndex, limitZoom, wheelZoom, useRotations } from './ViewerControls'
 import type { Mark } from './folio/reader'
 
 // Keep a point on a PDF page aligned with a point in the pane. Fractions
@@ -40,6 +40,9 @@ export function usePdfViewport(count: number, marks: Mark[]) {
     el.scrollLeft += rect.left + rect.width * a.x - pane.left - el.clientWidth * a.u
     el.scrollTop += rect.top + rect.height * a.y - pane.top - el.clientHeight * a.v
     remember()
+  }
+  function step(delta: -1 | 1, from = current) {
+    if (count > 1) go(adjacentIndex(from - 1, delta, count) + 1)
   }
   function go(page: number) {
     if (!Number.isInteger(page) || page < 1 || page > count) return
@@ -155,6 +158,7 @@ export function usePdfViewport(count: number, marks: Mark[]) {
     root,
     current,
     go,
+    step,
     fit,
     view,
     remember,
@@ -169,7 +173,7 @@ export function usePdfViewport(count: number, marks: Mark[]) {
       onPointerMove: move,
       onClick: (e: React.MouseEvent<HTMLDivElement>) => {
         if (!drag.current.moved && !e.currentTarget.querySelector('.pageFailure'))
-          go(Number(e.currentTarget.dataset.page) + 1)
+          step(1, Number(e.currentTarget.dataset.page))
       },
     },
   }

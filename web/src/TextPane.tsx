@@ -335,7 +335,7 @@ export function TextPane({
     remember()
     const name = anchors.byId.get(id)
     jumped.current = name ? pane.current?.scrollTop : undefined
-    if (name) link?.update({ text: name })
+    if (name) link?.moveText(name)
   }
   useLayoutEffect(() => {
     const id = anchors.byName.get(link?.initial.text ?? '')
@@ -448,7 +448,7 @@ export function TextPane({
             jumped.current = undefined
             const id = item?.closest('.claim')?.id || item?.id
             const section = item?.closest('section')?.id
-            link.update({ text: anchors.byId.get(id || '') ?? anchors.byId.get(section || '') ?? '' })
+            link.moveText(anchors.byId.get(id || '') ?? anchors.byId.get(section || '') ?? '', e.currentTarget.scrollTop)
           }
           const top = e.currentTarget.getBoundingClientRect().top + 36
           const at = sections.filter(

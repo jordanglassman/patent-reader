@@ -128,7 +128,7 @@ export function Pages({
   const [pdf, setPdf] = useState<PDFDocumentProxy>()
   const [error, setError] = useState<Issue>()
   const count = pdf?.numPages ?? 0
-  const { root, current, go, fit, view, zoomBy, remember, turns, rotatePage, paperEvents } =
+  const { root, current, go, step, fit, view, zoomBy, remember, turns, rotatePage, paperEvents } =
     usePdfViewport(count, marks)
   const link = useContext(ReaderLink)
   useEffect(() => {
@@ -196,7 +196,7 @@ export function Pages({
         if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
           e.preventDefault()
-          go(current + (e.key === 'ArrowRight' ? 1 : -1))
+          step(e.key === 'ArrowRight' ? 1 : -1)
         }
       }}
     >
@@ -277,7 +277,10 @@ export function Pages({
               className="paper"
               data-page={page}
               {...paperEvents}
-              title={(page < count ? 'Click to advance · ' : '') + 'Scroll to zoom · Drag to pan'}
+              title={
+                (count === 1 ? '' : page === count ? 'Click to wrap to Page 1 · ' : 'Click to advance · ') +
+                'Scroll to zoom · Drag to pan'
+              }
             >
               <div className="rotatedContent" style={{ rotate: (turns[page] ?? 0) * 90 + 'deg' }}>
                 <PdfPage doc={doc} pdf={pdf!} page={page} />
@@ -303,8 +306,7 @@ export function Pages({
           rotate={rotatePage}
           entries={entries}
           current={String(current)}
-          previous={current > 1 ? () => go(current - 1) : undefined}
-          next={current < count ? () => go(current + 1) : undefined}
+          step={step}
           choose={(item) => go(item.page)}
         />
       )}

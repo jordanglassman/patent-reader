@@ -77,8 +77,8 @@ def test_dense_page_and_conflicting_sheet_counts(tmp_path, monkeypatch):
 def test_us20250213434a1_offline_upgrade(tmp_path):
     pdf, source = (ROOT/PDF).read_bytes(), (ROOT/HTML).read_bytes()
     assert digest(pdf) == PDF and digest(source) == HTML
-    images, warning = sources.sheets(pdf)
-    assert not images and warning
+    images, warning, absent = sources.sheets(pdf)
+    assert not images and warning and not absent
     cache = Cache(tmp_path)
     edition, metadata = sources.inspect_html(source, EDITION)
     assert edition == EDITION

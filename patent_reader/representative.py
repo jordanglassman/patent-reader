@@ -13,7 +13,7 @@ from scipy.ndimage import gaussian_filter
 from .cache import Cache
 from .pdf_pages import render_page
 
-VERSION = 'cover-art-1'
+VERSION = 'cover-art-2'
 HEIGHT, WIDTH = 128, 96
 _worker = Lock()
 
@@ -25,8 +25,13 @@ def cover_art(image: Image.Image) -> Image.Image | None:
     ink = np.asarray(image) < 160
     height, width = ink.shape
     rows = np.flatnonzero(ink.sum(axis=1) > 1)
-    gaps = [(b-a, b) for a, b in zip(rows, rows[1:])
-            if .37*height < a < .75*height and b < .8*height and b-a > 5]
+    gaps = []
+    for a, b in zip(rows, rows[1:]):
+        # A short abstract can end above the usual search window. Require
+        # a wide separator reaching well into the illustration area there.
+        short = .30*height < a <= .37*height and b > .45*height and b-a > .10*height
+        if b < .80*height and (short or (.37*height < a < .75*height and b-a > 5)):
+            gaps.append((b-a, b))
     if not gaps:
         return None
     _, top = max(gaps)

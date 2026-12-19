@@ -46,6 +46,10 @@ export function UsageHelp() {
         and line numbers. Use <b>Copy citation</b> to copy the reference.
       </p>
       <p>
+        <b>Share citation.</b> In a regular tab, copy a link to the full printed lines of a
+        high-confidence match. The recipient’s reader checks the match again.
+      </p>
+      <p>
         <b>Approximate citations.</b> If the line number falls between two rows, Folio shows both.
         Copied references keep the ≈ symbol.
       </p>

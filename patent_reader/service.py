@@ -8,14 +8,17 @@ from threading import Lock
 import httpx
 from lxml import etree
 
-from . import google_html, historical, paragraph_labels, sources, unnumbered
+from . import google_html, historical, no_drawings, paragraph_labels, sources, unnumbered
 from .cache import Cache
 from .folio_fonts import digit_version
 
 DRAWING_VERSION = 'scanned-pages-1'
-# RETRIEVAL.md documents the six-page visual review. Never infer absence
+# RETRIEVAL.md documents the full-PDF visual reviews. Never infer absence
 # from a zero count, or carry this decision over to a changed PDF.
-NO_SHEETS = {'9577f7b32731e13063843ba426cf4dca32ef206aa47b9e7538129211b4dad94f': 'US20010000001A1'}
+NO_SHEETS = {
+    '9577f7b32731e13063843ba426cf4dca32ef206aa47b9e7538129211b4dad94f': 'US20010000001A1',
+    '40a4583aedb8ff3fc2ec930ba3f481224bdbae8c953d3b1ff2f1162b03fc7693': 'US7067468B2',
+}
 FAILURES = (ValueError, OSError, subprocess.SubprocessError, httpx.HTTPError, etree.LxmlError)
 
 
@@ -174,7 +177,12 @@ class Reader:
         if corroborate:
             candidate_version += f':{unnumbered.VERSION}:{source}'
 
+        check_absence = bool(source and edition.endswith(('B1', 'B2')))
+        absence_version = f'{candidate_version}:{no_drawings.VERSION}:{source}'
+
         def sheet_version(sheets: list[dict], warning: str) -> str:
+            if not sheets and check_absence:
+                return absence_version
             if warning or (corroborate and any(s['printed'] is None for s in sheets)):
                 return candidate_version
             return version
@@ -189,7 +197,12 @@ class Reader:
             if corroborate:
                 verify_single = partial(unnumbered.verify, edition=edition, published=published,
                                         source=self.cache.read(source) or b'')
-            images, warning = sources.sheets(data, verify_single=verify_single)
+            verify_absent = None
+            if check_absence:
+                verify_absent = partial(no_drawings.verify, edition=edition,
+                                        source=self.cache.read(source) or b'')
+            images, warning, absent = sources.sheets(
+                data, verify_single=verify_single, verify_absent=verify_absent)
         except FAILURES as exc:
             errors['drawings'] = type(exc).__name__
             if not valid:
@@ -200,6 +213,8 @@ class Reader:
         sheets = [dict(page=s['page'], printed=s['printed'], sha256=self.cache.put(s['data']))
                   for s in images]
         record['drawings'] = dict(version=sheet_version(sheets, warning), warning=warning, sheets=sheets)
+        if absent and not sheets and not warning:
+            record['drawings']['confirmed_absent'] = True
 
     @staticmethod
     def status(record: dict) -> dict:

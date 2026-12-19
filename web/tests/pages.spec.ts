@@ -38,7 +38,7 @@ test('PDF pans at fit and zoom, anchors the wheel and advances only on click', a
   await expect(number).toHaveValue('2')
   await pdf.getByTitle('Previous Page').click()
   await expect(number).toHaveValue('1')
-  await expect(pdf.getByTitle('Previous Page')).toBeDisabled()
+  await expect(pdf.getByTitle('Previous Page')).toHaveAttribute('title', /Wrap to Page 26/)
   await page.evaluate(() => Object.defineProperty(document, 'hasFocus', { value: () => false }))
   expect(
     await first.evaluate((el) =>
@@ -54,7 +54,7 @@ test('PDF navigation and Fit follow the page through three, two and one pane', a
   const pdf = page.getByRole('region', { name: 'PDF' })
   const number = pdf.getByLabel('Page number')
   await pdf.getByLabel('Jump to PDF page').selectOption('26')
-  await expect(pdf.getByRole('button', { name: 'Next Page', exact: true })).toBeDisabled()
+  await expect(pdf.getByTitle('Next Page')).toHaveAttribute('title', /Wrap to Page 1/)
   await pdf.getByRole('button', { name: 'Page 23', exact: true }).click()
   await pdf.getByRole('button', { name: 'Next Page', exact: true }).click()
   await expect(number).toHaveValue('24')

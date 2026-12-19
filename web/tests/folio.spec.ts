@@ -166,6 +166,8 @@ test('selecting a word gives its citation without opening PDF and can copy just 
   })
   await expect(page.locator('.folio output')).toHaveText('col. 1, l. 20')
   await expect(page.getByRole('region', { name: 'PDF' })).toBeHidden()
+  await page.getByRole('button', { name: 'Share citation' }).click()
+  expect(await page.evaluate(() => (window as any).citation)).toContain('#US12500000B2?cite=1:20')
   await page.getByTitle('Copy citation').click()
   expect(await page.evaluate(() => (window as any).citation)).toBe('col. 1, l. 20')
   await page.getByRole('button', { name: 'Show in PDF' }).click()
@@ -363,6 +365,8 @@ test('US8429346B1 page 9 distinguishes approximate positions from gaps', async (
     throw Error('Missing disputed passage')
   })
   await expect(page.locator('.folio output')).toHaveText('≈ col. 2, l. 15')
+  await expect(page.getByRole('button', { name: 'Share citation' })).toHaveCount(0)
+  await expect(page).not.toHaveURL(/cite=/)
   await expect(page.locator('.marginGuide [data-column="2"][data-line="15"]')).toHaveAttribute(
     'data-approximate',
     'true',

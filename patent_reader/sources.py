@@ -265,11 +265,12 @@ def verify_pdf(data: bytes, key: str, publication_date: str | None = None) -> st
     return cover_edition(band, key, publication_date)
 
 
-def sheets(data: bytes, *, verify_single: Callable[[Path, Path], bool] | None = None) -> tuple[list[dict], str]:
+def sheets(data: bytes, *, verify_single: Callable[[Path, Path], bool] | None = None,
+           verify_absent: Callable[[list[Path]], bool] | None = None) -> tuple[list[dict], str, bool]:
     with TemporaryDirectory() as tmp:
         pdf = Path(tmp) / 'source.pdf'
         pdf.write_bytes(data)
         folder = Path(tmp) / 'images'
-        index = extract(pdf, folder, verify_single=verify_single)
+        index = extract(pdf, folder, verify_single=verify_single, verify_absent=verify_absent)
         return [dict(page=s['page'], printed=s['printed'], data=(folder/s['file']).read_bytes())
-                for s in index['sheets']], index['warning']
+                for s in index['sheets']], index['warning'], index.get('confirmed_absent', False)

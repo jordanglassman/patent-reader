@@ -34,3 +34,13 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 14. **Related filings are buried in the description.** Show recognized relationships as a tree above the collapsible original wording and provide a jump to the original passage. [Regression coverage](web/tests/related.spec.ts).
 
 15. **Claim relationships require jumping back and forth.** Show a collapsible dependency tree above the claim text with direct links to each source claim. [Regression coverage](web/tests/claimTree.spec.ts).
+
+16. **Sharing a passage requires separate navigation instructions.** Use Share citation to reopen high-confidence printed lines in the same edition. [Regression coverage](web/tests/pinpoint.spec.ts).
+
+17. **US7067468B2 reported an unverified drawing sequence.** The cover says “26 Claims, No Drawings”. [Full PDF review](RETRIEVAL.md#us7067468b2-drawing-review--2026-12-19) confirms absence for the exact saved PDF. Other artifacts still require independent evidence.
+
+18. **Other grants with explicit “No Drawings” declarations can trigger unnecessary review.** [Automatic recognition](patent_reader/no_drawings.py) requires corroboration from both artifacts and retains the warning if any check fails.
+
+19. **US20260384463A1 missed the representative flowchart.** Allow a large cover separator beginning just above the usual search window. Visually checked Fig. 1, Fig. 2 and Fig. 3 on PDF pages 2–4 respectively. [Matcher tests](test_representative.py) and [drawing navigation tests](web/tests/drawings.spec.ts).
+
+20. **Drawing and PDF navigation stopped at the ends.** Wrap in both directions and let the selected last number or a click on the last figure or page return to the first. [Browser regressions](web/tests/wrap.spec.ts).

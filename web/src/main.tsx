@@ -48,6 +48,10 @@ function Workspace({ doc, tree }: { doc: Manifest; tree?: DocumentTree }) {
     return [0, 1]
   })
   useEffect(() => link?.update({}, visible), [link, visible])
+  const supportsCitations = tree && doc.pdf && /^US\d+(?:A|B[12])$/.test(doc.edition)
+  useEffect(() => {
+    if (!supportsCitations && link?.pending()) link.pin('')
+  }, [supportsCitations, link])
   const figures = useFigures(doc)
   const [request, setRequest] = useState<{ item: Target }>()
   function jump(item: Target) {
@@ -104,7 +108,9 @@ function Workspace({ doc, tree }: { doc: Manifest; tree?: DocumentTree }) {
           })}
         </div>
       </div>
-      {tree && doc.pdf && /^US\d+(?:A|B[12])$/.test(doc.edition) && (
+      {link?.invalidCitation && <span className="previewLabel" role="alert">Invalid citation link. Check the column and line range.</span>}
+      {link?.requested && !supportsCitations && <span className="previewLabel" role="alert">Printed citations are unavailable for this edition.</span>}
+      {supportsCitations && (
         <Citations
           doc={doc}
           pdf={pdf}

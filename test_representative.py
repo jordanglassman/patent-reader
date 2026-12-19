@@ -55,6 +55,7 @@ def test_synthetic_cover_match_cache_and_ambiguity(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize('edition,sha,page', [
+    ('US20260384463A1', '46857a7bc8a4728ed9be48510e9b055d6a1044d73d09ac0a49e7fdaca7c27ef7', 2),
     ('US12500000B2', 'b9f5b95efd9fbafb07c6f932871386c182755c78c7cbc4081d9edf54b300a4b7', 4),
     ('US8326735B2', 'cfb95f832eca55a0b74560f39b581eaa959e05d99c7202803d2a5204fb90100e', 7),
     ('US8429346B1', '51e2f7e3c12ad1931e2255f76c42d0feb209e85e456a9b387ef6a30e20a31d4d', 4),
@@ -69,3 +70,14 @@ def test_reviewed_cover_art(edition, sha, page):
     if not record or record.get('pdf', {}).get('sha256') != sha:
         pytest.skip('Reviewed edition unavailable')
     assert rep.locate(cache, record)['page'] == page
+
+
+def test_synthetic_short_front_matter_requires_clear_separation() -> None:
+    cover = Image.new('L', (480, 640), 255)
+    draw = ImageDraw.Draw(cover)
+    draw.rectangle((40, 30, 440, 230), fill=0)
+    draw.rectangle((60, 320, 420, 520), fill=0)
+    assert rep.cover_art(cover).size == (361, 201)
+    # A small break between lines of front matter is insufficient.
+    draw.rectangle((60, 240, 420, 320), fill=0)
+    assert rep.cover_art(cover) is None

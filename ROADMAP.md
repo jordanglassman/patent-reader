@@ -6,6 +6,8 @@ Documentation review precedes engineering. Each milestone ends with reproducible
 
 **In progress.** [Pass one findings and remaining checks](RETRIEVAL.md). Automatic drawing extraction matched all 208 manually identified sheets on the development sample. Five records require review under the detector rules. On [50 unseen grants](RETRIEVAL.md#independent-drawing-test--50-additional-us-grants), 46 matched exactly. After [drawing fixes](RETRIEVAL.md#drawing-fixes-and-regression-results), all 74 reference sets match. Validate on new documents. The [structured text audit](RETRIEVAL.md#structured-text-audit) identified grouped cancelled claims and list-based paragraph labels. The [text fidelity review](RETRIEVAL.md#text-fidelity-review--24-records) covers sampled equations, tables, chemical notation, paragraph markers and claim boundaries. The [XML investigation](XML.md) verified two third-party samples and identified a correction certificate affecting a claim. Authenticated USPTO XML testing is deferred. The [first passage comparison](RETRIEVAL.md#passage-comparison--december-12-snapshot) matched 68 of 72 excerpts. Four historical grants lack structured claims, including two with failed passage checks. Retain these gaps in the report and repeat retrieval on two distinct later days.
 
+- [x] [Automatic No Drawings checks](test_no_drawings.py) replay US7067468B2 without its manual exception. Reject mismatched identities, counts, figure evidence, OCR disagreements, sheet candidates and gaps in printed column pairs.
+- [ ] Validate additional cover layouts and unseen grants before expanding automatic absence recognition.
 - Freeze a manifest of at least 24 real US documents with at least six each from recent application publications, recent grants, older grants without paragraph numbers and earlier application publications. Record date windows. Include complex markup, multi-sheet drawings, a verified drawing-free case if available and image-only PDFs. Include a historical grant and verify that its age never prevents retrieval attempts. Record unavailable artifacts separately from failed requests. Add separate malformed and ambiguous input controls.
 - Manually verify expected identity, metadata, section and claim counts, drawing sheets and PDF page counts against published records. Record reference locations and flag anything that cannot be verified.
 - Test the [candidate sources](ARCHITECTURE.md) independently from the intended local environment. Run three uncached passes on separate days within permitted limits. Exercise all three input forms. Record date, provider, authentication prerequisites, request outcome, elapsed time, bytes, digest, retries and fallback per artifact. Exclude secrets.
@@ -30,6 +32,8 @@ Documentation review precedes engineering. Each milestone ends with reproducible
 - Simulate interrupted writes, corruption and a failed drawing request. Verify no broken revision appears complete, retries recover missing assets and processor version changes rebuild affected outputs.
 
 ## M4 — Working reader (R3, R5, R7–R8)
+
+- [x] Verify [wraparound navigation](web/tests/wrap.spec.ts) for drawings and PDF pages using selected final numbers, clicks, Back, Next and arrow keys. Check shared sheets, position links and single-item controls.
 
 - [x] Verify claim tree navigation, grouped cancellations, multiple references and conflicting links in [claim tree tests](web/tests/claimTree.spec.ts).
 - [x] Check the Related applications tree and collapsed source paragraphs against saved grants and publications, including unheaded opening priority statements and section boundaries. See [browser tests](web/tests/related.spec.ts).
@@ -71,6 +75,8 @@ Documentation review precedes engineering. Each milestone ends with reproducible
 - Test both directions on held-out examples including column breaks, page transitions, hyphenation, repeated text and rotated or scanned pages. Verify printed labels, HTML spans and PDF highlights after zoom and resize.
 - Test a partially mapped document in both directions. Verify separate usage and coverage panels by mouse and keyboard. Compare the gap count with the marked passages and the sample labels with the real margin. Check amber bars and warning buttons, forward and backward gap navigation, reflow and cleanup on edition changes. Verify a visible coverage warning, working links on either side of a gap and an explicit gap marker for a range spanning it. Confirm a fully mapped document shows no partial coverage warning. Publish correct, incorrect and unavailable counts by document type. Require zero incorrect reported coordinates on the reviewed set, successful round trips for known mappable cases and explicit abstention on ambiguous fixtures. Block release of mapping for failing cases.
 
+- [x] [Pinpoint links](web/tests/pinpoint.spec.ts) restore printed ranges in a fresh reader, respect PDF visibility and handle gaps, malformed links, clipboard denial and approximate matches. Check selection sharing and private isolation in the Folio and private suites.
+
 ## M7 — Local release review (R1–R11)
 
 - Repeat the live retrieval matrix and run the offline and browser suites from a clean local setup. Verify loopback-only access, documented startup, cache removal and recovery.
@@ -78,9 +84,9 @@ Documentation review precedes engineering. Each milestone ends with reproducible
 
 ## Deferred backlog
 
-### PDF and drawing navigation
+### In-document search
 
-- [ ] Make the Next and Previous buttons wrap around in both panes. Next on the last page or figure goes to the first. Previous on the first goes to the last.
+- [ ] Defer custom search. Keep native browser Find and its shortcuts. Revisit section filters, citation-aware results and multiple highlight colors if needed.
 
 ### International coverage
 
@@ -99,6 +105,8 @@ The current fallback uses evidence about the file, with no publication date cuto
 - [ ] Test across eras before generalizing. Keep the US2000000A exception limited to reviewed artifacts.
 
 ### Automatic figure navigation
+
+- [x] Verify the short abstract and cover flowchart on US20260384463A1. The three-pane link to PDF page 1 and drawing page 2 must identify Fig. 1 as representative. Leave ambiguous matches unmarked.
 
 - [x] Check representative fit on page-only links, explicit whole-sheet reloads and both directions on shared sheets and restore figure-specific links after asynchronous detection. Replayed US20250213434A1 from the saved HTML and PDF locally. [Browser tests](web/tests/drawings.spec.ts) cover cross-sheet order and a synthetic single-sheet case.
 

@@ -1,0 +1,124 @@
+"""Synthetic conflict cases and an independent replay of a reviewed cover."""
+from pathlib import Path
+from unittest.mock import Mock
+
+from PIL import Image, ImageDraw
+import pytest
+
+from drawings import inspect_scans
+from patent_reader import no_drawings, service, sources
+from patent_reader.cache import Cache, digest
+
+# Synthetic structural fixtures only.
+EDITION = 'US1234567B2'
+HTML = b'''<dd itemprop="publicationNumber">US1234567B2</dd>
+<section itemprop="description">Example</section>
+<section itemprop="claims"><span itemprop="count">2</span>
+<div class="claim" num="00001">A</div><div class="claim" num="00002">B</div></section>'''
+
+
+@pytest.mark.parametrize('bad', [
+    b'', b'<broken', HTML.replace(b'B2', b'B1'), HTML.replace(b'00002', b'00003'),
+    HTML.replace(b'>2<', b'>3<'), HTML.replace(b'Example', b''),
+    HTML.replace(b'Example', b'FIG. 1'), HTML.replace(b'Example', b'Figures'),
+    HTML + b'<figref/>', HTML + b'<description-of-drawings/>', HTML + b'<div itemprop="images"/>',
+])
+def test_synthetic_missing_or_conflicting_html(bad: bytes) -> None:
+    assert no_drawings.claim_count(HTML, EDITION) == 2
+    assert no_drawings.claim_count(bad, EDITION) is None
+
+
+def test_synthetic_declaration_requires_isolation_and_agreement(monkeypatch) -> None:
+    image = Image.new('1', (2560, 3300), 1)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((1300, 1700, 2180, 1730), fill=0)
+    draw.rectangle((1550, 1825, 1945, 1857), fill=0)
+    read = Mock()
+    monkeypatch.setattr(no_drawings, 'read_band', read)
+    exact = b'2 Claims, No Drawings'
+    for bad in (b'No Drawings', b'3 Claims, No Drawings', b'2 Claims, 10 Drawings',
+                b'2 Claims, No Drawings except Fig. 1', b'2 Claims, No Drawing Sheets'):
+        read.side_effect = [exact, bad]
+        assert not no_drawings.declaration(image, 2)
+    read.side_effect = [exact, exact]
+    assert no_drawings.declaration(image, 2)
+    draw.rectangle((1300, 1790, 2180, 1820), fill=0)
+    assert not no_drawings.declaration(image, 2)
+
+
+def test_synthetic_candidates_and_ocr_failure_keep_warning(tmp_path: Path, monkeypatch) -> None:
+    path = tmp_path / 'synthetic.pbm'
+    Image.new('1', (200, 300), 0).save(path)
+    monkeypatch.setattr('drawings.label', lambda image: None)
+    check = Mock(side_effect=OSError)
+    result = inspect_scans([path, path], path, tmp_path/'failed', verify_absent=check)
+    assert result['warning'] and not result.get('confirmed_absent')
+    check.assert_called_once()
+    check.reset_mock()
+    monkeypatch.setattr('drawings.label', Mock(side_effect=[None, [1, 2]]))
+    result = inspect_scans([path, path], path, tmp_path/'conflict', verify_absent=check)
+    assert result['warning'] and len(result['sheets']) == 1
+    check.assert_not_called()
+    monkeypatch.setattr('drawings.label', lambda image: None)
+    monkeypatch.setattr('drawings.density', Mock(side_effect=[10, 5]))
+    monkeypatch.setattr('patent_reader.paragraph_labels.page_labels', lambda image: [])
+    result = inspect_scans([path, path], path, tmp_path/'sparse', verify_absent=check)
+    assert result['warning'] and result['sheets'][0]['page'] == 2
+    check.assert_not_called()
+
+
+def test_synthetic_identity_and_page_sequence(tmp_path: Path, monkeypatch) -> None:
+    scan = tmp_path / 'synthetic.pbm'
+    Image.new('1', (2560, 3300), 1).save(scan)
+    scans = [scan] * 3
+    monkeypatch.setattr(no_drawings, 'declaration', lambda image, count: True)
+    read = Mock(return_value=b'US 1,234,567 B2')
+    monkeypatch.setattr(no_drawings, 'read_band', read)
+    header = Mock(side_effect=[1, 3])
+    monkeypatch.setattr(no_drawings.folio_headers, 'header', header)
+    assert no_drawings.verify(scans, edition=EDITION, source=HTML)
+    for pair in ([3, 1], [1, 5], [1, None], [1, 1]):
+        header.side_effect = pair
+        assert not no_drawings.verify(scans, edition=EDITION, source=HTML)
+    read.return_value = b'US 1,234,568 B2'
+    with pytest.raises(sources.ConflictingEdition):
+        no_drawings.verify(scans, edition=EDITION, source=HTML)
+    assert not no_drawings.verify(scans[:1], edition=EDITION, source=HTML)
+    assert not no_drawings.verify(scans, edition='US1234567A', source=HTML)
+
+
+# Reviewed real inputs. Disable the manual exception to exercise recognition.
+ROOT = Path('runs/m3-pair/objects')
+PDF = '40a4583aedb8ff3fc2ec930ba3f481224bdbae8c953d3b1ff2f1162b03fc7693'
+SOURCE = '792dd64195fe0c3e8d438989b31d2efa92d2f4e3ee0b4d77efd7b5f406effead'
+
+
+@pytest.mark.skipif(not (ROOT/PDF).exists() or not (ROOT/SOURCE).exists(),
+                    reason='requires reviewed US7067468B2 snapshot')
+def test_real_grant_without_manual_exception(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(service, 'NO_SHEETS', {})
+    pdf, source = (ROOT/PDF).read_bytes(), (ROOT/SOURCE).read_bytes()
+    assert digest(pdf) == PDF and digest(source) == SOURCE
+    cache = Cache(tmp_path)
+    edition, metadata = sources.inspect_html(source, 'US7067468B2')
+    record = dict(edition=edition, number=sources.number(edition), metadata=metadata,
+                  pdf=dict(sha256=cache.put(pdf)), html=dict(sha256=cache.put(source)))
+    cache.publish(record)
+    reader = service.Reader(cache, Mock(side_effect=AssertionError), offline=True)
+    doc = reader.open(edition)
+    assert doc['status']['drawings'] == 'confirmed_absent'
+    assert no_drawings.VERSION in doc['drawings']['version']
+    assert not doc['drawings']['warning'] and not doc['drawings']['sheets']
+    assert reader.open(edition) == doc
+    # Synthetic conflicts against the reviewed inputs must invalidate the decision.
+    changed = cache.find(edition)
+    changed.pop('revision')
+    changed['html']['sha256'] = cache.put(source + b'<figref/>')
+    cache.publish(changed)
+    assert reader.open(edition)['status']['drawings'] == 'review'
+    monkeypatch.setattr(no_drawings.folio_headers, 'header', Mock(side_effect=[1, 3, None]))
+    record['drawings'] = doc['drawings']
+    monkeypatch.setattr(no_drawings, 'VERSION', 'changed')
+    cache.publish(record)
+    assert reader.open(edition)['status']['drawings'] == 'review'
+    reader.fetch.assert_not_called()

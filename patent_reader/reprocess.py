@@ -20,7 +20,7 @@ log = logging.getLogger(__name__)
 def signature() -> str:
     # Include edition-specific version rules and reviewed evidence, which can
     # change without a global text version bump.
-    files = ('google_html.py', 'reviewed_labels.py', 'historical.py', 'sources.py', 'service.py')
+    files = ('google_html.py', 'reviewed_labels.py', 'historical.py', 'no_drawings.py', 'sources.py', 'service.py')
     versions = [google_html.VERSION, paragraph_labels.VERSION, service.DRAWING_VERSION,
                 service.unnumbered.VERSION,
                 digit_version(paragraph_labels.HEADER_FONT), figures.VERSION, representative.VERSION]

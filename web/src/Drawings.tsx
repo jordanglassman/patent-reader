@@ -5,7 +5,7 @@ import { ExternalLink, Maximize, Minus, Plus, Pencil } from 'lucide-react'
 import type { Manifest, Sheet } from './model'
 import { useCover, coverTarget, type Cover, type Figures, type Target } from './figures'
 import { IssueBanner } from './IssueBanner'
-import { limitZoom, wheelZoom, ViewerNavigation, useRotations, rotatedBox } from './ViewerControls'
+import { adjacentIndex, limitZoom, wheelZoom, ViewerNavigation, useRotations, rotatedBox } from './ViewerControls'
 import './drawings.css'
 
 type Props = { doc: Manifest; figures: Figures; request?: { item: Target } }
@@ -92,8 +92,9 @@ function Gallery({
     })
   }, [link, sheet.page, figure, missing, pending, figures.scanning, wholeSheet])
 
-  function step(delta: number) {
-    const target = entries[position + delta]
+  function step(delta: -1 | 1) {
+    if (entries.length < 2) return
+    const target = entries[adjacentIndex(position, delta, entries.length)]
     if (target) go(target.i, target.j)
   }
   function go(i: number, j?: number) {
@@ -317,9 +318,10 @@ function Gallery({
             className="advance"
             data-sideways={!!(turn % 2)}
             title={
-              (last ? 'Last drawing' : 'Click for next drawing') + ' · Scroll to zoom · Drag to pan'
+              (entries.length === 1 ? '' : last ? 'Click to wrap to ' + entries[0].title + ' · ' : 'Click for next drawing · ') +
+              'Scroll to zoom · Drag to pan'
             }
-            aria-disabled={last}
+            aria-disabled={entries.length === 1}
             onPointerDown={(e) => {
               if (!e.isPrimary || e.button !== 0) return
               const viewport = stage.current!.getBoundingClientRect()
@@ -398,8 +400,7 @@ function Gallery({
         entries={entries}
         representative={representative?.id}
         current={current}
-        previous={position > 0 ? () => step(-1) : undefined}
-        next={last ? undefined : () => step(1)}
+        step={step}
         choose={(item) => go(item.i, item.j)}
       />
     </figure>

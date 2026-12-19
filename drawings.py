@@ -19,7 +19,7 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def extract(pdf, dest, *, verify_single=None):
+def extract(pdf, dest, *, verify_single=None, verify_absent=None):
     info = subprocess.check_output(['pdfinfo', str(pdf)], timeout=15).decode()
     fields = dict(line.split(':', 1) for line in info.splitlines() if ':' in line)
     count = int(fields['Pages'])
@@ -38,10 +38,10 @@ def extract(pdf, dest, *, verify_single=None):
         scans = sorted(Path(tmp).glob('scan-*.pbm'))
         if len(scans) != count:
             raise ValueError('Incomplete image extraction')
-        return inspect_scans(scans, pdf, dest, verify_single=verify_single)
+        return inspect_scans(scans, pdf, dest, verify_single=verify_single, verify_absent=verify_absent)
 
 
-def inspect_scans(scans, pdf, dest, *, verify_single=None):
+def inspect_scans(scans, pdf, dest, *, verify_single=None, verify_absent=None):
     labels, densities = [], []
     for i, path in enumerate(scans):
         with Image.open(path) as image:
@@ -59,6 +59,13 @@ def inspect_scans(scans, pdf, dest, *, verify_single=None):
                 labels[page-1] = legacy_label(image)
         if any(labels):
             pages, warning = classify(labels, densities, cover)
+    # Check before any paragraph-boundary filtering can hide a candidate.
+    confirmed_absent = False
+    if verify_absent and warning and cover and not pages and not any(labels):
+        try:
+            confirmed_absent = verify_absent(scans)
+        except (ValueError, OSError, subprocess.SubprocessError):
+            pass  # Keep the original warning when corroboration fails.
     if warning and cover and pages and not any(labels):
         # A sparse specification page with chemical structures can resemble a sheet.
         # Stop at a positive printed paragraph sequence, never infer absence.
@@ -80,6 +87,8 @@ def inspect_scans(scans, pdf, dest, *, verify_single=None):
     dest.mkdir()
     result = dict(pdf_sha256=digest(pdf), page_count=len(scans), warning=warning,
                   labels=labels, sheets=[])
+    if confirmed_absent and not pages:
+        result.update(confirmed_absent=True, warning='')
     for page in pages:
         target = dest / f'page-{page:04}.png'
         with Image.open(scans[page-1]) as image:

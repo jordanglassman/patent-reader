@@ -39,6 +39,11 @@ export function rotatedBox(box: readonly number[], turns: number) {
   return [x, y, w, h]
 }
 
+// Only relative navigation wraps. Direct links and typed pages stay bounded.
+export function adjacentIndex(index: number, delta: -1 | 1, count: number) {
+  return (index + delta + count) % count
+}
+
 type Entry = { id: string; number: string; title: string; page: number }
 type Props<T extends Entry> = {
   entries: T[]
@@ -46,8 +51,7 @@ type Props<T extends Entry> = {
   representative?: string
   kind: 'Page' | 'Sheet'
   rotate: (delta: number) => void
-  previous?: () => void
-  next?: () => void
+  step: (delta: -1 | 1) => void
   choose: (entry: T) => void
 }
 export function ViewerNavigation<T extends Entry>({
@@ -56,12 +60,22 @@ export function ViewerNavigation<T extends Entry>({
   representative,
   kind,
   rotate,
-  previous,
-  next,
+  step,
   choose,
 }: Props<T>) {
   const track = useRef<HTMLDivElement>(null)
   const pages = kind === 'Page'
+  const single = entries.length === 1
+  const first = entries[0]
+  const last = entries[entries.length - 1]
+  const wrap = !single && current === last.id
+  function stepTip(direction: 'Previous' | 'Next') {
+    const name = direction + ' ' + kind
+    if (single) return name + ' unavailable · Only one ' + kind.toLowerCase()
+    if (direction === 'Previous' && current === first.id) return name + ' · Wrap to ' + last.title
+    if (direction === 'Next' && wrap) return name + ' · Wrap to ' + first.title
+    return name
+  }
   useLayoutEffect(() => {
     const row = track.current!
     function center() {
@@ -86,10 +100,10 @@ export function ViewerNavigation<T extends Entry>({
         </button>
         <button
           className="step"
-          title={'Previous ' + kind}
+          title={stepTip('Previous')}
           aria-label={'Previous ' + kind}
-          disabled={!previous}
-          onClick={previous}
+          disabled={single}
+          onClick={() => step(-1)}
         >
           <ChevronLeft />
           <span>Back</span>
@@ -113,10 +127,10 @@ export function ViewerNavigation<T extends Entry>({
         </select>
         <button
           className="step"
-          title={'Next ' + kind}
+          title={stepTip('Next')}
           aria-label={'Next ' + kind}
-          disabled={!next}
-          onClick={next}
+          disabled={single}
+          onClick={() => step(1)}
         >
           <span>Next</span>
           <ChevronRight />
@@ -136,15 +150,22 @@ export function ViewerNavigation<T extends Entry>({
             key={item.id}
             aria-label={item.title}
             title={
-              pages
-                ? item.title
-                : item.title +
-                  ' · PDF page ' +
-                  item.page +
-                  (item.id === representative ? ' · Representative figure' : '')
+              wrap && item.id === current
+                ? 'Wrap to ' + first.title
+                : pages
+                  ? item.title
+                  : item.title +
+                    ' · PDF page ' +
+                    item.page +
+                    (item.id === representative ? ' · Representative figure' : '')
             }
             aria-current={current === item.id}
-            onClick={() => choose(item)}
+            onClick={() => {
+              if (wrap && item.id === current) {
+                track.current?.querySelector('button')?.focus({ preventScroll: true })
+                step(1)
+              } else choose(item)
+            }}
           >
             {item.id === representative && <span aria-hidden="true">★ </span>}
             {item.number}

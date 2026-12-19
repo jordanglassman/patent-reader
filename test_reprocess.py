@@ -51,7 +51,7 @@ def test_failed_or_degraded_rebuild_never_displaces_previous_revision(reader, mo
     sources.sheets.side_effect = ValueError
     assert reprocess.rebuild(reader, key) == 'failed'
     sources.sheets.side_effect = None
-    sources.sheets.return_value = [], 'uncertain'
+    sources.sheets.return_value = [], 'uncertain', False
     assert reprocess.rebuild(reader, key) == 'review'
     assert reader.cache.find(key)['revision'] == old['revision']
     (reader.cache.blobs/old['html']['sha256']).unlink()

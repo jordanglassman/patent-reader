@@ -24,6 +24,10 @@ The reader builds issue reports locally from the versioned manifest and text dia
 
 [M5 selection and copying](web/src/clipboard.ts) uses the browser’s selected range for completed mouse gestures and a separate whole-target range for button actions. Programmatic selections cannot trigger automatic copying. A detached copy removes control elements and internal identifiers. Rich HTML retains MathML and semantic elements. The plain-text path converts math to a linear form and uses browser layout to extract paragraph breaks and table separators. Clipboard writes stay in the browser. The manual copy handler applies only to an unchanged reader-selected range.
 
+### Printed citation links
+
+[Reader links](web/src/readerLink.ts) accept a single compact `cite` fragment parameter. It takes precedence over text and PDF page positions. The reader holds it during pane initialization and [Folio](web/src/folio/CitationBar.tsx) resolves it once the current edition’s index is ready. The same checks apply to manual lookups and incoming links. No stored mapping, quoted passage or new HTTP endpoint is needed. The current view retains a high-confidence lookup until navigation changes the position. A manual selection exposes an explicit sharing action without adding its coordinates to browser history. Private workspaces have no link context.
+
 ## Appearance preferences
 
 The [appearance menu](web/src/Appearance.tsx) stores the reader theme and two display filters under separate browser keys. The entry page applies the theme before first paint. System mode listens for device color scheme changes. [Theme styles](web/src/themes.css) use CSS properties and apply filters directly to viewer images and PDF canvases. This keeps overlays, saved objects, citation measurements and clipboard markup independent of color preferences. The reader and admin retain separate styles.
@@ -88,15 +92,23 @@ Keep the local service bound to loopback, validate hosts and origins, and avoid 
 - What latency, cache size and freshness targets fit local use?
 - How well does Folio handle scanned pages, and what dependencies and reuse terms accompany it?
 
+### Viewer navigation
+
+[Shared viewer controls](web/src/ViewerControls.tsx) wrap relative steps in the ordered list of figure targets or PDF pages. A second click on the selected last number advances to the first entry. Direct jumps retain validation. PDF clicks advance from the clicked page even when two pages are visible.
+
 ### Drawing navigation
 
 [Local detection](patent_reader/figures.py) reads only digest-checked drawing PNGs with the existing Tesseract installation. It tries upright and quarter-turn orientations until it finds isolated, high-confidence figure labels. No recognized text enters the patent document. Cache detections by image digest and algorithm version. The reader skips reviewed single-figure pages and scans remaining sheets sequentially. Reviewed labels are tied to the PDF digest and personal labels to the revision and page. Both outrank detection. Equal-priority duplicates disable the text jump.
 
 Whitespace between printed labels can separate a row or column of drawings. Fit only when the label sets agree and a single partition yields substantial ink in each region. This heuristic can miss a drawing or include extra content. Retain the complete original image for panning and whole-sheet inspection. [Inline links](web/src/figures.tsx) preserve literal text runs for selection, copying and Folio.
 
+### Confirming absent drawing sheets
+
+[The cover check](patent_reader/no_drawings.py) runs only on eligible grants when the scan detector sees a cover, zero candidates and no sheet labels. It uses an isolated cover line, compares two Tesseract segmentation modes and checks identity, claim count and absence of contrary figure evidence against same-edition HTML. Folio's digit templates must verify consecutive printed column pairs on every subsequent scan. This intentionally leaves unusual layouts under review. It never reads the specification or claims through OCR. The empty-result cache key includes the source HTML, PDF and digit font digests and detector version. Existing human reviews remain separately tied to their exact edition and PDF.
+
 ### Representative drawing
 
-Use the matching published PDF cover as evidence. The [cover matcher](patent_reader/representative.py) isolates artwork below the front matter by whitespace and compares it to cached drawing PNGs at several scales and orientations using normalized cross-correlation. It uses existing Poppler, Pillow, NumPy and SciPy dependencies, without OCR or additional downloads. A peak below 0.87 or a lead below 0.10 over the second sheet leaves the choice unresolved. These are heuristic thresholds on the development sample. Cache positive and negative results by immutable document revision and matcher version. Discard late results after five seconds so a slow comparison cannot move the reader after navigation begins.
+Use the matching published PDF cover as evidence. The [cover matcher](patent_reader/representative.py) isolates artwork below the front matter by whitespace and compares it to cached drawing PNGs at several scales and orientations using normalized cross-correlation. For short front matter ending between 30% and 37% down the page, a separator must span over 10% of page height and reach below 45% before it qualifies. It uses existing Poppler, Pillow, NumPy and SciPy dependencies, without OCR or additional downloads. A peak below 0.87 or a lead below 0.10 over the second sheet leaves the choice unresolved. These are heuristic thresholds on the development sample. Cache positive and negative results by immutable document revision and matcher version. Discard late results after five seconds so a slow comparison cannot move the reader after navigation begins.
 
 The viewer opens the original sheet at its natural index. A shared sheet needs a unique detected region covering over 80% of the matched artwork to mark a specific figure. Otherwise identify the sheet only. A direct text jump takes priority over pending cover matching.
 

@@ -240,3 +240,18 @@ For an A1 publication with a detected cover and no sheet labels, accept page 2 o
 ### Second saved capture of US20250213434A1
 
 The local API started before the single-page verifier was installed. Reported revision `bcb43d2ed4a6e1053ffe1fc169202d4e5d6b9ded3821219b79fc8869847e35d5` used the older paragraph-boundary processor, had no normalized text diagnostics and returned no sheets. The HTML and PDF hashes differed from the first capture. All 32 extracted page scans matched the previously reviewed scans byte for byte. Offline replay and the restarted local service produced `60c6b7c4c42ebe90966256d82eb6ecaf6c0a31bcf253871bc4220d0e53ed47f8`. Only the drawing record changed. [The snapshot regression](test_unnumbered.py) checks the original warning, both labels on page 2, absent printed sheet number, preserved source and text records, and repeat processing without retrieval. The pinned inputs remain outside Git.
+
+## US7067468B2 drawing review · 2026-12-19
+
+Saved revision `0b79e63591f4c513431e62340d62229695c9c9a6a1841112d0eed99a4903197b` returned no sheet candidates and an unverified sequence warning. The HTML identifies US7067468B2 and the normalized diagnostics are empty. Verified SHA-256 digests against the saved manifest before replay.
+
+- Google Patents HTML — `792dd64195fe0c3e8d438989b31d2efa92d2f4e3ee0b4d77efd7b5f406effead`
+- USPTO PDF — `40a4583aedb8ff3fc2ec930ba3f481224bdbae8c953d3b1ff2f1162b03fc7693`
+
+Visually checked all five PDF pages. The cover identifies US 7,067,468 B2, June 27, 2006 and explicitly states “26 Claims, No Drawings”. Pages 2–5 contain printed columns 1–8, including tables and claims. There are no separate drawing sheets. Only this edition and PDF digest qualify for the reviewed absence in [service.py](patent_reader/service.py). The detector still reports uncertainty for unverified empty sequences. [Offline tests](test_api.py) check both identity constraints and replay the archived revision when available.
+
+### Automatic declaration check
+
+The [offline regression](test_no_drawings.py) disables the manual exception for US7067468B2. On the 2560 × 3300 bilevel cover the isolated right-column line reads “26 Claims, No Drawings” in both segmentation modes. The 26 numbered HTML claims agree. The following four scans have printed pairs 1–2, 3–4, 5–6 and 7–8. The automatic result is `confirmed_absent`. A conflicting figure reference or an unreadable pair restores review in synthetic variants.
+
+Scope is limited to B1/B2 grants with the supported scan geometry, a detected cover and a matching structured edition. Unsupported layouts, extra front matter, uncertain printed headers and incomplete evidence continue to require review. One positive replay does not establish general accuracy.

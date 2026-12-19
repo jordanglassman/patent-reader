@@ -57,7 +57,7 @@ def synthetic(key, kind):
 def reader(tmp_path, monkeypatch):
     monkeypatch.setattr(sources, 'verify_pdf', lambda data, key, publication_date=None: data.decode())
     monkeypatch.setattr(sources, 'sheets', Mock(return_value=(
-        [dict(data=b'image', page=2, printed=[1, 1])], '')))
+        [dict(data=b'image', page=2, printed=[1, 1])], '', False)))
     return Reader(Cache(tmp_path), Mock(side_effect=synthetic))
 
 
@@ -122,7 +122,7 @@ def test_failed_drawing_recovery(reader):
 
 
 def test_unconfirmed_empty(reader):
-    sources.sheets.return_value = [], ''
+    sources.sheets.return_value = [], '', False
     result = reader.open('1234567')
     assert not result['complete'] and result['status']['drawings'] == 'review'
 
@@ -289,8 +289,8 @@ def test_unlabelled_drawing_candidates(key, pages):
     path = Path('runs/recent100') / key / 'pdf'
     if not path.exists() or not service.paragraph_labels.HEADER_FONT.is_file():
         pytest.skip('Requires local recent-publication snapshots and digit template')
-    sheets, warning = sources.sheets(path.read_bytes())
-    assert warning
+    sheets, warning, absent = sources.sheets(path.read_bytes())
+    assert warning and not absent
     assert [s['page'] for s in sheets] == pages
 
 
@@ -387,3 +387,51 @@ def test_cache_access_and_hit_accounting(reader, tmp_path, monkeypatch):
     assert request(api, first['edition']).status_code == 200
     stats = inventory(reader.cache)
     assert stats['hits'] == 2 and stats['recent'] == 1
+
+
+def test_reviewed_no_drawings_requires_both_edition_and_digest(tmp_path: Path, monkeypatch) -> None:
+    """Synthetic detector failure with identity pairs from the cover review."""
+    pdf = '40a4583aedb8ff3fc2ec930ba3f481224bdbae8c953d3b1ff2f1162b03fc7693'
+    reader = Reader(Cache(tmp_path), offline=True)
+    monkeypatch.setattr(sources, 'sheets', Mock(return_value=([], 'Unverified sequence', False)))
+    for edition, key, expected in (
+        ('US7067468B2', pdf, 'confirmed_absent'),
+        ('US7067468B2', '0' * 64, 'review'),
+        ('US1234567B2', pdf, 'review'),
+    ):
+        record = {'pdf': {'sha256': key}}
+        reader._drawings(record, edition, b'', 'cached', {})
+        assert reader.status(record)['drawings'] == expected
+        assert bool(record['drawings']['warning']) == (expected == 'review')
+
+
+def test_us7067468_saved_drawing_warning(tmp_path: Path) -> None:
+    """Replay the reported revision in isolation with its original, digest-checked inputs."""
+    import json
+    import sqlite3
+    from contextlib import closing
+
+    root = Path('runs/m3-pair')
+    revision = '0b79e63591f4c513431e62340d62229695c9c9a6a1841112d0eed99a4903197b'
+    if not (root / 'index.sqlite3').exists():
+        pytest.skip('requires local US7067468B2 snapshot')
+    with closing(sqlite3.connect(f'file:{root}/index.sqlite3?mode=ro', uri=True)) as db:
+        row = db.execute('SELECT manifest FROM revisions WHERE revision=?', (revision,)).fetchone()
+    if not row:
+        pytest.skip('reported US7067468B2 revision not retained')
+    cache = Cache(tmp_path)
+    record = json.loads(row[0])
+    assert cache.publish(record) == revision
+    for kind in ('html', 'pdf', 'text'):
+        key = record[kind]['sha256']
+        assert cache.put((root / 'objects' / key).read_bytes()) == key
+    reader = Reader(cache, Mock(side_effect=AssertionError), offline=True)
+    assert reader.status(record)['drawings'] == 'review'
+    updated = reader.open('US7067468B2', 'cached')
+    assert updated['complete'] and updated['status']['drawings'] == 'confirmed_absent'
+    assert not updated['drawings']['sheets'] and not updated['drawings']['warning']
+    saved = cache.find('US7067468B2')
+    for kind in ('html', 'pdf', 'metadata', 'text'):
+        assert saved[kind] == record[kind]
+    assert cache.find('US7067468B2', revision)['drawings'] == record['drawings']
+    assert reader.open('US7067468B2', 'cached') == updated
