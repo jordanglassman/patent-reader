@@ -60,6 +60,9 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
       if (lookupSelection.current !== range || !el?.isConnected) return
       const first = range.getClientRects()[0]
       if (first) el.scrollTop += first.top - el.getBoundingClientRect().top - 50
+      // Record this passage before ResizeObserver can restore the prior
+      // anchor on a pane change. Native scroll delivery waits another frame.
+      el.dispatchEvent(new Event('scroll'))
       link?.pin(result.startsWith('≈') ? '' : pinpoint(result), el.scrollTop)
     })
   })

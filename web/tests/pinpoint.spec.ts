@@ -84,3 +84,26 @@ test('approximate incoming coordinates stay qualified and cannot be reshared as 
   await expect(page.getByRole('button', { name: 'Share citation' })).toHaveCount(0)
   await expect(page).not.toHaveURL(/cite=/)
 })
+
+test('a second lookup with Auto-open PDF keeps its passage and URL after reflow', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto('/#US12500000B2?cite=1:20&drawing=4')
+  await expect(page.locator('.folio output')).toHaveText('col. 1, l. 20')
+  await page.getByLabel('Auto-open PDF').check()
+  const input = page.getByLabel('Column and line')
+  await input.fill('2:67-3:1')
+  await input.press('Enter')
+  await expect(page.locator('.folioMark').first()).toBeInViewport()
+  await page.evaluate(() => new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  await expect(page).toHaveURL(/cite=2:67-3:1.*view=text,drawings,pdf/)
+  const inView = () => page.evaluate(() => {
+    const box = getSelection()!.getRangeAt(0).getBoundingClientRect()
+    const pane = document.querySelector('.reading')!.getBoundingClientRect()
+    return box.top >= pane.top && box.top < pane.bottom
+  })
+  await expect.poll(inView).toBe(true)
+  await page.reload()
+  await expect(page.locator('.folio output')).toHaveText('col. 2, l. 67-col. 3, l. 1')
+  await expect.poll(inView).toBe(true)
+})
