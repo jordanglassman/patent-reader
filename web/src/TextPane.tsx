@@ -430,7 +430,7 @@ export function TextPane({
           </Fragment>
         ))}
         <span className="grow" />
-        {tree && <CopyWithCitation tree={tree} anchors={anchors.byId} index={index} notify={setFeedback} />}
+        {tree && <CopyWithCitation inventor={meta?.inventors?.[0]} tree={tree} anchors={anchors.byId} index={index} notify={setFeedback} />}
         <button title={'Text size · ' + (size === 22 ? 'Reset to 16 px' : 'Increase to ' + (size + 2) + ' px')} onClick={() => setSize(size === 22 ? 16 : size + 2)}>
           Aa
         </button>

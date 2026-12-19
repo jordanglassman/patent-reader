@@ -63,7 +63,7 @@ function linearMath(node: Element): string {
 export function formats(
   range: Range,
   selectedText?: string,
-  suffix?: { citation: string; quotes: boolean; href?: string },
+  suffix?: { citation: string; quotes: boolean; inventor: boolean; href?: string },
 ) {
   const box = document.createElement('div')
   box.append(range.cloneContents())
@@ -118,10 +118,12 @@ export function formats(
     }
     if (quotes) (first ?? box).prepend('“')
     const end = last ?? box
-    end.append(quotes ? '” (' : ' (', reference, ').')
+    const separator = (quotes ? '”' : '') + (suffix.inventor ? ' ' : ' (')
+    const ending = suffix.inventor ? '.' : ').'
+    end.append(separator, reference, ending)
     return {
       html: box.outerHTML,
-      plain: (quotes ? '“' + selectedText + '”' : selectedText) + ' (' + citation + ').',
+      plain: (quotes ? '“' : '') + selectedText + separator + citation + ending,
     }
   }
   const html = box.outerHTML

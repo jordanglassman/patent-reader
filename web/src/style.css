@@ -966,3 +966,25 @@ header.privateHeader {
     padding-inline: 3px;
   }
 }
+#citationOptions .citationField {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  cursor: default;
+}
+#citationOptions .citationField :is(select, input) {
+  position: static;
+  opacity: 1;
+  width: 100%;
+  padding: 5px 7px;
+  border: 1px solid var(--edge, #ccd6dd);
+  border-radius: 5px;
+  background: inherit;
+  color: inherit;
+  font: inherit;
+}
+#citationOptions small {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

@@ -48,9 +48,11 @@ If only plain text can be written, the reader warns that formatting was lost. If
 
 ### Copy with citation
 
-Highlight a passage and choose **Copy with citation** in the text toolbar (the quotation mark icon in narrow panes). This replaces the ordinary copy with the selected text in quotation marks followed by a citation. For example, a grant citation looks like (U.S. Patent No. 12,500,000, col. 1, l. 20). A published application citation looks like (U.S. Patent Application Publication No. 2004/0000001, ¶ [0001]).
+Highlight a passage and choose **Copy with citation** in the text toolbar (the quotation mark icon in narrow panes). This replaces the ordinary copy with the selected text in quotation marks followed by a citation. The default **First inventor** format gives you citations such as “using artificial intelligence” Jain, col. 1, l. 20. and “This invention relates to a collapsible garment and a method for using the same.” Holland, [0001].
 
-Open the arrow beside the button to change quotation marks, include a kind code such as B2 or A1, hyperlink the citation, or use compact wording. Only quotation marks start enabled. The browser remembers these choices locally. Private tabs start with defaults, keep changes in memory and disable links.
+Open the arrow beside the button to check the automatic name. The reader infers the surname from the first listed inventor’s full name. Verify name order and compound surnames before relying on the result. The reader uses the document number if it cannot infer a name. Enter a **Custom citation name** such as Holland II to override the name for that edition. Clear the field to restore the automatic choice.
+
+You can add ¶, include the document number, toggle quotation marks, show a kind code such as B2 or A1, or hyperlink the citation. Standard and Compact retain their parenthetical formats. Regular tabs remember these choices and names locally. Private tabs ignore saved settings, keep changes in memory and disable links.
 
 Rich text links open the cited lines, abstract, or first paragraph or claim of a range. Plain text contains no URL. Approximate lines require confirmation, retain ≈ and omit the link. If the reader cannot identify a reliable location, the button leaves the clipboard alone. Try a narrower selection or check the PDF.
 

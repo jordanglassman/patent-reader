@@ -26,7 +26,9 @@ The reader builds issue reports locally from the versioned manifest and text dia
 
 ### Copy with citation
 
-The reader resolves the selected DOM range against the current edition’s Folio index or unique numbered text anchors. Reject conflicting labels, gaps, intervening headings and missing coordinates. Reuse clipboard formatting and append the citation using DOM text nodes. Optional rich links use the reader origin and edition plus the printed range or first text anchor. Exclude unrelated view state, approximate links and private links. Store only formatting booleans under `citedCopy.v1` in regular tabs.
+The reader resolves the selected DOM range against the current edition’s Folio index or unique numbered text anchors. Reject conflicting labels, gaps, intervening headings and missing coordinates. Reuse clipboard formatting and append the citation using DOM text nodes. Optional rich links use the reader origin and edition plus the printed range or first text anchor. Exclude unrelated view state, approximate links and private links. In regular tabs store format and switches under `citedCopy.v1`. Honor an existing Compact selection. Store optional overrides separately under `citationName.v1.<edition>` and delete them when cleared. Never send these names to the server or include them in link targets. Private tabs bypass both stores.
+
+The manifest supplies display names without separate surname fields. Infer the first surname using comma order, capitalization, suffixes and common particles. Show the inference for review and fall back to the formatted edition number when the name is absent or unusable. Custom names are literal text. Preserve the article range while editing the name and restore it on dismissal.
 
 ### Printed citation links
 

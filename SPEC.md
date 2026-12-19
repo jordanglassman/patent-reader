@@ -26,9 +26,9 @@ Cited References replaces the document viewer portion of Google Patents for prac
 
 ### Copy with citation
 
-An explicit toolbar action copies selected reader text with a parenthetical citation to the current edition. Use printed grant lines, numbered application paragraphs, claim numbers or Abstract. Require confirmation for approximate lines and retain ≈. Decline unsupported or ambiguous selections. Preserve ordinary copying.
+An explicit toolbar action copies selected reader text with a citation to the current edition. Use printed grant lines, numbered application paragraphs, claim numbers or Abstract. Require confirmation for approximate lines and retain ≈. Decline unsupported or ambiguous selections. Preserve ordinary copying.
 
-Default to standard wording and curly quotation marks. Independently remember quotation marks, kind code, rich text hyperlink and compact wording in local browser storage. Only quotation marks default on. Private tabs use temporary settings and omit links.
+Default to First inventor with curly quotation marks. Preserve source punctuation. Follow the quote with the first listed inventor’s inferred surname, a comma and the pinpoint. Use the edition number if no surname can be determined. Provide a local custom name per exact edition. Keep Standard and Compact available. Remember the format, quotation marks, kind code, rich text hyperlink, paragraph symbol and document number locally. Only quotation marks start checked. Private tabs ignore saved names and preferences, use temporary settings and omit links.
 
 ## Verify citations
 

@@ -62,7 +62,7 @@ Documentation review precedes engineering. Each milestone ends with reproducible
 - Paste the same copy into plain and rich text editors. Verify equations, subscript and superscript placement and table structure in rich text. Check the warning when only plain text is available.
 - Deny clipboard access and verify visible feedback and usable manual selection.
 
-[Copy with citation tests](web/tests/citedCopy.spec.ts) cover printed grant coordinates, application paragraphs, claims, abstracts, independent options, local persistence, privacy and refusal of ambiguous selections.
+[Copy with citation tests](web/tests/citedCopy.spec.ts) cover printed grant coordinates, application paragraphs, claims, abstracts, first-inventor names, edition-specific overrides, independent options, local persistence, privacy and refusal of ambiguous selections.
 
 ## M6 — Integrate Folio and verify citations (R10–R11)
 

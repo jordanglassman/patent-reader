@@ -2,6 +2,10 @@ import { ChevronDown, Quote } from 'lucide-react'
 import { useRef, useState } from 'react'
 import {
   citedFormats,
+  customName,
+  saveName,
+  surname,
+  type CitationStyle,
   preferences,
   reference,
   savePreferences,
@@ -21,26 +25,63 @@ const settings = [
     'Link the citation to the passage in rich text',
     'Copy without a hyperlink',
   ],
-  ['compact', 'Compact format', 'Use abbreviated citations', 'Use standard citations'],
+  ['symbol', 'Paragraph symbol (¶)', 'Add ¶ to paragraph references', 'Omit the paragraph symbol'],
+  [
+    'number',
+    'Document number',
+    'Include the publication or patent number',
+    'Omit the optional document number',
+  ],
 ] as const
 
 export function CopyWithCitation({
+  inventor,
   tree,
   anchors,
   index,
   notify,
 }: {
+  inventor?: string
   tree: DocumentTree
   anchors: Map<string, string>
   index?: Index
   notify: (message: string) => void
 }) {
   const [options, setOptions] = useState(preferences)
+  const auto = surname(inventor)
+  const [custom, setCustom] = useState(() => customName(tree.edition))
+  const [nameError, setNameError] = useState(false)
+  const savedRange = useRef<Range | null>(null)
+  function rememberSelection() {
+    const current = getSelection()
+    if (!current?.rangeCount || current.isCollapsed) return
+    const range = current.getRangeAt(0)
+    if (document.querySelector('article')?.contains(range.commonAncestorContainer))
+      savedRange.current = range.cloneRange()
+  }
+  function restoreSelection() {
+    const range = savedRange.current
+    savedRange.current = null
+    if (range && !range.collapsed && range.commonAncestorContainer.isConnected) {
+      const active = document.activeElement
+      if (active instanceof HTMLElement && menu.current?.contains(active)) active.blur()
+      getSelection()?.removeAllRanges()
+      getSelection()?.addRange(range)
+    }
+  }
+  function changeName(value: string) {
+    setCustom(value)
+    try {
+      saveName(tree.edition, value)
+      setNameError(false)
+    } catch {
+      setNameError(true)
+    }
+  }
   const menu = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const [unsaved, setUnsaved] = useState(false)
-  function toggle(name: keyof Preferences) {
-    const next = { ...options, [name]: !options[name] }
+  function update(next: Preferences) {
     setOptions(next)
     try {
       savePreferences(next)
@@ -50,6 +91,7 @@ export function CopyWithCitation({
     }
   }
   async function copy() {
+    restoreSelection()
     const selection = getSelection()
     if (!selection?.rangeCount || selection.isCollapsed || !selection.toString().trim()) {
       notify('Select patent text to copy with a citation.')
@@ -57,7 +99,7 @@ export function CopyWithCitation({
     }
     const range = selection.getRangeAt(0)
     const text = selection.toString()
-    const ref = reference(range, tree, anchors, index, options.compact)
+    const ref = reference(range, tree, anchors, index, options.style === 'compact')
     if (!ref) {
       notify('No reliable citation for this selection. Check the PDF or use ordinary Copy.')
       return
@@ -72,7 +114,9 @@ export function CopyWithCitation({
     )
       return
     try {
-      const mode = await writeFormats(citedFormats(range, text, tree.edition, ref, options))
+      const mode = await writeFormats(
+        citedFormats(range, text, tree.edition, ref, options, custom.trim() || auto),
+      )
       notify(
         mode === 'rich'
           ? 'Copied with citation'
@@ -83,7 +127,13 @@ export function CopyWithCitation({
     }
   }
   return (
-    <div className="citedCopy" onMouseDown={(e) => e.preventDefault()}>
+    <div
+      className="citedCopy"
+      onMouseDown={(e) => {
+        if ((e.target as Element).closest('select,input[type=text]')) rememberSelection()
+        else e.preventDefault()
+      }}
+    >
       <button
         type="button"
         aria-label="Copy with citation"
@@ -100,12 +150,13 @@ export function CopyWithCitation({
         aria-expanded={open}
         popoverTarget="citationOptions"
         onClick={(e) => {
+          if (!open) rememberSelection()
           const rect = e.currentTarget.getBoundingClientRect()
           if (menu.current) {
             menu.current.style.left =
               Math.max(8, Math.min(innerWidth - 270, rect.right - 254)) + 'px'
             menu.current.style.top =
-              Math.max(8, Math.min(innerHeight - 225, rect.bottom + 6)) + 'px'
+              Math.max(8, Math.min(innerHeight - 410, rect.bottom + 6)) + 'px'
           }
         }}
       >
@@ -115,12 +166,55 @@ export function CopyWithCitation({
         id="citationOptions"
         ref={menu}
         popover="auto"
-        onToggle={(e) => setOpen(e.currentTarget.matches(':popover-open'))}
+        onToggle={(e) => {
+          const visible = e.currentTarget.matches(':popover-open')
+          setOpen(visible)
+          if (visible) rememberSelection()
+          else restoreSelection()
+        }}
         role="group"
         aria-label="Citation format"
       >
         <strong>Copy with citation</strong>
+        <label className="citationField">
+          Format
+          <select
+            title="Choose first inventor, standard or compact citations"
+            value={options.style}
+            onChange={(e) => update({ ...options, style: e.target.value as CitationStyle })}
+          >
+            <option value="inventor">First inventor</option>
+            <option value="standard">Standard</option>
+            <option value="compact">Compact</option>
+          </select>
+        </label>
+        {options.style === 'inventor' && (
+          <>
+            <label className="citationField">
+              Custom citation name
+              <input
+                type="text"
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={80}
+                title="Override this edition’s name. Clear to use the automatic citation."
+                placeholder={auto || 'Use document number'}
+                value={custom}
+                onChange={(e) => changeName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') menu.current?.hidePopover()
+                }}
+              />
+            </label>
+            <small>
+              {auto
+                ? 'Automatic name: ' + auto
+                : 'No clear surname. Defaulting to document number.'}
+            </small>
+          </>
+        )}
         {settings.map(([key, label, enable, disable]) => {
+          if (options.style !== 'inventor' && (key === 'symbol' || key === 'number')) return null
           const disabled = privateMode && key === 'links'
           const title = disabled
             ? 'Hyperlinks are unavailable in private tabs'
@@ -134,7 +228,7 @@ export function CopyWithCitation({
                 title={title}
                 checked={!disabled && options[key]}
                 disabled={disabled}
-                onChange={() => toggle(key)}
+                onChange={() => update({ ...options, [key]: !options[key] })}
               />
               {label}
             </label>
@@ -143,7 +237,7 @@ export function CopyWithCitation({
         <small>
           {privateMode
             ? 'Private tab only. Links are off.'
-            : unsaved
+            : unsaved || nameError
               ? 'Browser storage unavailable. Changes are temporary.'
               : 'Saved in this browser.'}
         </small>

@@ -36,6 +36,13 @@ async function options(page: Page, ...names: string[]) {
   await menu.click()
 }
 
+async function style(page: Page, value: string) {
+  const menu = page.getByRole('button', { name: 'Citation options' })
+  await menu.click()
+  await page.locator('#citationOptions select').selectOption(value)
+  await menu.click()
+}
+
 async function select(page: Page, selector: string, phrase?: string) {
   return page
     .locator(selector)
@@ -65,6 +72,10 @@ test('grant selection, independent preferences, links and reload', async ({ page
   await page.goto('/?tracking=omit#US12500000B2?cite=1:20')
   await expect(page.locator('.folio output')).toHaveText('col. 1, l. 20')
   const phrase = await select(page, '#description-body', 'using artificial intelligence')
+  const first = await copy(page)
+  expect(first.plain).toBe('“' + phrase + '” Jain, col. 1, l. 20.')
+  expect(first.rich).toBe(first.plain)
+  await style(page, 'standard')
   const standard = await copy(page)
   expect(standard.plain).toBe('“' + phrase + '” (U.S. Patent No. 12,500,000, col. 1, l. 20).')
   expect(standard.rich).toBe(standard.plain)
@@ -75,7 +86,7 @@ test('grant selection, independent preferences, links and reload', async ({ page
   expect(linked.link).toBe(new URL(page.url()).origin + '/#US12500000B2?cite=1:20')
   await options(page, 'Quotation marks', 'Kind code')
   expect((await copy(page)).plain).toBe(phrase + ' (U.S. Patent No. 12,500,000 B2, col. 1, l. 20).')
-  await options(page, 'Compact format')
+  await style(page, 'compact')
   await page.reload()
   await expect(page.locator('.coverage')).toContainText('matched')
   await select(page, '#description-body', phrase)
@@ -91,6 +102,8 @@ test('application paragraph, abstract, claims and rich formatting', async ({ pag
     '#description-body',
     'This invention relates to a collapsible garment and a method for using the same.',
   )
+  expect((await copy(page)).plain).toBe('“' + phrase + '” Holland, [0001].')
+  await style(page, 'standard')
   expect((await copy(page)).plain).toBe(
     '“' + phrase + '” (U.S. Patent Application Publication No. 2004/0000001, ¶ [0001]).',
   )
@@ -115,7 +128,7 @@ test('application paragraph, abstract, claims and rich formatting', async ({ pag
 test('cross-column grant and multiple numbered paragraphs', async ({ page }) => {
   await page.goto('/#US12500000B2?cite=2:67-3:1')
   await expect(page.locator('.folio output')).toContainText('col. 2, l. 67')
-  expect((await copy(page)).plain).toContain('col. 2, l. 67–col. 3, l. 1).')
+  expect((await copy(page)).plain).toContain('Jain, col. 2, l. 67–col. 3, l. 1.')
   await page.getByLabel('Library').selectOption('US20040000001A1')
   await expect(page.locator('.bar strong')).toHaveAttribute('title', 'US20040000001A1')
   await page.evaluate(() => {
@@ -134,17 +147,17 @@ test('cross-column grant and multiple numbered paragraphs', async ({ page }) => 
     const ps = document.querySelectorAll('#description-body .paragraph')
     getSelection()!.setBaseAndExtent(ps[9], 0, ps[10], ps[10].childNodes.length)
   })
-  expect((await copy(page)).plain).toContain('¶¶ [0010]–[0011]).')
+  expect((await copy(page)).plain).toContain('Holland, [0010]–[0011].')
   await page.evaluate(() => {
     const ps = document.querySelectorAll('#description-body .paragraph')
     getSelection()!.setBaseAndExtent(ps[9], 0, ps[10], 0)
   })
-  expect((await copy(page)).plain).toContain('¶ [0010]).')
+  expect((await copy(page)).plain).toContain('Holland, [0010].')
   await page.evaluate(() => {
     const claims = document.querySelectorAll('#claims-body .claim')
     getSelection()!.setBaseAndExtent(claims[0], 0, claims[1], claims[1].childNodes.length)
   })
-  expect((await copy(page)).plain).toContain('claims 1–2).')
+  expect((await copy(page)).plain).toContain('Holland, claims 1–2.')
 })
 
 test('approximate matches require consent and never lose the qualifier', async ({ page }) => {
@@ -161,17 +174,22 @@ test('approximate matches require consent and never lose the qualifier', async (
 })
 
 test('private copies use no links or persistent settings', async ({ page }) => {
+  await page.goto('/')
+  await page.evaluate(() => localStorage.setItem('citationName.v1.US20040000001A1', 'Regular only'))
   await page.goto('/?private=1')
   const before = await page.evaluate(() => JSON.stringify(localStorage))
   await page.getByLabel('Patent number or URL').fill('US20040000001A1')
   await page.getByRole('button', { name: 'Open', exact: true }).click()
   await page.getByRole('button', { name: 'Citation options' }).click()
   await expect(page.getByLabel('Hyperlink citation')).toBeDisabled()
+  const name = page.getByLabel('Custom citation name')
+  await expect(name).toHaveValue('')
+  await name.fill('Private only')
   await page.getByLabel('Kind code').check()
   await page.keyboard.press('Escape')
   await select(page, '#abstract-body')
   const data = await copy(page)
-  expect(data.plain).toContain('A1, Abstract')
+  expect(data.plain).toContain('Private only A1, Abstract')
   expect(data.link).toBeUndefined()
   expect(await page.evaluate(() => JSON.stringify(localStorage))).toBe(before)
 })
@@ -201,7 +219,7 @@ test('unmapped text, empty selections and clipboard denial never claim success',
   )
   await button.press('Enter')
   await expect(status).toContainText('plain text only')
-  expect(await page.evaluate(() => (window as any).clip.plain)).toContain('Abstract).')
+  expect(await page.evaluate(() => (window as any).clip.plain)).toContain('Jain, Abstract.')
 })
 
 test('synthetic numbering conflict withholds the citation', async ({ page }) => {
@@ -216,4 +234,89 @@ test('synthetic numbering conflict withholds the citation', async ({ page }) => 
   await page.getByRole('button', { name: 'Copy with citation' }).click()
   await expect(page.locator('.reuseStatus')).toContainText('No reliable citation')
   expect(await page.evaluate(() => (window as any).clip)).toBeUndefined()
+})
+
+test('custom name stays with the exact edition, survives reload and clears', async ({ page }) => {
+  await page.goto('/#US20040000001A1')
+  const phrase = await select(page, '#description-body', 'This invention relates')
+  const menu = page.getByRole('button', { name: 'Citation options' })
+  const name = page.getByLabel('Custom citation name')
+  await menu.click()
+  await expect(name).toHaveAttribute('placeholder', 'Holland')
+  await name.fill('Holland II')
+  await page.getByLabel('Paragraph symbol (¶)').check()
+  await page.getByLabel('Hyperlink citation').check()
+  await menu.click()
+  const clip = await copy(page)
+  expect(clip.plain).toBe('“' + phrase + '” Holland II, ¶ [0001].')
+  expect(clip.rich).toBe(clip.plain)
+  expect(clip.link).toBe(new URL(page.url()).origin + '/#US20040000001A1?text=paragraph-1')
+  await page.reload()
+  await select(page, '#description-body', phrase)
+  expect((await copy(page)).plain).toBe(clip.plain)
+  await options(page, 'Document number', 'Kind code', 'Quotation marks')
+  expect((await copy(page)).plain).toBe(phrase + ' Holland II, US 2004/0000001 A1, ¶ [0001].')
+  await page.getByLabel('Library').selectOption('US12500000B2')
+  await expect(page.locator('.bar strong')).toHaveAttribute('title', 'US12500000B2')
+  await select(page, '#abstract-body')
+  expect((await copy(page)).plain).toContain(' Jain, US 12,500,000 B2, Abstract.')
+  await page.getByLabel('Library').selectOption('US20040000001A1')
+  await expect(page.locator('.bar strong')).toHaveAttribute('title', 'US20040000001A1')
+  await select(page, '#description-body', phrase)
+  await menu.click()
+  await expect(name).toHaveValue('Holland II')
+  await name.fill('')
+  await name.press('Enter')
+  expect((await copy(page)).plain).toContain(' Holland, US 2004/0000001 A1, ¶ [0001].')
+  expect(
+    await page.evaluate(() => localStorage.getItem('citationName.v1.US20040000001A1')),
+  ).toBeNull()
+})
+
+test('synthetic first-inventor names and fallback never borrow a later inventor', async ({
+  page,
+}) => {
+  let first = ''
+  await page.route('**/v1/documents', async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    json.metadata.inventors = first ? [first, 'Later Inventor'] : []
+    await route.fulfill({ response, json })
+  })
+  for (const [name, expected] of [
+    ['Jane M. de la Cruz, Jr.', 'de la Cruz'],
+    ['Lee-Smith, Alice', 'Lee-Smith'],
+    ['Ada O’Neill', 'O’Neill'],
+    ['LEE Min', 'LEE'],
+    ['Unknown', 'US 2004/0000001'],
+    ['Not listed', 'US 2004/0000001'],
+    ['李 明', 'US 2004/0000001'],
+    ['', 'US 2004/0000001'],
+  ]) {
+    first = name
+    await page.goto('/#US20040000001A1')
+    await select(page, '#abstract-body')
+    expect((await copy(page)).plain).toContain('” ' + expected + ', Abstract.')
+    await page.goto('about:blank')
+  }
+})
+
+test('existing compact preferences and locally entered markup remain safe', async ({ page }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      'citedCopy.v1',
+      JSON.stringify({ compact: true, kind: true, quotes: false }),
+    ),
+  )
+  await page.goto('/#US20040000001A1')
+  const phrase = await select(page, '#description-body', 'This invention relates')
+  expect((await copy(page)).plain).toBe(phrase + ' (US 2004/0000001 A1, [0001]).')
+  await style(page, 'inventor')
+  const menu = page.getByRole('button', { name: 'Citation options' })
+  await menu.click()
+  await page.getByLabel('Custom citation name').fill('<b>Test</b>')
+  await menu.click()
+  const result = await copy(page)
+  expect(result.plain).toBe(phrase + ' <b>Test</b> A1, [0001].')
+  expect(result.html).toContain('&lt;b&gt;Test&lt;/b&gt;')
 })

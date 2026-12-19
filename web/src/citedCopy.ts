@@ -6,7 +6,15 @@ import type { DocumentTree } from './model'
 import { privateMode } from './private'
 import { pinpoint } from './readerLink'
 
-export const defaults = { quotes: true, kind: false, links: false, compact: false }
+export type CitationStyle = 'inventor' | 'standard' | 'compact'
+export const defaults = {
+  quotes: true,
+  kind: false,
+  links: false,
+  symbol: false,
+  number: false,
+  style: 'inventor' as CitationStyle,
+}
 export type Preferences = typeof defaults
 const key = 'citedCopy.v1'
 
@@ -15,9 +23,11 @@ export function preferences(): Preferences {
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? '{}')
     const result = { ...defaults }
-    for (const name of Object.keys(defaults) as (keyof Preferences)[]) {
+    for (const name of ['quotes', 'kind', 'links', 'symbol', 'number'] as const) {
       if (typeof saved?.[name] === 'boolean') result[name] = saved[name]
     }
+    if (['inventor', 'standard', 'compact'].includes(saved?.style)) result.style = saved.style
+    else if (saved?.compact === true) result.style = 'compact'
     return result
   } catch {
     return defaults
@@ -26,6 +36,60 @@ export function preferences(): Preferences {
 
 export function savePreferences(options: Preferences) {
   if (!privateMode) localStorage.setItem(key, JSON.stringify(options))
+}
+
+const nameKey = (edition: string) => 'citationName.v1.' + edition
+export function customName(edition: string) {
+  if (privateMode) return ''
+  try {
+    return localStorage.getItem(nameKey(edition))?.slice(0, 80) ?? ''
+  } catch {
+    return ''
+  }
+}
+export function saveName(edition: string, value: string) {
+  if (privateMode) return
+  if (value.trim()) localStorage.setItem(nameKey(edition), value.trim())
+  else localStorage.removeItem(nameKey(edition))
+}
+
+// Metadata contains display names, not separately verified family names.
+export function surname(full?: string) {
+  if (typeof full !== 'string') return ''
+  const name = full
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/,? (?:Jr\.?|Sr\.?|II|III|IV|V)$/i, '')
+  if (
+    /^(unknown inventor|not (listed|provided|available)|inventor unknown|name withheld)$/i.test(
+      name,
+    )
+  )
+    return ''
+  const word = /^\p{L}[\p{L}\p{M}]*(?:['’‐‑-]\p{L}[\p{L}\p{M}]*)*$/u
+  const valid = (s: string) => word.test(s) && s.length > 1
+  const parts = name.split(/, */)
+  if (
+    parts.length === 2 &&
+    parts[1].split(' ').every((t) => word.test(t) || /^\p{L}\.$/u.test(t)) &&
+    parts[0].split(' ').every(valid)
+  )
+    return parts[0]
+  const tokens = name.split(' ')
+  if (tokens.length < 2 || !tokens.every((t) => word.test(t) || /^\p{L}\.$/u.test(t))) return ''
+  let i = tokens.length - 1
+  if (!valid(tokens[i]) || tokens[i].toUpperCase() === tokens[i].toLowerCase()) return ''
+  const caps = tokens
+    .map((t, j) => (valid(t) && t === t.toUpperCase() && t !== t.toLowerCase() ? j : -1))
+    .filter((j) => j >= 0)
+  if (caps.length === 1 && caps[0] === 0) return tokens[0]
+  if (caps.length && !caps.includes(i)) return ''
+  while (
+    i > 1 &&
+    /^(?:da|das|de|del|della|der|den|di|do|dos|du|la|le|van|von|zu|zur)$/i.test(tokens[i - 1])
+  )
+    i--
+  return tokens.slice(i).join(' ')
 }
 
 type Reference = { label: string; target: string; approximate?: boolean }
@@ -140,19 +204,33 @@ export function citedFormats(
   edition: string,
   ref: Reference,
   options: Preferences,
+  name: string,
 ) {
   const formatted = formattedNumber(edition)
   if (!formatted) throw new Error('Unknown edition')
-  const prefix = options.compact
-    ? 'US '
-    : /A[19]$/.test(edition)
-      ? 'U.S. Patent Application Publication No. '
-      : 'U.S. Patent No. '
+  const inventor = options.style === 'inventor'
+  const prefix =
+    inventor || options.style === 'compact'
+      ? 'US '
+      : /A[19]$/.test(edition)
+        ? 'U.S. Patent Application Publication No. '
+        : 'U.S. Patent No. '
   const number = options.kind ? formatted.slice(3) : formatted.slice(3).split(' ')[0]
-  const citation = prefix + number + ', ' + ref.label
+  const identity =
+    inventor && name
+      ? name +
+        (options.number ? ', US ' + number : options.kind ? ' ' + formatted.split(' ').at(-1) : '')
+      : prefix + number
+  const label = inventor && !options.symbol ? ref.label.replace(/^¶¶? /, '') : ref.label
+  const citation = identity + ', ' + label
   const href =
     options.links && !privateMode && !ref.approximate
       ? location.origin + '/#' + edition + '?' + ref.target
       : undefined
-  return formats(range, text, { citation, href, quotes: options.quotes })
+  return formats(range, text, {
+    citation,
+    href,
+    quotes: options.quotes,
+    inventor,
+  })
 }
