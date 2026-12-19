@@ -14,6 +14,10 @@ The reader builds issue reports locally from the versioned manifest and text dia
 
 [M5 selection and copying](web/src/clipboard.ts) uses the browser’s selected range for completed mouse gestures and a separate whole-target range for button actions. Programmatic selections cannot trigger automatic copying. A detached copy removes control elements and internal identifiers. Rich HTML retains MathML and semantic elements. The plain-text path converts math to a linear form and uses browser layout to extract paragraph breaks and table separators. Clipboard writes stay in the browser. The manual copy handler applies only to an unchanged reader-selected range.
 
+## Appearance preferences
+
+The [appearance menu](web/src/Appearance.tsx) stores the reader theme and two display filters under separate browser keys. The entry page applies the theme before first paint. System mode listens for device color scheme changes. [Theme styles](web/src/themes.css) use CSS properties and apply filters directly to viewer images and PDF canvases. This keeps overlays, saved objects, citation measurements and clipboard markup independent of color preferences. The reader and admin retain separate styles.
+
 ## Data flow and ownership
 
 1. **Reader → local API.** Serve built assets and API on one loopback origin. Use Vite during development. Parse a Google Patents URL as an identifier, never as an arbitrary fetch target. Resolve a specific US publication, including kind code when verified. Keep an application publication and its grant distinct.
@@ -61,11 +65,11 @@ Keep the local service bound to loopback, validate hosts and origins, and avoid 
 
 - Use verified PDF sheets as a fallback for missing or incomplete drawing assets. Record page references and avoid duplicate sheets.
 - Generate plain text and sanitized rich HTML from the same selection. Include both in one clipboard operation. Test mathematical formatting in receiving editors, since they may discard markup.
-- Use [Folio’s citation and mapping engines](FOLIO.md) with Patent Reader’s normalized text, local cache and PDF.js viewer. Discover paired column numbers directly in the two numeric header windows of eligible scan pages. Check their sequence, measured gutter marks and correspondence to structured text. Bind the resulting map to the edition and source hashes. See [automatic scan detection](FOLIO.md#automatic-scan-detection). Withhold ambiguous ranges.
+- Use [Folio’s citation and mapping engines](FOLIO.md) with Cited References’s normalized text, local cache and PDF.js viewer. Discover paired column numbers directly in the two numeric header windows of eligible scan pages. Check their sequence, measured gutter marks and correspondence to structured text. Bind the resulting map to the edition and source hashes. See [automatic scan detection](FOLIO.md#automatic-scan-detection). Withhold ambiguous ranges.
 
 - **Older patents.** Apply no date cutoff. Test availability by era in M1. If only the PDF is available, open it and clearly identify missing structured text.
 - **Citation availability.** Show verified mappings wherever possible. Track unmapped spans alongside verified mappings. Display a warning when coverage is partial and identify gaps in affected results while keeping verified links active.
-- **Open source.** Patent Reader will always be open source. Evaluate PyMuPDF on technical merit and license compatibility. The project license has yet to be chosen.
+- **Open source.** Cited References will always be open source. Evaluate PyMuPDF on technical merit and license compatibility. The project license has yet to be chosen.
 
 ## Open engineering questions
 

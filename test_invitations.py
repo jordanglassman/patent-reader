@@ -57,7 +57,7 @@ def test_gate_and_revocation(store, client):
     for value in [secret, client.cookies[VISITOR], client.cookies[SESSION]]:
         assert value.encode() not in store.path.read_bytes()
     store.pause(True)
-    assert client.get('/v1/library').json() == dict(privateLibrary=True, editions=[], offline=True)
+    assert client.get('/v1/library').json() == dict(privateLibrary=True, unrestricted=False, editions=[], offline=True)
     assert store.revoke(1)
     assert client.get('/v1/library').status_code == 401
 
@@ -138,7 +138,9 @@ def test_public_modes_and_stale_forms(store, client):
     client.get('/')
     assert VISITOR in client.cookies and client.get('/v1/library').is_success
     assert client.get('/admin/status').status_code == 401
+    assert client.get('/v1/library').json()['unrestricted'] is True
     assert store.configure(6, 5, 3)
+    assert client.get('/v1/library').json()['unrestricted'] is False
     assert store.redeem(invite)
 
 

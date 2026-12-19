@@ -9,7 +9,8 @@ import { IssueBanner } from './IssueBanner'
 import type { Issue } from './issues'
 import { renderMath } from './math'
 import { useAnchor } from './anchor'
-import { Fragment, createElement, useEffect, useRef, useState } from 'react'
+import { ReaderLink } from './readerLink'
+import { useContext, useLayoutEffect, Fragment, createElement, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ExternalLink } from 'lucide-react'
 import type { Block, Manifest, DocumentTree } from './model'
 
@@ -185,6 +186,81 @@ function headingText(n: Block): string {
   return n.kind === 'text' ? n.text : n.children.map(headingText).join('')
 }
 
+function paragraphNumber(value: string) {
+  const match = /^(?:\[(\d+)\]|(\d+))$/.exec(value.trim().replace(/^¶\s*/, ''))
+  return match && (match[1] ?? match[2]).replace(/^0+(?=\d)/, '')
+}
+
+function ParagraphJump({ section, jump }: { section: Block; jump: (id: string) => void }) {
+  const input = useRef<HTMLInputElement>(null)
+  const options = useMemo(
+    () =>
+      Array.from(descendants(section, 'paragraph')).flatMap((n) => {
+        const number = paragraphNumber(n.label ?? '')
+        return number ? [{ number, label: n.label!, id: n.id }] : []
+      }),
+    [section],
+  )
+  if (!options.length) return null
+
+  function go(target?: (typeof options)[number]) {
+    const field = input.current!
+    if (!target) {
+      const number = paragraphNumber(field.value)
+      const matches = options.filter((o) => o.number === number)
+      if (matches.length !== 1) {
+        field.setCustomValidity(
+          matches.length
+            ? 'Repeated number. Choose a paragraph from the list.'
+            : 'Enter a paragraph number listed for this document.',
+        )
+        field.reportValidity()
+        return
+      }
+      target = matches[0]
+    }
+    field.setCustomValidity('')
+    field.value = target.label
+    jump(target.id)
+  }
+
+  return (
+    <div className="paragraphJump">
+      <input
+        ref={input}
+        aria-label="Paragraph number"
+        placeholder="¶ No."
+        inputMode="numeric"
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => e.currentTarget.setCustomValidity('')}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') go()
+        }}
+      />
+      <label className="picker" title="Jump to paragraph">
+        <ChevronDown />
+        <select
+          aria-label="Jump to paragraph"
+          value=""
+          onChange={(e) => go(options[e.target.selectedIndex - 1])}
+        >
+          <option value="" disabled>
+            Jump to paragraph
+          </option>
+          {options.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button title="Go to paragraph" onClick={() => go()}>
+        Go
+      </button>
+    </div>
+  )
+}
+
 function JumpMenu({ section, jump }: { section: Block; jump: (id: string) => void }) {
   const claims = section.kind === 'claims'
   if (!claims && section.kind !== 'description') return null
@@ -224,13 +300,43 @@ export function TextPane({
   const sections = tree?.sections ?? []
   const [active, setActive] = useState(sections[0]?.kind)
   const [size, setSize] = useState(16)
+  const link = useContext(ReaderLink)
+  const anchors = useMemo(() => {
+    const byId = new Map<string, string>()
+    const byName = new Map<string, string>()
+    function add(id: string, name: string) {
+      if (byName.has(name)) name = 'block-' + byId.size
+      byId.set(id, name)
+      byName.set(name, id)
+    }
+    for (const section of sections) {
+      add(section.id, section.kind)
+      const claims = section.kind === 'claims'
+      let ordinal = 0
+      for (const block of descendants(section, claims ? 'claim' : 'paragraph')) {
+        ordinal++
+        const number = paragraphNumber(block.label ?? '')
+        add(block.id, number ? (claims ? 'claim-' : 'paragraph-') + number : section.kind + '-' + ordinal)
+      }
+    }
+    return { byId, byName }
+  }, [tree])
+  const jumped = useRef<number | undefined>(undefined)
   function jump(id: string) {
     const target = document.getElementById(id)
     if (target && pane.current)
       pane.current.scrollTop +=
         target.getBoundingClientRect().top - pane.current.getBoundingClientRect().top - 14
     remember()
+    const name = anchors.byId.get(id)
+    jumped.current = name ? pane.current?.scrollTop : undefined
+    if (name) link?.update({ text: name })
   }
+  useLayoutEffect(() => {
+    const id = anchors.byName.get(link?.initial.text ?? '')
+    if (id) jump(id)
+    else link?.update({ text: '' })
+  }, [link, anchors])
   const [feedback, setFeedback] = useState('')
   const [issue, setIssue] = useState<Issue>()
   const attempt = useRef(0)
@@ -308,6 +414,7 @@ export function TextPane({
               {s.kind}
             </button>
             <JumpMenu section={s} jump={jump} />
+            {s.kind === 'description' && <ParagraphJump section={s} jump={jump} />}
           </Fragment>
         ))}
         <span className="grow" />
@@ -315,6 +422,9 @@ export function TextPane({
           Aa
         </button>
       </nav>
+      {link?.initial.text && !anchors.byName.has(link.initial.text) && (
+        <span className="previewLabel" role="alert">The linked text location is unavailable.</span>
+      )}
       {issue && <IssueBanner issue={issue} dismiss={() => setIssue(undefined)} />}
       <div className="reuseStatus" role="status">
         {feedback}
@@ -324,7 +434,13 @@ export function TextPane({
         tabIndex={0}
         ref={pane}
         onScroll={(e) => {
-          remember()
+          const item = remember()
+          if (link && e.currentTarget.scrollTop !== jumped.current) {
+            jumped.current = undefined
+            const id = item?.closest('.claim')?.id || item?.id
+            const section = item?.closest('section')?.id
+            link.update({ text: anchors.byId.get(id || '') ?? anchors.byId.get(section || '') ?? '' })
+          }
           const top = e.currentTarget.getBoundingClientRect().top + 36
           const at = sections.filter(
             (s) => (document.getElementById(s.id)?.getBoundingClientRect().top ?? Infinity) <= top,

@@ -14,7 +14,7 @@ export function useAnchor(selector: string) {
       if (box.bottom <= line || !box.height) continue
       const offset = line - box.top
       anchor.current = { item, fraction: Math.max(0, offset / box.height), gap: Math.min(0, offset) }
-      break
+      return item
     }
   }
   function restore() {

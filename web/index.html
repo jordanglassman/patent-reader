@@ -5,7 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="data:," />
     <meta name="robots" content="noindex,nofollow,nosnippet" />
-    <title>Patent Reader</title>
+    <title>Cited References · a better patent reader</title>
+    <script>
+      // Apply the saved theme before the first paint, even on a slow document open.
+      try {
+        const theme = localStorage.getItem('cited.theme') || 'classic'
+        document.documentElement.dataset.theme = theme === 'system'
+          ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'classic')
+          : theme
+      } catch {}
+    </script>
+    <link rel="stylesheet" href="/src/themes.css" />
   </head>
   <body style="margin: 0">
     <div id="root"></div>

@@ -7,7 +7,7 @@ test('Random fills the number and opens the other saved edition offline', async 
     route.fulfill({ json: { offline: true, editions: ids } }),
   )
   await page.goto('/')
-  await expect(page.locator('.bar strong')).toHaveText(ids[0])
+  await expect(page.locator('.bar strong')).toHaveAttribute('title', ids[0])
   const button = page.getByRole('button', { name: 'Random', exact: true })
   const input = page.getByLabel('Patent number or URL')
   await input.fill('unused')
@@ -17,11 +17,11 @@ test('Random fills the number and opens the other saved edition offline', async 
     await route.continue()
   })
   await button.click()
-  await expect(page.locator('.bar strong')).toHaveText(ids[1])
+  await expect(page.locator('.bar strong')).toHaveAttribute('title', ids[1])
   await expect(input).toHaveValue('')
   expect(requests).toEqual([{ identifier: ids[1], mode: 'open' }])
   await button.click()
-  await expect(page.locator('.bar strong')).toHaveText(ids[0])
+  await expect(page.locator('.bar strong')).toHaveAttribute('title', ids[0])
 })
 
 test('Random picks an uncached published edition online and leaves a failed number available', async ({
@@ -32,7 +32,7 @@ test('Random picks an uncached published edition online and leaves a failed numb
     route.fulfill({ json: { offline: false, editions: saved } }),
   )
   await page.goto('/')
-  await expect(page.locator('.bar strong')).toHaveText(saved[0])
+  await expect(page.locator('.bar strong')).toHaveAttribute('title', saved[0])
   const button = page.getByRole('button', { name: 'Random', exact: true })
   const input = page.getByLabel('Patent number or URL')
   let release!: () => void
@@ -54,7 +54,7 @@ test('Random picks an uncached published edition online and leaves a failed numb
   release()
   await expect(page.getByRole('alert')).toBeVisible()
   await expect(input).toHaveValue(identifier)
-  await expect(page.locator('.bar strong')).toHaveText(saved[0])
+  await expect(page.locator('.bar strong')).toHaveAttribute('title', saved[0])
   await button.click()
   await expect(input).not.toHaveValue(identifier)
 })

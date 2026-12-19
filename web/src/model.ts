@@ -86,7 +86,7 @@ export async function read<T>(url: string, body?: object, signal?: AbortSignal):
         id +
           ' is ' +
           description +
-          '. Patent Reader currently supports only US patents and published US applications.',
+          '. Cited References currently supports only US patents and published US applications.',
         422,
         'non_us',
         id,

@@ -4,7 +4,7 @@
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  background: #f9fbfc;
+  background: var(--panel, #f9fbfc);
 }
 .pdfViewer .tools {
   padding: 0 clamp(4px, 2cqw, 16px);
@@ -41,7 +41,8 @@
 }
 .pages figure {
   --aspect: 0.772727;
-  --base: min(100cqw - 24px, (100cqh - 42px) * var(--aspect));
+  --display-aspect: var(--aspect);
+  --base: min(100cqw - 24px, (100cqh - 42px) * var(--display-aspect));
   width: calc(var(--base) * var(--scale));
   position: relative;
   margin: 0 0 0 calc(100% - 40px);
@@ -57,7 +58,7 @@
 .pages .paper {
   flex: none;
   width: 100%;
-  aspect-ratio: var(--aspect);
+  aspect-ratio: var(--display-aspect);
 }
 .pages .paper:not(:has(.pageFailure)) {
   cursor: grab;
@@ -76,7 +77,10 @@
   padding: 6px 10px;
   text-align: center;
   font-size: 12px;
-  color: #714811;
-  background: #fff5d8;
-  border-top: 1px solid #e8d39b;
+  color: var(--warning-ink, #714811);
+  background: var(--warning-bg, #fff5d8);
+  border-top: 1px solid var(--warning-edge, #e8d39b);
+}
+.pages figure[data-sideways='true'] {
+  --display-aspect: calc(1 / var(--aspect));
 }

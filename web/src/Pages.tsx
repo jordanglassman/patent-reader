@@ -5,7 +5,8 @@ import type { Issue } from './issues'
 import { usePdfViewport } from './usePdfViewport'
 import { ViewerNavigation } from './ViewerControls'
 import './pages.css'
-import { type CSSProperties, useEffect, useRef, useState } from 'react'
+import { ReaderLink } from './readerLink'
+import { useContext, type CSSProperties, useEffect, useRef, useState } from 'react'
 import { Maximize, Minus, Plus, ExternalLink } from 'lucide-react'
 import {
   getDocument,
@@ -127,10 +128,15 @@ export function Pages({
   const [pdf, setPdf] = useState<PDFDocumentProxy>()
   const [error, setError] = useState<Issue>()
   const count = pdf?.numPages ?? 0
-  const { root, current, go, fit, view, zoomBy, remember, paperEvents } = usePdfViewport(
-    count,
-    marks,
-  )
+  const { root, current, go, fit, view, zoomBy, remember, turns, rotatePage, paperEvents } =
+    usePdfViewport(count, marks)
+  const link = useContext(ReaderLink)
+  useEffect(() => {
+    if (count && link?.initial.page) go(link.initial.page)
+  }, [count, link])
+  useEffect(() => {
+    if (count) link?.update({ page: current })
+  }, [count, link, current])
   const entries = Array.from({ length: count }, (_, i) => ({
     page: i + 1,
     title: 'Page ' + (i + 1),
@@ -165,7 +171,9 @@ export function Pages({
           action: 'Open the PDF pane.',
           messages: [
             doc.pdf
-              ? privateMode ? 'The PDF could not be opened in the reader.' : 'The PDF could not be opened in the reader. Use the arrow above to open the original file.'
+              ? privateMode
+                ? 'The PDF could not be opened in the reader.'
+                : 'The PDF could not be opened in the reader. Use the arrow above to open the original file.'
               : 'The unverified scan could not be displayed.',
           ],
           expected: 'Show the PDF pages.',
@@ -192,6 +200,9 @@ export function Pages({
         }
       }}
     >
+      {link?.initial.page && count > 0 && link.initial.page > count && (
+        <span className="previewLabel" role="alert">Linked PDF page {link.initial.page} is unavailable.</span>
+      )}
       {doc.preview && (
         <strong className="previewLabel">
           Unverified PDF preview · Check the patent number before use
@@ -260,19 +271,21 @@ export function Pages({
         data-width={view.width}
       >
         {entries.map(({ page }) => (
-          <figure key={page}>
+          <figure key={page} data-sideways={!!(turns[page] % 2)}>
             <div
               className="paper"
               data-page={page}
               {...paperEvents}
               title={(page < count ? 'Click to advance · ' : '') + 'Scroll to zoom · Drag to pan'}
             >
-              <PdfPage doc={doc} pdf={pdf!} page={page} />
-              {marks
-                .filter((m) => m.page === page)
-                .map(({ page, ...style }, k) => (
-                  <span aria-hidden="true" className="folioMark" key={k} style={style} />
-                ))}
+              <div className="rotatedContent" style={{ rotate: (turns[page] ?? 0) * 90 + 'deg' }}>
+                <PdfPage doc={doc} pdf={pdf!} page={page} />
+                {marks
+                  .filter((m) => m.page === page)
+                  .map(({ page, ...style }, k) => (
+                    <span aria-hidden="true" className="folioMark" key={k} style={style} />
+                  ))}
+              </div>
             </div>
             <figcaption>Page {page}</figcaption>
           </figure>
@@ -286,6 +299,7 @@ export function Pages({
       {count > 0 && (
         <ViewerNavigation
           kind="Page"
+          rotate={rotatePage}
           entries={entries}
           current={String(current)}
           previous={current > 1 ? () => go(current - 1) : undefined}

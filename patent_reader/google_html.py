@@ -13,12 +13,22 @@ from .reviewed_labels import REVIEWS, LabelReview, join_continuations, review_di
 
 VERSION = 'google-html-4'
 
+# PDF page 29 (printed page 19), left column. The bold 4 is inline in
+# both sources. This review supports a reading boundary, not a new source claim.
+INLINE_CLAIM_PAIR = (
+    'US20260386463A1',
+    '2bd1b71b18efd1101211c5077d77347a3853e0ad0678ca11365f4c718f627580',
+    '6211915f97387d72bc4d779136c23bc182e9cae26ea26c70275fbbf45cf9b1f2',
+)
+
 
 def text_version(edition: str, digest: str, pdf_sha256: str | None, data: bytes) -> str:
     base = f'{VERSION}:{digest}'
     # Only invalidate editions that can contain the newly supported inline tag.
     if re.search(rb'<smallcaps\b', data, re.I):
         base += ':smallcaps-1'
+    if (edition, digest, pdf_sha256) == INLINE_CLAIM_PAIR:
+        return f'{base}:inline-claim-1:{pdf_sha256}'
     if historical.reviewed_pair(edition, digest, pdf_sha256):
         return f'{base}:historical-1:{pdf_sha256}'
     review = REVIEWS.get((edition, digest, pdf_sha256)) if pdf_sha256 else None
@@ -170,6 +180,44 @@ def check_paragraphs(section: Node, doc: Document, review: LabelReview | None) -
         join_continuations(section, review)
 
 
+def split_inline_claim(section: Node, doc: Document) -> None:
+    """Move existing runs into a separately selectable block without editing them."""
+    claims = list(section.walk('claim'))
+    if (section.attributes.get('declared_count') != '19' or
+            [c.label for c in claims] != [f'{i:05d}' for i in range(1, 21) if i != 4]):
+        return
+    third = claims[2]
+    parts = list(third.walk('claim_part'))
+    if len(parts) != 2:
+        return
+    runs = parts[1].children
+    if ([n.kind for n in runs] != ['text', 'bold', 'text', 'claim_reference', 'text']
+            or runs[1].content() != '4' or not runs[2].text.startswith('. ')
+            or runs[3].attributes.get('idref') != 'CLM-00001'):
+        return
+    # Closing indentation belongs after the moved text, in its original order.
+    if parts[1] not in parts[0].children or parts[0] not in third.children:
+        return
+    inner_end = parts[0].children.index(parts[1]) + 1
+    outer_end = third.children.index(parts[0]) + 1
+    tail = parts[0].children[inner_end:] + third.children[outer_end:]
+    if any(n.kind != 'text' or n.text.strip() for n in tail):
+        return
+    parent = next(n for n in section.walk() if third in n.children)
+    marker = runs[1]
+    key = third.id + '.inline'
+    part = Node('claim_part', key + '.body', marker.source_path, children=runs[1:])
+    fourth = Node('claim', key, marker.source_path, label=marker.content(),
+                  attributes={'label_source': 'inline', 'pdf_page': '29'}, children=[part, *tail])
+    del runs[1:]
+    del parts[0].children[inner_end:]
+    del third.children[outer_end:]
+    parent.children.insert(parent.children.index(third) + 1, fourth)
+    section.attributes['source_title'] = section.attributes['title']
+    section.attributes['title'] = 'Claims'
+    doc.warn('inline_claim_boundary', marker.source_path)
+
+
 def normalize(raw: bytes | None, expected: str, *, pdf_sha256: str | None = None) -> Document:
     """Require a resolved edition. Never substitute a related grant or application."""
     data = raw or b''
@@ -223,6 +271,9 @@ def normalize(raw: bytes | None, expected: str, *, pdf_sha256: str | None = None
                 doc.warn('claim_count_conflict', name)
             if blocks[0].xpath('.//*[@class="claim-text" and not(ancestor::*[@class="claim" and @num])]'):
                 doc.warn('orphan_claim_text', name)
+            if (expected, digest, pdf_sha256) == INLINE_CLAIM_PAIR:
+                split_inline_claim(node, doc)
+                claims = list(node.walk('claim'))
             status = sequence_status([(c.label or '', c.content().strip()) for c in claims])
             if status.startswith('check'):
                 doc.warn('claim_sequence_conflict', name)

@@ -29,6 +29,8 @@ test('private opening isolates storage, text, Folio, sheets and PDF through exit
   await expect(page.locator('.pdfViewer canvas')).toHaveCount(26)
   expect((await map).ok()).toBe(true)
   expect(await page.title()).not.toContain('US12500000')
+  expect(page.url()).not.toContain("US12500000")
+  await expect(page.getByRole("button", { name: "Share" })).toHaveCount(0)
   expect(await page.evaluate(() => JSON.stringify(localStorage))).toEqual(before)
   expect(paths.every((p) => p.startsWith('/v1/private'))).toBe(true)
   expect(await page.locator('a[target="_blank"]').count()).toBe(0)

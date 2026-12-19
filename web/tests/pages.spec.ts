@@ -79,3 +79,31 @@ test('PDF navigation and Fit follow the page through three, two and one pane', a
   await pdf.locator('.pages').evaluate((el) => (el.scrollTop += el.clientHeight))
   await expect(number).toHaveValue('24')
 })
+
+test('rotation fits only the selected sheet or page and survives navigation', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'PDF', exact: true }).click()
+  for (const [name, kind, selector] of [
+    ['Drawings', 'Sheet', 'img'],
+    ['PDF', 'Page', 'canvas'],
+  ]) {
+    const pane = page.getByRole('region', { name })
+    const image = pane.locator(selector).first()
+    await expect(image).toBeInViewport({ ratio: 0.98 })
+    const landscape = () => image.evaluate(el => {
+      const box = el.getBoundingClientRect()
+      return box.width > box.height
+    })
+    await pane.getByTitle('Rotate right 90°').click()
+    await expect.poll(landscape).toBe(true)
+    await expect(image).toBeInViewport({ ratio: 0.98 })
+    await pane.getByTitle('Next ' + kind).click()
+    const next = kind === 'Sheet' ? image : pane.locator(selector).nth(1)
+    await expect(next).toBeInViewport({ ratio: 0.98 })
+    expect((await next.boundingBox())!.height).toBeGreaterThan((await next.boundingBox())!.width)
+    await pane.getByTitle('Previous ' + kind).click()
+    await expect.poll(landscape).toBe(true)
+    await pane.getByTitle('Rotate left 90°').click()
+    await expect.poll(landscape).toBe(false)
+  }
+})

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
-import { limitZoom, wheelZoom } from './ViewerControls'
+import { limitZoom, wheelZoom, useRotations } from './ViewerControls'
 import type { Mark } from './folio/reader'
 
 // Keep a point on a PDF page aligned with a point in the pane. Fractions
@@ -11,6 +11,7 @@ export function usePdfViewport(count: number, marks: Mark[]) {
   const root = useRef<HTMLDivElement>(null)
   const [current, setCurrent] = useState(1)
   const [view, setView] = useState({ zoom: 100, width: false })
+  const { turns, rotate } = useRotations()
   const anchor = useRef(centered(1))
   const drag = useRef({ x: 0, y: 0, left: 0, top: 0, moved: false })
   function remember() {
@@ -47,8 +48,10 @@ export function usePdfViewport(count: number, marks: Mark[]) {
       // Start enlarged pages at their upper left, without hiding small pages.
       const el = root.current!
       const box = el.children[page - 1].firstElementChild!.getBoundingClientRect()
-      if (box.width > el.clientWidth) Object.assign(anchor.current, { x: 0, u: 12 / el.clientWidth })
-      if (box.height > el.clientHeight) Object.assign(anchor.current, { y: 0, v: 12 / el.clientHeight })
+      if (box.width > el.clientWidth)
+        Object.assign(anchor.current, { x: 0, u: 12 / el.clientWidth })
+      if (box.height > el.clientHeight)
+        Object.assign(anchor.current, { y: 0, v: 12 / el.clientHeight })
     }
     restore()
   }
@@ -68,20 +71,19 @@ export function usePdfViewport(count: number, marks: Mark[]) {
     el.querySelectorAll('.paper').forEach((p) => observer.observe(p))
     return () => observer.disconnect()
   }, [count])
-  useLayoutEffect(restore, [view, count])
+  useLayoutEffect(restore, [view, count, turns])
   useLayoutEffect(() => {
     const first = marks[0]
     if (!first || !count) return
-    anchor.current = {
-      ...centered(first.page),
-      x: (parseFloat(first.left) + parseFloat(first.width) / 2) / 100,
-      y: (parseFloat(first.top) + parseFloat(first.height) / 2) / 100,
-    }
-    // Keep the entire page visible when it already fits.
     const el = root.current!
-    const rect = el.children[first.page - 1].firstElementChild!.getBoundingClientRect()
-    if (rect.width <= el.clientWidth) anchor.current.x = 0.5
-    if (rect.height <= el.clientHeight) anchor.current.y = 0.5
+    const paper = el.children[first.page - 1].firstElementChild!
+    const rect = paper.getBoundingClientRect()
+    const mark = paper.querySelector('.folioMark')!.getBoundingClientRect()
+    anchor.current = centered(first.page)
+    if (rect.width > el.clientWidth)
+      anchor.current.x = (mark.left + mark.width / 2 - rect.left) / rect.width
+    if (rect.height > el.clientHeight)
+      anchor.current.y = (mark.top + mark.height / 2 - rect.top) / rect.height
     restore()
   }, [marks, count])
   useLayoutEffect(() => {
@@ -131,7 +133,13 @@ export function usePdfViewport(count: number, marks: Mark[]) {
   function down(e: PointerEvent<HTMLDivElement>) {
     if (!e.isPrimary || e.button !== 0 || e.currentTarget.querySelector('.pageFailure')) return
     const el = root.current!
-    drag.current = { x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop, moved: false }
+    drag.current = {
+      x: e.clientX,
+      y: e.clientY,
+      left: el.scrollLeft,
+      top: el.scrollTop,
+      moved: false,
+    }
     e.currentTarget.setPointerCapture(e.pointerId)
   }
   function move(e: PointerEvent<HTMLDivElement>) {
@@ -151,6 +159,11 @@ export function usePdfViewport(count: number, marks: Mark[]) {
     view,
     remember,
     zoomBy,
+    turns,
+    rotatePage(delta: number) {
+      rotate(current, delta)
+      fit()
+    },
     paperEvents: {
       onPointerDown: down,
       onPointerMove: move,

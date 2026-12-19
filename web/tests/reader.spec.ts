@@ -175,12 +175,12 @@ test('open equivalent identifiers, report misses and keep the active record', as
     await input.fill(key)
     await input.press('Enter')
     await expect(input).toHaveValue('')
-    await expect(page.locator('.bar strong')).toHaveText('US12500000B2')
+    await expect(page.locator('.bar strong')).toHaveAttribute('title', 'US12500000B2')
   }
   await input.fill('US1A')
   await input.press('Enter')
   await expect(page.getByRole('alert')).toContainText('not cached')
-  await expect(page.locator('.bar strong')).toHaveText('US12500000B2')
+  await expect(page.locator('.bar strong')).toHaveAttribute('title', 'US12500000B2')
 })
 
 test('58-page grant renders the first and final page', async ({ page }) => {
@@ -195,7 +195,7 @@ test('58-page grant renders the first and final page', async ({ page }) => {
     'requires the cached 58-page grant',
   )
   await library.selectOption('US8734792B2')
-  await expect(page.locator('.bar strong')).toHaveText('US8734792B2')
+  await expect(page.locator('.bar strong')).toHaveAttribute('title', 'US8734792B2')
   await page.getByRole('button', { name: 'PDF', exact: true }).click()
   const pdf = page.getByRole('region', { name: 'PDF' })
   await expect(pdf.locator('figure')).toHaveCount(58)
@@ -327,7 +327,7 @@ test('clipboard denial leaves a selected report for the failed lookup, without U
     })
   })
   await page.goto('/')
-  await expect(page.locator('.bar strong')).toHaveText('US12500000B2')
+  await expect(page.locator('.bar strong')).toHaveAttribute('title', 'US12500000B2')
   const input = page.getByLabel('Patent number or URL')
   await input.fill('https://patents.google.com/patent/US1A/en?q=private')
   await input.press('Enter')
@@ -397,7 +397,7 @@ test('multi-page list labels preserve repeated definitions and equation continua
     'requires cached multi-page list example',
   )
   await library.selectOption('US20230176187A1')
-  await expect(page.locator('.bar strong')).toHaveText('US20230176187A1')
+  await expect(page.locator('.bar strong')).toHaveAttribute('title', 'US20230176187A1')
   const paragraphs = page.locator('#description .paragraph')
   const labels = await paragraphs.locator('.label').allTextContents()
   for (const n of [53, 54, 55, 56, 57, 58, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89]) {
@@ -525,7 +525,7 @@ test('bibliography distinguishes publication and grant and expands inventors', a
 
 test('non-US input explains the limitation and strips search terms from the link', async ({ page }) => {
   await page.goto('/')
-  await expect(page.locator('.bar strong')).toHaveText('US12500000B2')
+  await expect(page.locator('.bar strong')).toHaveAttribute('title', 'US12500000B2')
   const input = page.getByLabel('Patent number or URL')
   const url = 'https://patents.google.com/patent/CN109797436B/en'
   await input.fill(url + '?q=(cell+free+nucleic+acids)&oq=cell+free+nucleic+acids')
@@ -534,9 +534,35 @@ test('non-US input explains the limitation and strips search terms from the link
   await expect(warning).toContainText('CN109797436B is a Chinese patent document')
   await expect(warning).toContainText('only US patents')
   await expect(warning.getByRole('link')).toHaveAttribute('href', url)
-  await expect(page.locator('.bar strong')).toHaveText('US12500000B2')
+  await expect(page.locator('.bar strong')).toHaveAttribute('title', 'US12500000B2')
   await input.fill('US123456789')
   await input.press('Enter')
   await expect(warning).toContainText('Check the US number')
   await expect(warning.getByRole('link')).toHaveCount(0)
+})
+
+test('jump to a numbered paragraph by entry or menu', async ({ page }) => {
+  await page.goto('/')
+  const field = page.getByLabel('Paragraph number')
+  await expect(page.locator('.claim')).toHaveCount(18)
+  await expect(field).toHaveCount(0)
+  await page.getByLabel('Library').selectOption('US20040000001A1')
+  const menu = page.getByLabel('Jump to paragraph')
+  const labels = page.locator('#description .label')
+  await expect(labels).toHaveCount(24)
+  await expect(menu.locator('option').nth(1)).toHaveText('[0001]')
+  await field.fill('24')
+  await field.press('Enter')
+  await expect(labels.last()).toBeInViewport()
+  await field.fill('9999')
+  await page.getByTitle('Go to paragraph').click()
+  await expect(field).toHaveJSProperty('willValidate', true)
+  expect(await field.evaluate(el => el.matches(':invalid'))).toBe(true)
+  await expect(labels.last()).toBeInViewport()
+  await menu.selectOption({ label: '[0001]' })
+  await expect(labels.first()).toBeInViewport()
+  await expect(field).toHaveValue('[0001]')
+  await field.fill('[0024]')
+  await page.getByTitle('Go to paragraph').click()
+  await expect(labels.last()).toBeInViewport()
 })

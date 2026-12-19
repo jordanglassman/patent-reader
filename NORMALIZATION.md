@@ -91,3 +91,9 @@ The [regression tests](test_historical.py) check recovery of the original cached
 ### Small capitals in US8293508B2
 
 The saved revision `a675e6332e5fcd97b1739b99ed949a5c1e6e325be5845aa26a5a296923b2fbc7` had eleven unsupported inline elements in the two book references in source block `p-0031`. Visual review of PDF page 13, column 7 confirms full-size initials and smaller capitals. The HTML already supplies uppercase letters inside `smallcaps`. Preserve all characters, spaces, child nodes and source paths in `small_caps` nodes. For uppercase runs the reader uses 75% type to approximate the printed proportions. Mixed-case runs use the browser's small-caps variant. Rich copies include inline styling while plain copies retain the literal source. The `smallcaps-1` cache suffix triggers local reprocessing for affected inputs only. No re-download is required.
+
+## Reviewed inline claim marker in US20260386463A1
+
+Reported revision `37dd0afc50e6e10f0849c6435127fa478d47be1a039cee31c6e4932ee14a826d` has 19 HTML claim blocks. The third contains a bold 4 followed by a dependent-claim opening referencing claim 1. The next block starts with 5. Visual inspection of PDF page 29 (printed page 19, left column) confirms that the bold 4 occurs on the same line as the end of the preceding passage. There is no separate paragraph break before it.
+
+For this exact HTML and PDF pair, the reader separates the passage for navigation and copying. It retains the original count and heading in the model and flags the inferred boundary for review. No punctuation or text is added. A different capture requires review. [Offline tests](test_inline_claim.py) verify unchanged literal runs, the source warning and the behavior with mismatched evidence. [Browser tests](web/tests/reuse.spec.ts) check the PDF link and individual copies.

@@ -12,10 +12,17 @@ test('Folio uses the exact displayed text, highlights the PDF and rejects gaps',
   await expect(page.locator('.coverage')).toContainText(
     /matched · [\d,]+ approximate · (?:[\d,]+ gaps?|Partial coverage)/,
   )
+  await page.getByLabel('Auto-open PDF').check()
   await lookup(page, '1:20')
   await expect(page.locator('.folio output')).toHaveText('col. 1, l. 20')
   const mark = page.locator('.pages figure').nth(13).locator('.folioMark')
   await expect(mark).toBeInViewport()
+  const pdfPane = page.getByRole('region', { name: 'PDF' })
+  await pdfPane.getByTitle('Rotate right 90°').click()
+  await expect(mark).toBeInViewport()
+  const rotated = (await mark.boundingBox())!
+  expect(rotated.height).toBeGreaterThan(rotated.width)
+  await pdfPane.getByTitle('Rotate left 90°').click()
   const selected = await page.evaluate(() => {
     const r = Array.from(CSS.highlights.get('folio')!)[0] as Range
     const s = getSelection()!
@@ -57,7 +64,7 @@ test('reviewed grant samples work in both directions', async ({ page }) => {
     if (!(await page.getByLabel('Library').locator('option').filter({ hasText: id }).count()))
       continue
     await page.getByLabel('Library').selectOption(id)
-    await expect(page.locator('.bar strong')).toHaveText(id)
+    await expect(page.locator('.bar strong')).toHaveAttribute('title', id)
     await expect(page.locator('.coverage')).toContainText(
       /matched · [\d,]+ approximate · (?:[\d,]+ gaps?|Partial coverage)/,
       { timeout: 15_000 },
@@ -218,7 +225,7 @@ test('margin labels follow printed anchors through reflow and stay outside selec
   await aligned()
   await page.getByRole('button', { name: 'PDF', exact: true }).click()
   await aligned()
-  await page.getByRole('separator').press('ArrowLeft')
+  await page.getByRole('separator', { name: 'Resize Text' }).press('ArrowLeft')
   await aligned()
   await page.getByRole('region', { name: 'Text' }).screenshot({ path: '../runs/folio-margin.png' })
   await toggle.uncheck()
@@ -324,7 +331,7 @@ test('US8429346B1 page 9 distinguishes approximate positions from gaps', async (
     'Local fixture absent',
   )
   await library.selectOption('US8429346B1')
-  await expect(page.locator('.bar strong')).toHaveText('US8429346B1')
+  await expect(page.locator('.bar strong')).toHaveAttribute('title', 'US8429346B1')
   await expect(page.locator('.coverage')).toContainText(
     /matched · [\d,]+ approximate · (?:[\d,]+ gaps?|Partial coverage)/,
   )
@@ -405,12 +412,27 @@ test('a scan map cannot assign text to a column absent from that page', async ({
   await expect(page.getByLabel('Column and line')).toBeDisabled()
 })
 
+test('range lookup follows the PDF pane visibility by default', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('.coverage')).toContainText(' matched')
+  await expect(page.getByLabel('Auto-open PDF')).not.toBeChecked()
+  await lookup(page, '1:19-20')
+  await expect(page.locator('.folio output')).toContainText('19')
+  await expect(page.getByRole('region', { name: 'PDF' })).toBeHidden()
+  await page.getByRole('button', { name: 'PDF', exact: true }).click()
+  await lookup(page, '3:45-47')
+  const marks = page.locator('.pages figure').nth(14).locator('.folioMark')
+  await expect(marks).toHaveCount(3)
+  await expect(marks.first()).toBeInViewport()
+})
+
 test('office action ranges select text, highlight the PDF and clear stale results', async ({
   page,
 }) => {
   await page.goto('/')
   await expect(page.locator('.coverage')).toContainText(' matched')
   const output = page.locator('.folio output')
+  await page.getByLabel('Auto-open PDF').check()
   const marks = page.locator('.folioMark')
   const selection = () => page.evaluate(() => getSelection()?.toString() || '')
   let expected = ''
@@ -460,7 +482,7 @@ test('long examiner range retains the approximate qualifier across pages', async
     'Local fixture absent',
   )
   await library.selectOption('US8326735B2')
-  await expect(page.locator('.bar strong')).toHaveText('US8326735B2')
+  await expect(page.locator('.bar strong')).toHaveAttribute('title', 'US8326735B2')
   await expect(page.locator('.coverage')).toContainText(' matched')
   await lookup(page, 'col. 4, l. 12-col. 5, l. 7')
   await expect(page.locator('.folio output')).toHaveText('≈ col. 4, l. 12-col. 5, l. 7')
@@ -490,4 +512,36 @@ test('citation instructions are beside the input and separate from coverage', as
   await page.getByRole('button', { name: 'Explain citation coverage' }).click()
   await expect(help).toBeHidden()
   await expect(page.getByRole('note', { name: 'Citation coverage' })).toBeVisible()
+})
+
+test('US7417077B2 selects 4:3–5:1 across the reference and figure descriptions', async ({ page }) => {
+  await page.goto('/')
+  const library = page.getByLabel('Library')
+  await expect(page.locator('.bar strong')).toBeVisible()
+  test.skip(!(await library.locator('option').filter({ hasText: 'US7417077B2' }).count()), 'Requires saved grant')
+  await library.selectOption('US7417077B2')
+  await expect(page.locator('.bar strong')).toHaveAttribute('title', 'US7417077B2')
+  await expect(page.locator('.coverage')).toContainText(' matched', { timeout: 20000 })
+  await lookup(page, 'col. 4, l. 3-col.5, l. 1')
+  const output = page.locator('.folio output')
+  const expected = 'col. 4, l. 3-col. 5, l. 1'
+  await expect(output).toHaveText(expected)
+  const passage = await page.evaluate(() => getSelection()!.toString())
+  expect(passage).toMatch(/^In order to achieve these objects/)
+  expect(passage).toContain('J. Dent.')
+  expect(passage).toContain('α-tricalcium phosphate')
+  expect(passage).toContain('substitute material having improved characteristics')
+  expect(passage).toMatch(/the viscosity of the material should be adapted to render$/)
+  await expect(page.locator('.pages figure').nth(6).locator('.folioMark')).toHaveCount(61)
+  await expect(page.locator('.pages figure').nth(7).locator('.folioMark')).toHaveCount(1)
+  await page.evaluate(() => {
+    const selection = getSelection()!
+    const range = selection.getRangeAt(0).cloneRange()
+    selection.removeAllRanges()
+    selection.addRange(range)
+  })
+  await expect(page.locator('.folioMark')).toHaveCount(0)
+  await expect(output).toHaveText(expected)
+  await lookup(page, '4:57')
+  await expect(page.locator('.folio')).toContainText('No reliable match')
 })

@@ -4,7 +4,7 @@ The local reader uses **Folio · Patent Reader**, ChatGPT Sites version 4, sourc
 
 ## Reading and verification
 
-Select text in a grant description or claim. The citation bar shows its printed range. The ordinary selection copy still contains only the selected text. **Copy citation** copies the reference separately. **Show in PDF** opens the matching published pages. Enter a reference such as `1:20`, `1:19-20`, `2:67-3:1` or `col. 1, ll. 19–20` and press Return to highlight the corresponding passage and PDF lines. These examples work in US12500000B2. The initial Text and Drawings layout stays in place until a PDF jump.
+Select text in a grant description or claim. The citation bar shows its printed range. The ordinary selection copy still contains only the selected text. **Copy citation** copies the reference separately. **Show in PDF** opens the matching published pages. Enter a reference such as `1:20`, `1:19-20`, `2:67-3:1` or `col. 1, ll. 19–20` and press Return to highlight the corresponding passage and PDF lines. These examples work in US12500000B2. Lookup follows the citation in an open PDF pane. To open a hidden pane on lookup, check **Auto-open PDF** (off by default).
 
 The [citation input parser](web/src/folio/citationInput.mjs) accepts one continuous reference, including compact forms, parenthetical references, line-first wording and ranges joined by dashes, “to”, “through” or “thru”. It consumes the entire field so a list of citations cannot silently become a longer range. A successful lookup sets a native selection in the text pane for keyboard copying. The PDF marks and canonical citation remain visible. Programmatic selection does not trigger mouse copying. Invalid references clear the previous lookup and leave no new highlights.
 
@@ -125,3 +125,9 @@ Offline replay with the Ubuntu faces on macOS, using the four frozen benchmark s
 The Mac font replay returned 314 of 316. Extra unavailable targets with Liberation Serif were 3:21 and 3:20–21 in each of US4548249A and US5159751A, plus 21:6, 21:7 and 21:6–7 in US11166997B2. Both profiles withheld 26:21 and 26:20–21 in US11166997B2. Keep these gaps explicit.
 
 To repeat, set `PATENT_READER_FONT_DIR` to the installed Liberation Serif directory, then run `python -m pytest -q` and `python benchmark_folio.py --sample folio1` through `folio4` with frozen snapshots present. Compare scores in separate run directories since replay replaces the previous local results. The native Ubuntu checks covered US8429346B1 (including 2:10–20 and cached reopening), US4548249A, US20170265100A1 and US20260380856A1.
+
+### US7417077B2 · column 4 line 3 through column 5 line 1
+
+On revision `e81cef35dcaff7ae781bbd2c98c8367c9d2f57be6e63a5c8e495c5f516dc9363` the width matcher left rows 32, 49, 58 and 59 in column 4 without complete source spans. The blank after the heading could not be confirmed without row 58. Visual review of PDF page 7 against the gutter marks established the four spans, including the split within “substitute”. Page 8 starts with the continuation of “Additionally”.
+
+The [scan adapter](patent_reader/folio_scan.py) requires the exact edition, decoded page pixels, body digest, measured row rectangles and reliable grid before using these reviewed offsets. Conflicting assignments still block the match. The ordinary overlap and margin audits run afterward. Line 57 passes the existing blank check and remains unavailable as an endpoint. [Browser regression](web/tests/folio.spec.ts) checks the full range, reverse lookup and 62 highlighted rows across both pages.

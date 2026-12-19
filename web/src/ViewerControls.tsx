@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, RotateCcw, RotateCw } from 'lucide-react'
 
 export function limitZoom(value: number) {
   return Math.max(50, Math.min(400, value))
@@ -22,12 +22,30 @@ export function wheelZoom(event: WheelEvent, zoom: number) {
   return limitZoom(zoom + Math.sign(event.deltaY) * step)
 }
 
+export function useRotations() {
+  const [turns, setTurns] = useState<Record<number, number>>({})
+  function rotate(page: number, delta: number) {
+    setTurns((old) => ({ ...old, [page]: ((old[page] ?? 0) + delta + 4) % 4 }))
+  }
+  return { turns, rotate }
+}
+
+// Coordinates are fractions of the original sheet, before display rotation.
+export function rotatedBox(box: readonly number[], turns: number) {
+  let [x, y, w, h] = box
+  for (let i = 0; i < turns; i++) {
+    ;[x, y, w, h] = [1 - y - h, x, h, w]
+  }
+  return [x, y, w, h]
+}
+
 type Entry = { id: string; number: string; title: string; page: number }
 type Props<T extends Entry> = {
   entries: T[]
   current: string
   representative?: string
   kind: 'Page' | 'Sheet'
+  rotate: (delta: number) => void
   previous?: () => void
   next?: () => void
   choose: (entry: T) => void
@@ -37,6 +55,7 @@ export function ViewerNavigation<T extends Entry>({
   current,
   representative,
   kind,
+  rotate,
   previous,
   next,
   choose,
@@ -57,6 +76,14 @@ export function ViewerNavigation<T extends Entry>({
   return (
     <>
       <nav aria-label={pages ? 'PDF navigation' : 'Drawing navigation'}>
+        <button
+          className="rotate"
+          title="Rotate left 90°"
+          aria-label="Rotate left 90°"
+          onClick={() => rotate(-1)}
+        >
+          <RotateCcw />
+        </button>
         <button
           className="step"
           title={'Previous ' + kind}
@@ -92,6 +119,14 @@ export function ViewerNavigation<T extends Entry>({
         >
           <span>Next</span>
           <ChevronRight />
+        </button>
+        <button
+          className="rotate"
+          title="Rotate right 90°"
+          aria-label="Rotate right 90°"
+          onClick={() => rotate(1)}
+        >
+          <RotateCw />
         </button>
       </nav>
       <div className="figureNumbers" ref={track}>

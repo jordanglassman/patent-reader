@@ -84,7 +84,7 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
             worker.join()
             updates.join()
 
-    app = FastAPI(lifespan=lifespan, title='Patent Reader', version='1', swagger_ui_oauth2_redirect_url=None,
+    app = FastAPI(lifespan=lifespan, title='Cited References', version='1', swagger_ui_oauth2_redirect_url=None,
                   docs_url=None, redoc_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[access.host] if access else ['127.0.0.1', 'localhost'])
 
@@ -107,7 +107,9 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
     @app.get('/v1/library')
     def library() -> dict:
         if access:
-            return dict(offline=reader.offline, editions=[], privateLibrary=True)
+            with access.connection() as db:
+                unrestricted = access.policy(db)['level'] == 0
+            return dict(offline=reader.offline, editions=[], privateLibrary=True, unrestricted=unrestricted)
         return dict(offline=reader.offline, editions=reader.cache.editions())
 
     def owner(request: Request) -> str:

@@ -5,7 +5,7 @@ figure.gallery {
   flex: 1;
   min-height: 0;
   margin: 0;
-  background: #f9fbfc;
+  background: var(--panel, #f9fbfc);
 }
 .gallery .drawingTools {
   padding: 0 clamp(6px, 2cqw, 22px);
@@ -35,7 +35,7 @@ figure.gallery {
   container-type: size;
   overflow: auto;
   overscroll-behavior: contain;
-  background: #e8edef;
+  background: var(--canvas, #e8edef);
 }
 .drawingStage:has(.advance) {
   overflow: clip;
@@ -58,18 +58,18 @@ figure.gallery {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  filter: drop-shadow(0 1px 2px #122f4033);
+  filter: var(--drawing-filter, brightness(1)) drop-shadow(0 1px 2px #122f4033);
 }
 .drawingStage .advance:active {
   cursor: grabbing;
 }
 .gallery figcaption {
   padding: 4px 0 6px;
-  background: #e8edef;
+  background: var(--canvas, #e8edef);
 }
 :is(.gallery, .pdfViewer) nav {
   display: grid;
-  grid-template-columns: 1fr minmax(0, 1.8fr) 1fr;
+  grid-template-columns: auto 1fr minmax(0, 1.8fr) 1fr auto;
   gap: clamp(6px, 2cqw, 16px);
   width: min(100%, 620px);
   margin: 0 auto;
@@ -81,21 +81,21 @@ figure.gallery {
   position: static;
   opacity: 1;
   text-align: center;
-  border: 1px solid #b8cacc;
+  border: 1px solid var(--edge, #b8cacc);
   border-radius: 8px;
-  background: white;
+  background: var(--surface);
   padding: 0 3px;
   min-width: 0;
 }
 :is(.gallery, .pdfViewer) .step {
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
   border-radius: 8px;
   justify-content: center;
   height: clamp(42px, 8cqw, 54px);
 }
 :is(.gallery, .pdfViewer) .step:enabled:hover {
-  background: #005450;
+  background: var(--accent-hover, #005450);
 }
 :is(.gallery, .pdfViewer) .step svg {
   width: 26px;
@@ -117,31 +117,31 @@ figure.gallery {
   justify-content: center;
   min-width: clamp(32px, 6cqw, 42px);
   height: clamp(32px, 6cqw, 40px);
-  border: 1px solid #c4d3d8;
+  border: 1px solid var(--edge, #c4d3d8);
   font-size: clamp(13px, 2.3cqw, 16px);
   font-weight: 550;
 }
 .figureNumbers button[aria-current='true'] {
-  color: white;
-  background: #173f52;
-  border-color: #173f52;
+  color: var(--on-accent);
+  background: var(--selected, #173f52);
+  border-color: var(--selected, #173f52);
 }
-@container (max-width:455px) {
+@container (max-width:540px) {
   .step span {
     display: none;
   }
   :is(.gallery, .pdfViewer) nav {
-    grid-template-columns: 1fr minmax(0, 2.4fr) 1fr;
+    grid-template-columns: auto 1fr minmax(0, 2.4fr) 1fr auto;
   }
 }
 .figureJump {
   cursor: pointer;
-  color: #006c64;
+  color: var(--link, #006c64);
   text-decoration: underline dotted;
   text-underline-offset: 0.16em;
 }
 .figureJump:is(:hover, :focus-visible) {
-  background: #e1f5ef;
+  background: var(--tint, #e1f5ef);
   text-decoration-style: solid;
 }
 
@@ -150,6 +150,37 @@ figure.gallery {
   padding: 0 7px;
   margin-right: 7px;
   border-radius: 4px;
-  color: #00594f;
-  background: #d1eee6;
+  color: var(--link, #00594f);
+  background: var(--tint, #d1eee6);
+}
+
+:is(.gallery, .pdfViewer) .rotate {
+  align-self: center;
+  justify-content: center;
+  width: clamp(34px, 7cqw, 44px);
+  aspect-ratio: 1;
+  border: 1px solid var(--edge, #b8cacc);
+  border-radius: 8px;
+  color: var(--accent);
+}
+.rotate svg {
+  width: 20px;
+  height: 20px;
+}
+.advance, .pages .paper {
+  position: relative;
+  container-type: size;
+  overflow: clip;
+}
+.rotatedContent {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+[data-sideways='true'] .rotatedContent {
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  width: 100cqh;
+  height: 100cqw;
 }

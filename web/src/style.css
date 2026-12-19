@@ -5,9 +5,8 @@
   font:
     14px 'Inter Variable',
     sans-serif;
-  color: #162c3d;
-  --line: #d9e1e4;
-  --accent: #006d67;
+  color: var(--ink, #162c3d);
+  background: var(--surface);
 }
 #root,
 .pane {
@@ -59,7 +58,7 @@ a,
 button:hover,
 a:hover,
 .picker:hover {
-  background: #edf3f3;
+  background: var(--tint, #edf3f3);
   color: var(--accent);
 }
 button:disabled {
@@ -68,7 +67,7 @@ button:disabled {
 }
 :focus-visible,
 .picker:focus-within {
-  outline: 2px solid #16aba6;
+  outline: 2px solid var(--focus, #16aba6);
   outline-offset: -2px;
 }
 svg {
@@ -79,7 +78,7 @@ svg {
 header {
   padding: 14px 24px;
   color: white;
-  background: #122f40;
+  background: var(--mast, #122f40);
   gap: 22px;
 }
 .brand {
@@ -91,18 +90,18 @@ header {
 .brand svg {
   width: 29px;
   height: 29px;
-  color: #6ddaca;
+  color: var(--logo, #6ddaca);
 }
 form {
   flex: 1;
   max-width: 640px;
   margin: auto;
-  background: white;
+  background: var(--surface);
   border-radius: 7px;
   padding: 4px;
 }
 form input {
-  color: #142f3c;
+  color: var(--ink, #142f3c);
   min-width: 0;
   flex: 1;
   border: 0;
@@ -112,7 +111,7 @@ form input {
 form button,
 form button:hover {
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
   padding: 8px 14px;
   font-weight: 600;
   font-size: 13px;
@@ -133,7 +132,7 @@ form button:hover {
   height: 7px;
   border-radius: 50%;
   margin-right: 7px;
-  background: #70d5bf;
+  background: var(--logo, #70d5bf);
 }
 .bar {
   padding: 10px 23px;
@@ -150,7 +149,7 @@ form button:hover {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: #48616e;
+  color: var(--muted, #48616e);
   font-size: 13px;
 }
 .toggles {
@@ -164,9 +163,9 @@ form button:hover {
   border: 1px solid var(--line);
 }
 .toggles [aria-pressed='true'] {
-  background: #e6f5f2;
-  color: #006860;
-  border-color: #b5ded8;
+  background: var(--tint, #e6f5f2);
+  color: var(--link, #006860);
+  border-color: var(--edge, #b5ded8);
 }
 main {
   display: flex;
@@ -183,9 +182,9 @@ main {
   border-bottom: 1px solid var(--line);
   padding: 0 12px;
   gap: 3px;
-  color: #3d5361;
+  color: var(--muted, #3d5361);
   font-size: 13px;
-  background: #f9fbfc;
+  background: var(--panel, #f9fbfc);
 }
 .tools button,
 .tools a {
@@ -242,7 +241,7 @@ select {
   font-variant-numeric: tabular-nums;
 }
 .counter input {
-  border: 1px solid #cfd8df;
+  border: 1px solid var(--edge, #cfd8df);
   border-radius: 4px;
   width: 38px;
   text-align: center;
@@ -250,8 +249,8 @@ select {
 }
 .divider {
   width: 8px;
-  background: #e6ecef;
-  border-inline: 1px solid #d4dcdf;
+  background: var(--line, #e6ecef);
+  border-inline: 1px solid var(--line, #d4dcdf);
   cursor: col-resize;
   position: relative;
   touch-action: none;
@@ -268,7 +267,7 @@ select {
 }
 .divider:hover,
 .divider:active {
-  background: #83cfbf;
+  background: var(--focus, #83cfbf);
 }
 .scroll {
   overflow: auto;
@@ -277,7 +276,7 @@ select {
   overscroll-behavior: contain;
 }
 .pages {
-  background: #e8edef;
+  background: var(--canvas, #e8edef);
   padding: 12px 14px;
 }
 figure {
@@ -303,7 +302,7 @@ canvas {
 figcaption {
   padding: 11px 0 17px;
   font-size: 12px;
-  color: #455c69;
+  color: var(--muted, #455c69);
   text-align: center;
   font-weight: 500;
 }
@@ -318,7 +317,7 @@ article {
     16px/1.62 Georgia,
     serif;
   overflow-wrap: anywhere;
-  color: #202930;
+  color: var(--ink, #202930);
 }
 .byline,
 .bibliography,
@@ -329,7 +328,7 @@ h3 {
   font:
     13px/1.55 'Inter Variable',
     sans-serif;
-  color: #506672;
+  color: var(--muted, #506672);
 }
 .byline {
   gap: 14px;
@@ -343,7 +342,7 @@ h1 {
     serif;
   letter-spacing: -0.65px;
   margin: 13px 0;
-  color: #142f40;
+  color: var(--ink, #142f40);
 }
 .bibliography {
   display: flex;
@@ -363,7 +362,7 @@ h1 {
 }
 .bibliography dd {
   margin: 0;
-  color: #203945;
+  color: var(--ink, #203945);
 }
 .bibliography button {
   display: inline-flex;
@@ -409,7 +408,7 @@ h3 {
   font-variant-numeric: tabular-nums;
   font-weight: 550;
   padding-right: 6px;
-  color: #007469;
+  color: var(--link, #007469);
 }
 .table,
 pre,
@@ -434,8 +433,8 @@ th {
 [role='alert'],
 .busy {
   padding: 8px 22px;
-  background: #fff5d8;
-  color: #714811;
+  background: var(--warning-bg, #fff5d8);
+  color: var(--warning-ink, #714811);
   font-size: 13px;
 }
 .warning {
@@ -452,14 +451,14 @@ th {
   font-weight: 600;
 }
 .warning .copyReport {
-  border: 1px solid #c99c4d;
-  background: #fffdf6;
-  color: #624110;
+  border: 1px solid var(--warning-edge, #c99c4d);
+  background: var(--warning-bg, #fffdf6);
+  color: var(--warning-ink, #624110);
   padding: 7px 10px;
 }
 .warning .copyReport:hover {
-  background: white;
-  border-color: #704600;
+  background: var(--surface);
+  border-color: var(--warning-ink, #704600);
 }
 .manualReport {
   flex-basis: 100%;
@@ -570,7 +569,7 @@ th {
   font:
     550 12px 'Inter Variable',
     sans-serif;
-  color: #38616a;
+  color: var(--muted, #38616a);
   gap: 2px;
 }
 .reuse button {
@@ -583,8 +582,8 @@ th {
 }
 .reuse button:hover,
 .reuse button:focus-visible {
-  background: #e5f4f1;
-  color: #005852;
+  background: var(--tint, #e5f4f1);
+  color: var(--link, #005852);
 }
 .copyRow {
   display: flow-root;
@@ -621,6 +620,20 @@ th {
   gap: 4px;
   color: var(--accent);
 }
+.editionNumber {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.editionNumber button {
+  width: 26px;
+  height: 26px;
+  justify-content: center;
+}
+.editionNumber svg {
+  width: 14px;
+  height: 14px;
+}
 .editionTools button,
 .editionTools a {
   font-size: 12px;
@@ -633,7 +646,7 @@ th {
   top: 100%;
   left: 0;
   z-index: 4;
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 10px;
@@ -663,12 +676,12 @@ th {
   }
 }
 header form .randomOpen {
-  background: #e3f3f1;
-  color: #005d57;
+  background: var(--tint, #e3f3f1);
+  color: var(--link, #005d57);
   padding-inline: 10px;
 }
 header form .randomOpen:hover:not(:disabled) {
-  background: #c6e9e4;
+  background: var(--tint, #c6e9e4);
 }
 @media (max-width: 1050px) {
   .randomOpen span {
@@ -702,7 +715,7 @@ header.privateHeader {
 .forgetBrowser {
   width: min(430px, calc(100% - 32px));
   padding: 24px;
-  color: #162c3d;
+  color: var(--ink, #162c3d);
   border: 1px solid var(--line);
   border-radius: 12px;
   box-shadow: 0 16px 60px #122f4033;
@@ -737,4 +750,29 @@ header.privateHeader {
 }
 .forgetBrowser button:last-child:hover {
   background: #80311f;
+}
+
+.paragraphJump {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 6px;
+}
+.paragraphJump input {
+  width: 7ch;
+  border: none;
+  background: transparent;
+  padding: 6px 0 6px 6px;
+}
+.tabs .paragraphJump .picker {
+  margin: 0;
+  padding: 5px 2px;
+}
+.tabs .paragraphJump button {
+  font: inherit;
+  color: var(--accent);
+  border-left: 1px solid var(--line);
+  border-radius: 0 5px 5px 0;
+  padding: 6px;
 }

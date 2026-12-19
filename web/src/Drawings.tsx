@@ -1,10 +1,11 @@
 import { privateMode, ReaderImage } from './private'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { ReaderLink } from './readerLink'
+import { useContext, useLayoutEffect, useRef, useState } from 'react'
 import { ExternalLink, Maximize, Minus, Plus, Pencil } from 'lucide-react'
 import type { Manifest, Sheet } from './model'
 import { useCover, coverTarget, type Cover, type Figures, type Target } from './figures'
 import { IssueBanner } from './IssueBanner'
-import { limitZoom, wheelZoom, ViewerNavigation } from './ViewerControls'
+import { limitZoom, wheelZoom, ViewerNavigation, useRotations, rotatedBox } from './ViewerControls'
 import './drawings.css'
 
 type Props = { doc: Manifest; figures: Figures; request?: { item: Target } }
@@ -39,16 +40,17 @@ function Gallery({
 }: Props & { sheets: Sheet[]; cover: Cover | null }) {
   const { reviewed: labels, personal, entries, save } = figures
   const representative = coverTarget(entries, cover)
-  const [focus, setFocus] = useState(!!cover)
+  const link = useContext(ReaderLink)
+  const linkedSheet = sheets.findIndex((s) => s.page === link?.initial.drawing)
+  const requestedFigure = linkedSheet >= 0 ? link?.initial.figure : ''
+  const [wholeSheet, setWholeSheet] = useState(linkedSheet >= 0 && !!link?.initial.wholeSheet)
+  const [focus, setFocus] = useState(!wholeSheet && (!!requestedFigure || !!cover))
   const [index, setIndex] = useState(() =>
-    Math.max(
-      0,
-      sheets.findIndex((s) => s.page === cover?.page),
-    ),
+    Math.max(0, linkedSheet >= 0 ? linkedSheet : sheets.findIndex((s) => s.page === cover?.page)),
   )
   const [label, setLabel] = useState<number>()
   const [zoom, setZoom] = useState(100)
-  const [aspect, setAspect] = useState(8.5 / 11)
+  const [sourceAspect, setAspect] = useState(8.5 / 11)
   const [failed, setFailed] = useState(false)
   const [editing, setEditing] = useState(false)
   const [saveError, setSaveError] = useState(false)
@@ -61,9 +63,42 @@ function Gallery({
     setPan({ x: 0, y: 0 })
   }
   const sheet = sheets[index]
-  const current = index + '-' + (label ?? representative?.j ?? 0)
+  const { turns, rotate } = useRotations()
+  const turn = turns[sheet.page] ?? 0
+  const aspect = turn % 2 ? 1 / sourceAspect : sourceAspect
+  // Detection can finish after the sheet loads. Explicit navigation always wins.
+  const shared = entries.filter((item) => item.i === index)
+  function publicFigure(name: string) {
+    if (!name || (!labels[index].length && personal[index].length)) return
+    const matches = shared.filter((item) => item.fig === name)
+    return matches.length === 1 ? matches[0] : undefined
+  }
+  const pending = label === undefined ? requestedFigure : ''
+  const linked = pending ? publicFigure(pending) : undefined
+  const defaultFigure = representative?.i === index ? representative : undefined
+  const selected = label ?? linked?.j ?? defaultFigure?.j ?? 0
+  const active = shared[selected] ?? shared[0]
+  const current = active.id
+  const position = entries.indexOf(active)
+  const missing = pending && !linked
+  const selectedFigure = label !== undefined || linked || defaultFigure
+  const figure =
+    selectedFigure && !wholeSheet && shared.length > 1 && publicFigure(active.fig) ? active.fig : ''
+  useLayoutEffect(() => {
+    link?.update({
+      drawing: sheet.page,
+      wholeSheet,
+      figure: missing ? (figures.scanning ? pending : '') : figure,
+    })
+  }, [link, sheet.page, figure, missing, pending, figures.scanning, wholeSheet])
+
+  function step(delta: number) {
+    const target = entries[position + delta]
+    if (target) go(target.i, target.j)
+  }
   function go(i: number, j?: number) {
     if (i < 0 || i >= sheets.length) return
+    setWholeSheet(false)
     setIndex(i)
     setLabel(j ?? 0)
     if (j === undefined || !entries.find((item) => item.i === i && item.j === j)?.box) reset()
@@ -75,13 +110,17 @@ function Gallery({
   useLayoutEffect(() => {
     if (request) go(request.item.i, request.item.j)
   }, [request])
-  const active = entries.find((item) => item.id === current)!
   const onCover = cover?.page === sheet.page
   const showBadge = onCover && (!representative || representative.id === current)
-  const box = label === undefined && !representative ? null : active.box
+  const box = selectedFigure && !missing ? active.box : null
+  // Mask adjacent figures only during Fit. Pan, zoom and Sheet retain the original image.
+  const clipPath =
+    focus && box
+      ? `inset(${box[1] * 100}% ${(1 - box[0] - box[2]) * 100}% ${(1 - box[1] - box[3]) * 100}% ${box[0] * 100}%)`
+      : undefined
   useLayoutEffect(() => {
     if (!focus || !box) return
-    const [x, y, w, h] = box
+    const [x, y, w, h] = rotatedBox(box, turn)
     const el = stage.current!
     function center() {
       const width = el.clientWidth - 12,
@@ -99,7 +138,7 @@ function Gallery({
     const observer = new ResizeObserver(center)
     observer.observe(el)
     return () => observer.disconnect()
-  }, [box, aspect, focus])
+  }, [box, aspect, focus, turn])
   function changeZoom(next: number) {
     setFocus(false)
     setPan((p) => ({ x: (p.x * next) / zoom, y: (p.y * next) / zoom }))
@@ -135,7 +174,7 @@ function Gallery({
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
   }, [zoom])
-  const last = index === sheets.length - 1
+  const last = position === entries.length - 1
   const caption = sheet.printed
     ? 'Sheet ' + sheet.printed.join(' of ')
     : 'Drawing ' + (index + 1) + ' of ' + sheets.length
@@ -146,10 +185,20 @@ function Gallery({
         if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) return
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
           e.preventDefault()
-          go(index + (e.key === 'ArrowRight' ? 1 : -1))
+          step(e.key === 'ArrowRight' ? 1 : -1)
         }
       }}
     >
+      {link?.initial.drawing && linkedSheet < 0 && (
+        <span className="previewLabel" role="alert">
+          The linked drawing sheet is unavailable.
+        </span>
+      )}
+      {missing && !figures.scanning && (
+        <span className="previewLabel" role="alert">
+          Linked figure unavailable. Showing the whole sheet.
+        </span>
+      )}
       <div className="tools drawingTools">
         <button
           title="Zoom out"
@@ -169,13 +218,23 @@ function Gallery({
         <button
           title="Fit figure to window"
           aria-label="Fit figure to window"
-          onClick={() => (box ? setFocus(true) : reset())}
+          onClick={() => {
+            setWholeSheet(false)
+            if (box) setFocus(true)
+            else reset()
+          }}
         >
           <Maximize />
           Fit
         </button>
         {box && (
-          <button onClick={reset} title="Fit whole sheet">
+          <button
+            onClick={() => {
+              setWholeSheet(true)
+              reset()
+            }}
+            title="Fit whole sheet"
+          >
             Sheet
           </button>
         )}
@@ -219,7 +278,8 @@ function Gallery({
           <label>
             My figure numbers on this sheet
             <input
-              name="labels" autoComplete="off"
+              name="labels"
+              autoComplete="off"
               defaultValue={personal[index].join(' ')}
               placeholder="e.g. 2A 2B"
               maxLength={250}
@@ -255,6 +315,7 @@ function Gallery({
         ) : (
           <button
             className="advance"
+            data-sideways={!!(turn % 2)}
             title={
               (last ? 'Last drawing' : 'Click for next drawing') + ' · Scroll to zoom · Drag to pan'
             }
@@ -284,7 +345,7 @@ function Gallery({
             }}
             onClick={(e) => {
               // Pointer capture ends before click. Keep keyboard activation independent of dragging.
-              if (e.detail === 0 || !drag.current.moved) go(index + 1)
+              if (e.detail === 0 || !drag.current.moved) step(1)
             }}
             style={{
               width:
@@ -295,14 +356,16 @@ function Gallery({
                           clamp(40px - 50cqh - 50%, ${pan.y}px, 50cqh + 50% - 40px)`,
             }}
           >
-            <ReaderImage
-              key={sheet.href}
-              src={sheet.href}
-              alt={'Drawing from page ' + sheet.page}
-              onLoad={({ currentTarget: img }) => setAspect(img.naturalWidth / img.naturalHeight)}
-              draggable={false}
-              onError={() => setFailed(true)}
-            />
+            <span className="rotatedContent" style={{ rotate: turn * 90 + 'deg', clipPath }}>
+              <ReaderImage
+                key={sheet.href}
+                src={sheet.href}
+                alt={'Drawing from page ' + sheet.page}
+                onLoad={({ currentTarget: img }) => setAspect(img.naturalWidth / img.naturalHeight)}
+                draggable={false}
+                onError={() => setFailed(true)}
+              />
+            </span>
           </button>
         )}
       </div>
@@ -328,11 +391,15 @@ function Gallery({
       </figcaption>
       <ViewerNavigation
         kind="Sheet"
+        rotate={(delta) => {
+          rotate(sheet.page, delta)
+          if (!focus || !box) reset()
+        }}
         entries={entries}
         representative={representative?.id}
         current={current}
-        previous={index ? () => go(index - 1) : undefined}
-        next={last ? undefined : () => go(index + 1)}
+        previous={position > 0 ? () => step(-1) : undefined}
+        next={last ? undefined : () => step(1)}
         choose={(item) => go(item.i, item.j)}
       />
     </figure>

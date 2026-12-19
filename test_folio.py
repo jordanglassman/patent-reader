@@ -224,3 +224,35 @@ def test_local_recovery_after_row_collision(defect):
     assert group[-1]['status'] == 'mapped'
     expected = 'approximate' if defect == 'none' else 'unresolved'
     assert all(l['status'] == expected for l in group[:-1])
+
+
+def test_reviewed_reference_and_heading_gap(tmp_path: Path) -> None:
+    from PIL import Image
+    from patent_reader.folio_headers import discover
+    from patent_reader.folio_scan import reviewed_rows
+
+    root = Path('runs/m3-pair')
+    if not (root / 'index.sqlite3').exists():
+        pytest.skip('Requires reviewed US7417077B2 inputs')
+    cache = Cache(root)
+    record = cache.find('US7417077B2', 'e81cef35dcaff7ae781bbd2c98c8367c9d2f57be6e63a5c8e495c5f516dc9363')
+    if not record:
+        pytest.skip('Requires reviewed US7417077B2 inputs')
+    text = body_text(json.loads(cache.read(record['text']['sha256'])))
+    path = tmp_path / 'source.pdf'
+    path.write_bytes(cache.read(record['pdf']['sha256']))
+    sheets, _ = discover(path)
+    sheet = next(s for s in sheets if s.page == 7)
+    with Image.open(sheet.path) as image:
+        assert len(reviewed_rows(record['edition'], sheet, image, text)) == 4
+        assert not reviewed_rows(record['edition'], sheet, image, text + ' ')
+        assert not reviewed_rows('US0A', sheet, image, text)
+        image.putpixel((0, 0), 0 if image.getpixel((0, 0)) else 255)
+        assert not reviewed_rows(record['edition'], sheet, image, text)
+    result = json.loads(scan_map(cache, record))
+    rows = {r['line']: text[r['start']:r['end']] for r in result['ranges'] if r['col'] == 4}
+    assert rows[32] == "L. C Chow, A. O'Young, N. K. Tsao, W. E. Brown, J. Dent."
+    assert rows[49] == 'FIG. 1 shows the effects of α-tricalcium phosphate on'
+    assert rows[58].endswith('mineral substi') and rows[59].startswith('tute material')
+    assert 57 not in rows
+    assert next(l for l in result['lines'] if l['col'] == 4 and l['line'] == 57)['status'] == 'blank'

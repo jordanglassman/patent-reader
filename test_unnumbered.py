@@ -98,3 +98,39 @@ def test_us20250213434a1_offline_upgrade(tmp_path):
     assert cache.find(EDITION, old)['drawings']['warning'] == warning
     assert reprocess.rebuild(reader, EDITION) == 'unchanged'
     reader.fetch.assert_not_called()
+
+
+# Second, independent capture of the same publication from the stale local worker.
+REPORTED = 'bcb43d2ed4a6e1053ffe1fc169202d4e5d6b9ded3821219b79fc8869847e35d5'
+SNAPSHOT = ROOT / REPORTED
+
+
+@pytest.mark.skipif(not (SNAPSHOT / 'manifest.json').exists(), reason='Requires saved local bug report snapshot')
+def test_reported_revision_upgrades_without_refresh(tmp_path: Path) -> None:
+    import json
+
+    manifest = (SNAPSHOT / 'manifest.json').read_bytes()
+    assert digest(manifest) == REPORTED
+    old = json.loads(manifest)
+    assert old['edition'] == EDITION
+    assert old['html']['sha256'] == 'a1f661e87206c086d297c1cab453138935a424c1d153d06f62ad68c020b7dcb8'
+    assert old['pdf']['sha256'] == 'c8abf07fd5170c174b0c55e85cce6b6962ce5c154be52694c966d375e18b5ffe'
+    cache = Cache(tmp_path)
+    for kind in ('html', 'pdf', 'text'):
+        key = old[kind]['sha256']
+        assert cache.put((SNAPSHOT / key).read_bytes()) == key
+    assert cache.publish(old) == REPORTED
+    reader = Reader(cache, Mock(side_effect=AssertionError), offline=True)
+    assert reader.status(old)['drawings'] == 'review'
+    assert not old['drawings']['sheets'] and old['drawings']['warning']
+    assert reprocess.rebuild(reader, EDITION) == 'updated'
+    current = cache.find(EDITION)
+    assert reader.status(current)['drawings'] == 'ready'
+    sheet, = current['drawings']['sheets']
+    assert sheet['page'] == 2 and sheet['printed'] is None
+    assert [hit['label'] for hit in unnumbered.figures.detect(cache.read(sheet['sha256']))] == ['1', '2']
+    for kind in ('html', 'pdf', 'metadata', 'text'):
+        assert current[kind] == old[kind]
+    assert cache.find(EDITION, REPORTED)['drawings'] == old['drawings']
+    assert reprocess.rebuild(reader, EDITION) == 'unchanged'
+    reader.fetch.assert_not_called()

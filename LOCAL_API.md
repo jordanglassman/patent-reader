@@ -1,6 +1,6 @@
 # Local API and cache
 
-M3 supplies a single-user FastAPI service. The [M4 reader](READER.md) is served at / when the web build is present. GET /v1/library returns the offline flag and sorted cached editions. Keep the service on loopback with one worker. The cache contains documents and reading history. Keep it private and outside version control.
+M3 supplies a single-user FastAPI service. The [M4 reader](READER.md) is served at / when the web build is present. GET /v1/library returns the offline flag and sorted cached editions. Hosted readers receive an empty list, privateLibrary=true and an unrestricted flag reflecting whether the effective admission level is 0. Keep the service on loopback with one worker. The cache contains documents and reading history. Keep it private and outside version control.
 
 ## Column and line maps
 
@@ -90,3 +90,7 @@ For a matching application number whose A1 suffix reads as Al or AI, retry the s
 POST `/v1/private` returns `{token, offline}`. Keep the token only in memory. Send it in `X-Reader-Session` on POST `/v1/private/documents`, its returned private asset paths and POST `/v1/private/end` (204). Normal document routes reject the private header. Missing, expired or mismatched private sessions return 410. Hosted requests also require the original admitted browser. Never put the token in a URL or log it.
 
 Each successful open replaces the tab's document. Online opens bypass the shared cache. Offline opens copy saved inputs under the shared cache lock without recording access. The per-process limits are eight sessions (429) and 192 MiB of retained artifact bytes per document (413). These limits exclude working memory. Test with `python -m pytest test_private.py`, the reader Playwright suite and `bash test_invitations_https.sh`.
+
+### Processor changes on a running local reader
+
+After changing Python processors, restart the local API before testing Library. A web rebuild can update the visible controls while the API still runs older code. For a launchd-managed reader, verify that the job points to this checkout and the intended cache, then run `launchctl kickstart -k gui/$(id -u)/local.patent-reader`. Reopen the affected edition using cached mode and verify the returned processor version and diagnostics. Preserve the original revision for comparison.

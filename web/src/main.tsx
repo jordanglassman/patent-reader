@@ -1,3 +1,5 @@
+import { Appearance } from './Appearance'
+import { ReaderLink, readerLink, linkedEdition } from './readerLink'
 import { ForgetBrowser } from './ForgetBrowser'
 import { privateMode, beginPrivate, endPrivate } from './private'
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
@@ -32,7 +34,10 @@ import './style.css'
 const names = ['Text', 'Drawings', 'PDF']
 const icons = [FileText, Images, File]
 function Workspace({ doc, tree }: { doc: Manifest; tree?: DocumentTree }) {
+  const [link] = useState(() => privateMode ? null : readerLink(doc.edition))
   const [visible, setVisible] = useState(() => {
+    if (link?.visible.length) return link.visible
+    if (link?.initial.page) return link.initial.drawing ? [0, 1, 2] : [0, 2]
     if (!tree && (doc.pdf || doc.preview)) return [2]
     if (
       doc.preview ||
@@ -42,6 +47,7 @@ function Workspace({ doc, tree }: { doc: Manifest; tree?: DocumentTree }) {
     if (!doc.pdf && !doc.drawings?.sheets.length) return [0]
     return [0, 1]
   })
+  useEffect(() => link?.update({}, visible), [link, visible])
   const figures = useFigures(doc)
   const [request, setRequest] = useState<{ item: Target }>()
   function jump(item: Target) {
@@ -54,9 +60,14 @@ function Workspace({ doc, tree }: { doc: Manifest; tree?: DocumentTree }) {
   const [index, setIndex] = useState<Index>()
   const [guide, setGuide] = useState(true)
   const [marks, setMarks] = useState<Mark[]>([])
-  const show = useCallback((next: Mark[]) => {
+  const show = useCallback((next: Mark[], openPdf = false) => {
     setMarks((prev) => (!prev.length && !next.length ? prev : next))
-    if (next.length) setVisible((v) => (v.includes(1) ? [0, 1, 2] : [0, 2]))
+    if (next.length) {
+      setVisible((v) => {
+        if (openPdf) return v.includes(1) ? [0, 1, 2] : [0, 2]
+        return v.includes(0) ? v : [0, ...v]
+      })
+    }
   }, [])
   function toggle(i: number) {
     setVisible((v) =>
@@ -72,7 +83,7 @@ function Workspace({ doc, tree }: { doc: Manifest; tree?: DocumentTree }) {
     setWidths(next)
   }
   return (
-    <>
+    <ReaderLink.Provider value={link}>
       <div className="bar">
         <EditionTools edition={doc.edition} />
         <span className="short">{doc.metadata?.title}</span>
@@ -160,13 +171,14 @@ function Workspace({ doc, tree }: { doc: Manifest; tree?: DocumentTree }) {
           )
         })}
       </main>
-    </>
+    </ReaderLink.Provider>
   )
 }
 
 function App() {
   const [available, setAvailable] = useState(!privateMode)
   const [sessionMessage, setSessionMessage] = useState('Starting private session…')
+  const [unrestricted, setUnrestricted] = useState(false)
   const [privateLibrary, setPrivateLibrary] = useState(false)
   const [saved, setSaved] = useState<string[]>([])
   const [offline, setOffline] = useState(true)
@@ -193,7 +205,7 @@ function App() {
     setQuery(identifier)
     void open(identifier)
   }
-  async function open(identifier: string, mode = 'open', existing = saved) {
+  async function open(identifier: string, mode = 'open', existing = saved, hosted = privateLibrary) {
     pending.current?.abort()
     const controller = (pending.current = new AbortController())
     setError(undefined)
@@ -227,15 +239,20 @@ function App() {
         }
       }
       if (controller.signal.aborted) return
+      if (!privateMode && linkedEdition() !== d.edition) {
+        const path = '/#' + d.edition
+        if (doc) history.pushState(null, '', path)
+        else history.replaceState(null, '', path)
+      }
       setDoc(d)
       setTree(t)
       setQuery('')
       if (privateMode) return
       const library = Array.from(new Set([...existing, d.edition]))
       setSaved(library)
-      if (privateLibrary) localStorage.setItem('privateLibrary', JSON.stringify(library))
+      if (hosted) localStorage.setItem('privateLibrary', JSON.stringify(library))
       localStorage.setItem('lastEdition', d.edition)
-      document.title = d.edition + ' · Patent Reader'
+      document.title = d.edition + ' · Cited References'
     } catch (e) {
       if (!controller.signal.aborted)
         setError({
@@ -264,7 +281,7 @@ function App() {
   }
   useEffect(() => {
     if (privateMode) {
-      document.title = 'Private · Patent Reader'
+      document.title = 'Private · Cited References'
       void beginPrivate(() => {
         pending.current?.abort()
         setAvailable(false)
@@ -289,9 +306,12 @@ function App() {
         )
       return
     }
-    read<{ offline: boolean; editions: string[]; privateLibrary?: boolean }>('/v1/library')
-      .then(({ offline, editions, privateLibrary }) => {
+    const navigate = () => location.reload()
+    window.addEventListener('popstate', navigate)
+    read<{ offline: boolean; editions: string[]; privateLibrary?: boolean; unrestricted?: boolean }>('/v1/library')
+      .then(({ offline, editions, privateLibrary, unrestricted }) => {
         if (privateLibrary) {
+          setUnrestricted(unrestricted === true)
           setPrivateLibrary(true)
           const stored: unknown = JSON.parse(localStorage.getItem('privateLibrary') || '[]')
           if (Array.isArray(stored))
@@ -302,8 +322,13 @@ function App() {
         setSaved(editions)
         setOffline(offline)
         const last = localStorage.getItem('lastEdition') ?? ''
-        if (editions.length && !pending.current)
-          void open(editions.includes(last) ? last : editions[0], 'cached', editions)
+        if (pending.current) return
+        const requested = linkedEdition()
+        if (requested) void open(requested, 'open', editions, privateLibrary)
+        else if (/^#US/i.test(location.hash)) {
+          setError({ stage: 'Reader link', messages: ['Invalid US edition in this link.'], action: 'Open a reader link.', expected: 'A US edition with kind code.', details: [] })
+        } else if (editions.length)
+          void open(editions.includes(last) ? last : editions[0], 'cached', editions, privateLibrary)
       })
       .catch(() =>
         setError({
@@ -314,13 +339,14 @@ function App() {
           details: [],
         }),
       )
+    return () => window.removeEventListener('popstate', navigate)
   }, [])
   return (
     <Offline.Provider value={offline}>
       <header className={privateMode ? 'privateHeader' : undefined}>
         <div className="brand">
           <BookOpen />
-          Patent Reader
+          <div>Cited References<small>a better patent reader</small></div>
         </div>
         <form
           onSubmit={(e) => {
@@ -393,7 +419,8 @@ function App() {
             <LockKeyhole /> Private
           </button>
         )}
-        {!privateMode && privateLibrary && <ForgetBrowser />}
+        {!privateMode && privateLibrary && <ForgetBrowser unrestricted={unrestricted} />}
+        <Appearance />
         <span className="state">{offline ? 'Offline' : 'Online'}</span>
       </header>
       {busy && (

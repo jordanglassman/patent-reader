@@ -17,9 +17,10 @@ type Props = {
   setGuide: (value: boolean) => void
   doc: Manifest
   pdf?: PDFDocumentProxy | null
-  show: (marks: Mark[]) => void
+  show: (marks: Mark[], openPdf?: boolean) => void
 }
 export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, revealText }: Props) {
+  const [autoOpenPdf, setAutoOpenPdf] = useState(false)
   const [status, setStatus] = useState('Checking printed lines…')
   const coverage = useMemo(() => {
     if (!index) return
@@ -97,7 +98,7 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
       CSS.highlights?.delete('folio')
     }
   }, [index, show])
-  function jump(value: string) {
+  function jump(value: string, openPdf = autoOpenPdf) {
     if (!index) return
     const selection = getSelection()
     if (selection?.rangeCount && selection.getRangeAt(0) === lookupSelection.current)
@@ -137,7 +138,7 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
       setResult(approximate ? '≈ ' + label : label)
       setNote('')
       pendingSelection.current = range.cloneRange()
-      show(marks)
+      show(marks, openPdf)
     } catch (e) {
       CSS.highlights?.delete('folio')
       show([])
@@ -187,6 +188,14 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
         />
         Margin labels
       </label>
+      <label className="guideToggle">
+        <input
+          type="checkbox"
+          checked={autoOpenPdf}
+          onChange={(e) => setAutoOpenPdf(e.target.checked)}
+        />
+        Auto-open PDF
+      </label>
       {result && (
         <>
           <output className={result.startsWith('≈') ? 'approximate' : 'verified'}>{result}</output>
@@ -204,7 +213,7 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
           >
             <Copy />
           </button>
-          <button onClick={() => jump(result)}>Show in PDF</button>
+          <button onClick={() => jump(result, true)}>Show in PDF</button>
         </>
       )}
       <span aria-live="polite">{note}</span>

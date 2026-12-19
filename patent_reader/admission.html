@@ -10,6 +10,7 @@ body {margin:0; min-height:100dvh; display:grid; place-items:center; background:
   color:#142f40; font:16px/1.5 system-ui,sans-serif}
 main {width:min(82vw,360px); padding:32px; box-sizing:border-box; background:white;
   border:1px solid #d9e1e4; border-radius:14px}
+.brand {margin-bottom:22px}
 h1 {font:600 27px Georgia,serif; margin:0}
 p {color:#506672}
 button {font:inherit; font-weight:600; color:white; background:#006d67; border:none;
@@ -20,6 +21,7 @@ input {width:100%; box-sizing:border-box; padding:10px; font:inherit; border:1px
 small {color:#506672}
 </style>
 <main>
+<div class="brand"><strong>Cited References</strong><br><small>a better patent reader</small></div>
 <h1>Private access</h1>
 <p role="status">Open your invitation link to continue.</p>
 <form autocomplete="off">
@@ -29,13 +31,14 @@ small {color:#506672}
 <small>Paste is fine. Case doesn’t matter. Valid for 10 minutes.</small>
 <input id="answer" maxlength="64" spellcheck="false" autocapitalize="none">
 </div>
-<button hidden>Enter Patent Reader</button>
+<button hidden>Enter Cited References</button>
 </form>
 </main>
 <script nonce="NONCE">
 const info = ENTRY_INFO
 const invite = location.pathname === '/invite' ? location.hash.slice(1) : ''
-const destination = location.search === '?private=1' ? '/?private=1' : '/'
+const readerHash = location.pathname === '/' && /^#US[0-9]{1,11}(?:A[19]?|B[12])(?:\?[A-Za-z0-9=,&%-]{1,200})?$/.test(location.hash) ? location.hash : ''
+const destination = location.search === '?private=1' ? '/?private=1' : '/' + readerHash
 history.replaceState(null, '', destination)
 const button = document.querySelector('button')
 const message = document.querySelector('[role=status]')
@@ -87,7 +90,7 @@ if (invited || info.level === 1 || challenge) {
           level:info.level, revision:info.revision, key:info.key, answer:input.value
         })
       })
-      if (response.status === 204) return location.replace(destination)
+      if (response.status === 204) return readerHash ? location.reload() : location.replace(destination)
       message.textContent = invited
         ? 'This invitation is unavailable, expired, or already used. Ask for a new link.'
         : challenge ? 'Check the code and try again. Reload for a new code if it expired or access changed.'

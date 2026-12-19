@@ -72,7 +72,7 @@ def scan_map(cache: Cache, record: dict) -> bytes | None:
             path = Path(tmp) / 'source.pdf'
             path.write_bytes(pdf)
             sheets, unknown = discover(path)
-            result = align(sheets, text, FONT, structure(tree, text)) if sheets and text.strip() else None
+            result = align(sheets, text, FONT, structure(tree, text), edition=edition) if sheets and text.strip() else None
         data = b''
         if result and result['ranges']:
             result.update(id=edition, pdfSha256=pdf_key, textSha256=digest(text.encode()),

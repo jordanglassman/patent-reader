@@ -17,6 +17,7 @@ Documentation review precedes engineering. Each milestone ends with reproducible
 **Offline HTML adapter implemented.** [Reproduction and limitations](NORMALIZATION.md) · [24-record report](evidence/2026-12-12/normalization.csv). XML remains experimental.
 
 - Run offline Pytest fixtures for each supported source format. Compare ordered sections, exact claim labels and text, paragraph numbers, subscripts, superscripts, equations and table spans with reviewed expectations.
+- [x] Verify the [reviewed inline 4](test_inline_claim.py) in US20260386463A1, retain its source discrepancy and check separate copying and the PDF page link.
 - [x] Verify recurring paragraph numbering against complete printed sequences. [Offline checks](test_paragraph_labels.py) cover two early publications, six indented labels in US20260100000A1, incomplete readings, conflicts and cache replay.
 - [x] [Replay US2000000A](test_historical.py) against the reviewed drawing-first PDF. Verify all three claim boundaries, preserve both fragments of claim 2 and link its omission warning to PDF page 3.
 - Demonstrate that missing text, malformed markup and conflicting identities produce explicit diagnostics. A PDF-only input produces no specification or claims.
@@ -37,7 +38,10 @@ Documentation review precedes engineering. Each milestone ends with reproducible
 
 - In Playwright, open a cached record offline, select across paragraphs and compare rendered structure with the reviewed fixture. Verify the default 60/40 Text and Drawings split and that PDF opens from its unselected toolbar button. Check drawing order and PDF page access. [PDF viewer checks](web/tests/pages.spec.ts) cover dragging at fit and enlarged sizes, focused wheel zoom, click to advance, page controls, continuous scrolling and page retention in three-, two- and one-pane layouts. Verify one-sheet navigation, a shared sheet with distinct figure targets, lettered figures, unmapped sheets, image retry, focused wheel zoom, dragging at initial and enlarged sizes without advancing and Fit in one-, two- and three-pane layouts.
 - Scroll and resize each pane independently. Verify the other panes retain their anchors. From the end of a long description, use persistent controls to reach each section, a description heading and a specified claim.
-- Switch between a grant and a publication. Verify both number formats and the Google Patents link match the open edition, including leading zeros.
+- [x] Verify [reader links](web/tests/links.spec.ts) in a fresh browser, clipboard denial, Back navigation, unavailable pages and private-tab isolation.
+- Verify left and right quarter turns fit the current drawing sheet or PDF page, preserve other pages, survive navigation and keep Folio highlights aligned.
+- Verify paragraph jumps by number, bracketed label and dropdown. Check that invalid entries preserve the reading position and unnumbered descriptions omit the controls.
+- Switch between a grant and a publication. Verify the displayed number, its single copy action and the Google Patents link match the open edition, including leading zeros.
 
 ### Reader issue reporting (R12)
 
@@ -53,7 +57,7 @@ Documentation review precedes engineering. Each milestone ends with reproducible
 
 ## M6 — Integrate Folio and verify citations (R10–R11)
 
-**Integrated locally, wider validation open.** [Folio source, coverage and verification](FOLIO.md). Automatic header detection replaces the five-file list for supported scans. Existing PDF text layers can still be used. The [first blind pilot](evidence/folio1/README.md) established a baseline on 13 grants. Both ambiguous markers passed follow-up review. The [snapshot regression](evidence/folio1/review.mjs) now covers all three previously withheld lines and the 2320 × 3408 layout in US6148757A and US6685887B1. The [blind follow-up](evidence/folio2/README.md) covered 16 new grants. The [claim replay](evidence/folio2/README.md#claim-recovery-replay) recovered four qualified ranges and two short-sheet ranges. Preserve the original blind scores. The [older grant replay](evidence/folio2/README.md#older-grant-replay) restored three shifted paper scans. The [layout replay](evidence/folio2/README.md#layout-replay) recovered the final seven probes, with approximate coordinates for the equation and two table rows. The [third blind sample](evidence/folio3/README.md) matched 16/35 lines and 7/16 ranges. The [multi-digit replay](evidence/folio3/README.md#multi-digit-header-and-alignment-replay) recovered all eight historical lines and reached 34/35 lines and 15/16 ranges. US11166997B2 26:21 remains ambiguous. The [fourth blind sample](evidence/folio4/README.md) matched 27/44 lines and 13/20 ranges across 20 fresh grants. The [alignment replay](evidence/folio4/README.md#alignment-replay) recovered 13 claim lines, two formulas and two table rows. All 44 lines and 20 ranges matched, including eight qualified lines and two qualified ranges. Keep the blind results separate and test new layouts independently.
+**Integrated locally, wider validation open.** Citation lookups follow an open PDF and can optionally open a hidden PDF. [Folio source, coverage and verification](FOLIO.md). Automatic header detection replaces the five-file list for supported scans. Existing PDF text layers can still be used. The [first blind pilot](evidence/folio1/README.md) established a baseline on 13 grants. Both ambiguous markers passed follow-up review. The [snapshot regression](evidence/folio1/review.mjs) now covers all three previously withheld lines and the 2320 × 3408 layout in US6148757A and US6685887B1. The [blind follow-up](evidence/folio2/README.md) covered 16 new grants. The [claim replay](evidence/folio2/README.md#claim-recovery-replay) recovered four qualified ranges and two short-sheet ranges. Preserve the original blind scores. The [older grant replay](evidence/folio2/README.md#older-grant-replay) restored three shifted paper scans. The [layout replay](evidence/folio2/README.md#layout-replay) recovered the final seven probes, with approximate coordinates for the equation and two table rows. The [third blind sample](evidence/folio3/README.md) matched 16/35 lines and 7/16 ranges. The [multi-digit replay](evidence/folio3/README.md#multi-digit-header-and-alignment-replay) recovered all eight historical lines and reached 34/35 lines and 15/16 ranges. US11166997B2 26:21 remains ambiguous. The [fourth blind sample](evidence/folio4/README.md) matched 27/44 lines and 13/20 ranges across 20 fresh grants. The [alignment replay](evidence/folio4/README.md#alignment-replay) recovered 13 claim lines, two formulas and two table rows. All 44 lines and 20 ranges matched, including eight qualified lines and two qualified ranges. Keep the blind results separate and test new layouts independently.
 
 - [Automatic detection checks](test_folio_headers.py) cover new grant US12650000B2 from a clean snapshot replay, cached reopening, ambiguous header digits, sequence gaps, rotations, crop and scale mismatches. Verify that no column is supplied by page position alone and that unsupported PDFs can fall back to the electronic mapper.
 
@@ -70,6 +74,10 @@ Documentation review precedes engineering. Each milestone ends with reproducible
 - Verify that the selected open-source license is compatible with Folio and bundled dependencies. Publish measured coverage, limitations, dependency notices and source restrictions. Public deployment requires a separate decision and the reviews in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Deferred backlog
+
+### PDF and drawing navigation
+
+- [ ] Make the Next and Previous buttons wrap around in both panes. Next on the last page or figure goes to the first. Previous on the first goes to the last.
 
 ### International coverage
 
@@ -88,6 +96,8 @@ The current fallback uses evidence about the file, with no publication date cuto
 - [ ] Test across eras before generalizing. Keep the US2000000A exception limited to reviewed artifacts.
 
 ### Automatic figure navigation
+
+- [x] Check representative fit on page-only links, explicit whole-sheet reloads and both directions on shared sheets and restore figure-specific links after asynchronous detection. Replayed US20250213434A1 from the saved HTML and PDF locally. [Browser tests](web/tests/drawings.spec.ts) cover cross-sheet order and a synthetic single-sheet case.
 
 - [x] Open at the representative drawing without duplicating it. [Cover tests](test_representative.py) check verified PDF examples, rotation, duplicate art and failure handling. [Browser tests](web/tests/drawings.spec.ts) check the badge, sheet order, shared figures and fallback. The initial 16-document development replay found 11 clear sheet matches and left five unmarked. Test additional layouts and near-duplicate drawings independently.
 
@@ -126,5 +136,11 @@ The current fallback uses evidence about the file, with no publication date cuto
 - [ ] [Personal cloud launch](DEPLOYMENT.md) after domain selection, service setup, HTTPS, traffic controls, backup and privacy review.
 - [x] Add a bookmarkable Architecture tab to the local administrator dashboard. Verify operator-only access, reload, mobile reading and switching back to Cache and Access.
 - [x] Deploy the [administrator dashboard](DEPLOYMENT.md#administrator-dashboard). Verify that reader credentials cannot grant operator access, setup links expire, copying works, pause preserves recognized browsers, and revocation and operator logout take effect immediately.
+- [x] Check Level 0 clearing and cancellation in hosted HTTPS tests. Verify that the browser retains access and other levels offer revocation.
 - [x] Local hosted preview · Switch levels 0, 1, 2, 3, 6 and 7 without restart. Verify legacy pause state, single-use codes, delay, expiry, operator isolation, stale changes and returning browsers in isolated HTTPS tests.
 - [ ] Add configurable traffic and processing limits, review the pilot and deploy the selector with level 6 as default. Revisit CAPTCHA, shared passwords and automatic escalation based on usage.
+- [ ] Run a controlled production stress test on citedref.com before widening access. During a low-traffic window, gradually increase concurrent readers opening cached editions, viewing PDFs and drawings, and looking up Folio citations. Keep upstream retrieval out of the test. Set load caps and stop thresholds in advance. Record p95 latency, error rates, CPU and memory use at each step, verify recovery and document the sustainable reader count.
+
+## Reader appearance (R16)
+
+- [x] Implement the Cited References name and tagline, six themes, System mode and independent PDF and drawing filters locally. Check narrow layouts, reading position, private overrides, clearing history and inverted citation overlays in [Chrome](web/tests/appearance.spec.ts) and [loopback HTTPS](web/tests/admin.mjs).

@@ -5,6 +5,7 @@ See FOLIO.md for provenance, limitations and the coordinate conversion.
 """
 from bisect import bisect_left
 from functools import lru_cache
+from hashlib import sha256
 from pathlib import Path
 import re
 
@@ -122,7 +123,29 @@ def restore_box(line: dict, centers: tuple[int, int, int, int]) -> None:
     line['y'] -= round(skew*(line['x']+line['w']/2-(u+r)/2))
 
 
-def align(sheets: list[Sheet], text: str, font_path: Path, layout: Layout | None = None) -> dict | None:
+# US7417077B2, PDF p. 7, right column. Visually checked against ticks
+# 30–35, 45–50 and 55–60. Values are measured boxes and literal text
+# offsets, including the break inside "substitute" between rows 58 and 59.
+_REVIEWED_ROWS = {
+    (7, 4, 32, 1301, 1625, 893, 34): (13471, 13527),
+    (7, 4, 49, 1338, 923, 860, 34): (14339, 14392),
+    (7, 4, 58, 1338, 547, 859, 34): (14700, 14756),
+    (7, 4, 59, 1300, 505, 898, 34): (14756, 14813),
+}
+
+
+def reviewed_rows(edition: str, sheet: Sheet, image: Image.Image, text: str) -> dict:
+    # Compare decoded page pixels so a regenerated PDF timestamp is immaterial.
+    if (edition == 'US7417077B2' and sheet.page == 7 and sheet.left == 3
+            and image.size == (2560, 3300) and image.mode == '1'
+            and sha256(image.tobytes()).hexdigest() == '58e65006f4faecf1fc88da5773208f5c39ad73ddc600c952cac9cf8ddb49f154'
+            and sha256(text.encode()).hexdigest() == 'a3193fec7b7cca0b98692ef35404dc21b89b9c2315c71fd4b5202c08d74dde7b'):
+        return _REVIEWED_ROWS
+    return {}
+
+
+def align(sheets: list[Sheet], text: str, font_path: Path, layout: Layout | None = None,
+          *, edition: str = '') -> dict | None:
     layout = layout or Layout()
     italic_path = italic_for(font_path)
     italic = measure(italic_path, 37) if layout.italics and italic_path.is_file() else None
@@ -155,6 +178,7 @@ def align(sheets: list[Sheet], text: str, font_path: Path, layout: Layout | None
 
     rows, widths, coords = [], [], {}
     blank_slots = set()
+    reviewed = {}
     columns: dict[int, Column] = {}
     for sheet in sheets:
         pg = sheet.page
@@ -163,6 +187,7 @@ def align(sheets: list[Sheet], text: str, font_path: Path, layout: Layout | None
         with Image.open(sheet.path) as image:
             if image.size != sheet.size or image.mode!='1':
                 raise ValueError('Unreviewed scan geometry')
+            reviewed.update(reviewed_rows(edition, sheet, image, text))
             ink = straighten(image, sheet.centers) if sheet.centers else ~np.asarray(image)
         if sheet.centers:
             u, v, r, s = sheet.centers
@@ -606,7 +631,13 @@ def align(sheets: list[Sheet], text: str, font_path: Path, layout: Layout | None
             kind,span = special[line['col'],line['line']]
             words = [span]
             line.update(status='approximate',reason=kind)
-        elif not all(words):continue
+        elif not all(words):
+            # Never override competing word matches or bypass the grid,
+            # overlap, blank-slot and margin checks below.
+            span = reviewed.get(tuple(line[k] for k in ('page','col','line','x','y','w','h')))
+            if not reliable or not span or any(w and not (span[0] <= w[0] < w[1] <= span[1]) for w in words):
+                continue
+            words = [span]
         if any(r[0]<l[1] or text[l[1]:r[0]].strip() for l,r in zip(words,words[1:])):continue
         if line['status'] != 'approximate':
             line['status']='mapped' if reliable else 'candidate'

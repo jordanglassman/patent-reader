@@ -80,7 +80,28 @@ export function documentIssue(doc: Manifest, tree?: DocumentTree): Issue | undef
   if (groups.has('check_list_label')) indexLabels(tree?.sections ?? [], labels)
   for (const [code, paths] of groups) {
     const examples = paths.slice(0, 3)
-    if (code === 'incomplete_claim') {
+    if (code === 'inline_claim_boundary') {
+      const section = tree?.sections.find((s) => s.kind === 'claims')
+      const claims: Block[] = []
+      function collect(node: Block) {
+        if (node.kind === 'claim') claims.push(node)
+        else node.children.forEach(collect)
+      }
+      if (section) collect(section)
+      const index = claims.findIndex(
+        (c) => c.attributes.label_source === 'inline' && paths.includes(c.source_path),
+      )
+      const page = Number(claims[index]?.attributes.pdf_page)
+      if (Number.isSafeInteger(page) && page > 0) pdfPage = page
+      if (index > 0 && section?.attributes.declared_count) {
+        const previous = Number(claims[index - 1].label)
+        const label = claims[index].label
+        messages.add(
+          `The electronic source lists ${section.attributes.declared_count} claims and groups claims ${previous} and ${label} together. The reader separates them at the bold ${label}. Verify the boundary${pdfPage ? ' on PDF page ' + pdfPage : ''} before quoting.`,
+        )
+      } else
+        messages.add('An inline claim number may start a separate claim. Check the published PDF.')
+    } else if (code === 'incomplete_claim') {
       const claims = tree?.sections.find((s) => s.kind === 'claims')?.children ?? []
       const affected = claims.filter((n) => n.kind === 'claim' && paths.includes(n.source_path))
       if (!affected.length)
@@ -248,8 +269,8 @@ export function report(issue: Issue, offline: boolean, privateSession = false) {
   const d = issue.doc
   const target = d?.edition ?? issue.requested
   return [
-    'Patent Reader bug report' + (target ? ' — ' + target : ''),
-    'Please reproduce, diagnose and fix this issue in Patent Reader. Add a regression test and verify the result.',
+    'Cited References bug report' + (target ? ' — ' + target : ''),
+    'Please reproduce, diagnose and fix this issue in Cited References. Add a regression test and verify the result.',
     'Stage: ' + issue.stage,
     'Server: ' + (offline ? 'offline' : 'online') + ' · Reader API v1',
     privateSession

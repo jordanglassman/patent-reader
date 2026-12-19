@@ -159,7 +159,8 @@ try {
     await apply(level)
     expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     const visitor = await browser.newPage(opts)
-    await visitor.goto(origin)
+    const destination = level === 1 ? origin + '/#US12500000B2?page=3' : origin + '/'
+    await visitor.goto(destination)
     if (level >= 2) {
       const code = await visitor.locator('code').innerText()
       await visitor.getByLabel('Enter the displayed code').fill(code.toUpperCase())
@@ -167,6 +168,7 @@ try {
     }
     if (level > 0) await visitor.getByRole('button', { name: 'Continue', exact: true }).click()
     await expect(visitor.getByLabel('Patent number or URL')).toBeVisible()
+    if (level === 1) await expect(visitor).toHaveURL(destination)
     await click('Pause admissions')
     await confirm('Confirm change')
     await expect(p.locator('#policy')).toContainText('Paused')
@@ -175,14 +177,40 @@ try {
     await click('Resume admissions')
     await confirm('Confirm change')
     await expect(p.locator('#policy')).toContainText('Level ' + level)
-    if (level === 0 || level === 3) {
+    if (level === 0) {
+      await expect(visitor.getByRole('button', { name: 'Forget this browser' })).toBeVisible()
+      await visitor.reload()
+      const clear = visitor.getByRole('button', { name: 'Clear browsing data' })
+      await expect(clear).toBeVisible()
+      await expect(visitor.getByRole('button', { name: 'Forget this browser' })).toHaveCount(0)
+      const credential = async () =>
+        (await visitor.context().cookies()).find(c => c.name === '__Host-reader-visitor')?.value
+      const before = await credential()
+      expect(!!before).toBe(true)
+      await visitor.evaluate(() => {
+        localStorage.setItem('privateLibrary', '[]')
+        localStorage.setItem('lastEdition', 'synthetic')
+        localStorage.setItem('figureLabels:synthetic:1', '2')
+        localStorage.setItem('cited.theme', 'midnight')
+      })
+      await clear.click()
+      await visitor.getByRole('button', { name: 'Cancel' }).click()
+      expect(await visitor.evaluate(() => localStorage.getItem('lastEdition'))).toBe('synthetic')
+      await clear.click()
+      await Promise.all([
+        visitor.waitForEvent('load'),
+        visitor.getByRole('button', { name: 'Clear data' }).click(),
+      ])
+      await expect(clear).toBeVisible()
+      expect(await visitor.evaluate(() => Object.keys(localStorage))).toEqual(['cited.theme'])
+      await expect(visitor.locator('html')).toHaveAttribute('data-theme', 'midnight')
+      expect((await credential()) === before).toBe(true)
+    }
+    if (level === 3) {
       await visitor.getByRole('button', { name: 'Forget this browser' }).click()
       await visitor.getByRole('dialog').getByRole('button', {name: 'Confirm forget'}).click()
-      if (level === 0) await expect(visitor.getByText('Browser forgotten')).toBeVisible()
-      else {
-        await expect(visitor.getByLabel('Enter the displayed code')).toBeVisible()
-        await expect(visitor.getByRole('button')).toBeDisabled()
-      }
+      await expect(visitor.getByLabel('Enter the displayed code')).toBeVisible()
+      await expect(visitor.getByRole('button')).toBeDisabled()
       expect((await visitor.context().cookies()).some(c => c.name === '__Host-reader-visitor')).toBe(false)
     }
     await visitor.close()

@@ -31,7 +31,7 @@ async function setup(page: Page, mode: 'rich' | 'plain' | 'denied' = 'rich') {
 
 async function open(page: Page, id: string) {
   await page.getByLabel('Library').selectOption(id)
-  await expect(page.locator('.bar strong')).toHaveText(id)
+  await expect(page.locator('.bar strong')).toHaveAttribute('title', id)
 }
 function hash(s: string) {
   return createHash('sha256').update(s.trim().replace(/\s+/g, ' ')).digest('hex')
@@ -304,11 +304,13 @@ test('edition controls copy exact digits and link to the current edition', async
     ['US20040000001A1', 'US 2004/0000001 A1'],
   ]) {
     await open(page, id)
-    for (const value of [id, pretty]) {
-      await action(page, 'Copy ' + value).click()
-      await expect(page.locator('.editionTools [role=status]')).toHaveText('Copied ' + value)
-      expect(await page.evaluate(() => (window as any).store.plain)).toBe(value)
-    }
+    await expect(page.locator('.editionNumber strong')).toHaveText(pretty)
+    await expect(page.locator('.editionTools').getByRole('button', { name: /^Copy / })).toHaveCount(
+      1,
+    )
+    await action(page, 'Copy ' + pretty).click()
+    await expect(page.locator('.editionTools [role=status]')).toHaveText('Copied ' + pretty)
+    expect(await page.evaluate(() => (window as any).store.plain)).toBe(pretty)
     const link = page.getByRole('link', { name: 'Google Patents', exact: true })
     await expect(link).toHaveAttribute('href', 'https://patents.google.com/patent/' + id + '/en')
     await expect(link).toHaveAttribute('target', '_blank')
@@ -393,4 +395,30 @@ test('US8293508B2 preserves small capitals in the reader and rich copies', async
   await expect(page.locator('.reuseStatus')).toHaveText('Copied selection')
   const selected = await page.evaluate(() => (window as any).store)
   expect(selected.html).toContain('<span style="font-size: 75%;">' + selected.plain + '</span>')
+})
+
+test('reviewed inline claim 4 copies separately with a PDF boundary warning', async ({ page }) => {
+  await setup(page)
+  const id = 'US20260386463A1'
+  test.skip(
+    !(await page.getByLabel('Library').locator('option').filter({ hasText: id }).count()),
+    'Requires saved publication',
+  )
+  await open(page, id)
+  await expect(page.locator('.warning')).toContainText('groups claims 3 and 4 together')
+  await expect(page.getByRole('link', { name: 'Open PDF page 29' })).toHaveAttribute(
+    'href',
+    /#page=29$/,
+  )
+  await expect(page.locator('.claim')).toHaveCount(20)
+  const selector = page.getByLabel('Jump to claim')
+  await selector.selectOption({ label: 'Claim 4' })
+  await expect(page.locator('.claim').nth(3)).toBeInViewport()
+  const fourth = await copy(page, 'Claim 4')
+  expect(fourth.plain.trim()).toBe(
+    '4. The method of claim 1, wherein the calibrated BEM is a Holistic Energy Model.',
+  )
+  expect(fourth.html).toContain('<b>4</b>')
+  const third = await copy(page, 'Claim 3')
+  expect(third.plain.trim()).toMatch(/retrofit BEM$/)
 })

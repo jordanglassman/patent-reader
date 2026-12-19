@@ -1,6 +1,7 @@
 import { privateMode } from './private'
-import { useEffect, useState } from 'react'
-import { Copy, ExternalLink } from 'lucide-react'
+import { ReaderLink } from './readerLink'
+import { useContext, useEffect, useState } from 'react'
+import { Copy, ExternalLink, Share2 } from 'lucide-react'
 
 function formattedNumber(edition: string) {
   const publication = /^US(\d{4})(\d{6,7})(A\d)$/.exec(edition)
@@ -10,7 +11,8 @@ function formattedNumber(edition: string) {
 }
 
 export function EditionTools({ edition }: { edition: string }) {
-  const formatted = formattedNumber(edition)
+  const link = useContext(ReaderLink)
+  const formatted = formattedNumber(edition) ?? edition
   const [copied, setCopied] = useState('')
   const [manual, setManual] = useState('')
   useEffect(() => {
@@ -32,32 +34,38 @@ export function EditionTools({ edition }: { edition: string }) {
 
   return (
     <div className="editionTools">
-      <strong>{edition}</strong>
-      <button title={'Copy ' + edition} aria-label={'Copy ' + edition} onClick={() => copy(edition)}>
-        <Copy size={14} /> Copy
-      </button>
-      {formatted && (
+      <div className="editionNumber">
+        <strong title={edition}>{formatted}</strong>
         <button
           title={'Copy ' + formatted}
           aria-label={'Copy ' + formatted}
           onClick={() => copy(formatted)}
         >
-          <Copy size={14} /> Formatted
+          <Copy aria-hidden="true" />
+        </button>
+      </div>
+      {!privateMode && (
+        <a
+          href={'https://patents.google.com/patent/' + encodeURIComponent(edition) + '/en'}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Google Patents <ExternalLink size={14} />
+        </a>
+      )}
+      {link && (
+        <button title="Copy link to this view" onClick={() => copy(link.url())}>
+          <Share2 /> Share
         </button>
       )}
-      {!privateMode && <a
-        href={'https://patents.google.com/patent/' + encodeURIComponent(edition) + '/en'}
-        target="_blank"
-        rel="noreferrer"
-      >
-        Google Patents <ExternalLink size={14} />
-      </a>}
-      {copied && <span role="status">Copied {copied}</span>}
+      {copied && (
+        <span role="status">{copied.includes('://') ? 'Link copied' : 'Copied ' + copied}</span>
+      )}
       {manual && (
         <div role="alert">
           Clipboard blocked. Press ⌘C or Ctrl+C.
           <input
-            aria-label="Number to copy"
+            aria-label={manual.includes('://') ? 'Link to copy' : 'Number to copy'}
             readOnly
             autoFocus
             value={manual}
