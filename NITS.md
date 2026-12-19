@@ -32,3 +32,5 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 13. **US7417077B2 selection failed at 4:32.** Verified the missing rows on page 7 and tested 4:3 through 5:1 in both directions (R10–R11).
 
 14. **Related filings are buried in the description.** Show recognized relationships as a tree above the collapsible original wording and provide a jump to the original passage. [Regression coverage](web/tests/related.spec.ts).
+
+15. **Claim relationships require jumping back and forth.** Show a collapsible dependency tree above the claim text with direct links to each source claim. [Regression coverage](web/tests/claimTree.spec.ts).

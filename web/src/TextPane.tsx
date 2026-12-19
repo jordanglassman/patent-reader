@@ -1,3 +1,4 @@
+import { ClaimTree } from './ClaimTree'
 import { FamilyDiagram } from './FamilyDiagram'
 import { relatedApplications } from './relatedApplications'
 import { privateMode } from './private'
@@ -514,6 +515,7 @@ export function TextPane({
                 <h2>{s.attributes.title || s.kind}</h2>
                 <Reuse id={s.id + '-body'} name={s.kind === 'claims' ? 'all claims' : s.kind} />
               </div>
+              {s.kind === 'claims' && <ClaimTree section={s} jump={jump} />}
               <div id={s.id + '-body'}>{s.children.map(render)}</div>
             </section>
           ))}
