@@ -62,7 +62,7 @@ test('single sheet, click advance, direct jumps, fitting and pane layouts', asyn
 
 test('different figure labels navigate to their shared sheet', async ({ page }) => {
   await page.goto('/#US12500000B2')
-  await page.getByLabel('Library').selectOption('US20040000001A1')
+  await page.getByLabel('Cache', { exact: true }).selectOption('US20040000001A1')
   const viewer = page.locator('.gallery')
   await viewer.getByLabel('Jump to figure or sheet').selectOption({ label: 'Fig. 3 · p. 3' })
   await expect(viewer.locator('figcaption')).toContainText('Sheet 2 of 4')
@@ -102,7 +102,7 @@ test('unknown PDF revision uses sheet numbers and separate personal labels', asy
 
 test('long figure list keeps a lettered target visible in a narrow pane', async ({ page }) => {
   await page.goto('/#US12500000B2')
-  const library = page.getByLabel('Library')
+  const library = page.getByLabel('Cache', { exact: true })
   await expect(page.locator('.gallery')).toBeVisible()
   test.skip(
     !(await library.locator('option').filter({ hasText: 'US20230008565A1' }).count()),
@@ -285,7 +285,7 @@ test('synthetic shared sheet fits 4A and 4B and preserves manual overrides', asy
 
 test('US8429346B1 printed figure 3 links to the lower drawing on sheet 2', async ({ page }) => {
   await page.goto('/#US12500000B2')
-  await page.getByLabel('Library').selectOption('US8429346B1')
+  await page.getByLabel('Cache', { exact: true }).selectOption('US8429346B1')
   const viewer = page.locator('.gallery')
   await expect(viewer.getByRole('button', { name: 'Detected Fig. 3', exact: true })).toBeAttached({
     timeout: 15000,
@@ -325,7 +325,7 @@ test('a shared sheet opens at the matching region, with no extra entry', async (
     }),
   )
   await page.goto('/#US12500000B2')
-  await page.getByLabel('Library').selectOption('US20040000001A1')
+  await page.getByLabel('Cache', { exact: true }).selectOption('US20040000001A1')
   const viewer = page.locator('.gallery')
   await expect(viewer.locator('select option:checked')).toHaveText('Fig. 3 · p. 3 · Representative')
   await expect(viewer.locator('option')).toHaveCount(6)
@@ -421,7 +421,7 @@ test('synthetic single sheet uses detected figure order and restores a late labe
 
 test('US20260384463A1 page link recognizes the cover flowchart as Fig. 1', async ({ page }) => {
   await page.goto('/#home')
-  const library = page.getByLabel('Library')
+  const library = page.getByLabel('Cache', { exact: true })
   await expect(library.locator('option').nth(1)).toBeAttached()
   test.skip(!(await library.locator('option').filter({ hasText: 'US20260384463A1' }).count()), 'Requires saved publication')
   await page.goto('/#US20260384463A1?page=1&drawing=2&view=text,drawings,pdf')

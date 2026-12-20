@@ -45,7 +45,7 @@ test('Folio uses the exact displayed text, highlights the PDF and rejects gaps',
   await expect(page.locator('.folio output')).toHaveCount(0)
   await lookup(page, 'col. 1, ll. 19-20')
   await expect(page.locator('.folioMark')).toHaveCount(2)
-  await page.getByLabel('Library').selectOption('US20040000001A1')
+  await page.getByLabel('Cache', { exact: true }).selectOption('US20040000001A1')
   await expect(page.locator('.folio')).toHaveCount(0)
   await expect(page.locator('.folioMark')).toHaveCount(0)
 })
@@ -61,9 +61,9 @@ test('reviewed grant samples work in both directions', async ({ page }) => {
     ['US8429346B1', 'managing data in a storage environment'],
     ['US8734792B2', 'anti-CD22 monoclonal antibodies'],
   ]) {
-    if (!(await page.getByLabel('Library').locator('option').filter({ hasText: id }).count()))
+    if (!(await page.getByLabel('Cache', { exact: true }).locator('option').filter({ hasText: id }).count()))
       continue
-    await page.getByLabel('Library').selectOption(id)
+    await page.getByLabel('Cache', { exact: true }).selectOption(id)
     await expect(page.locator('.bar strong')).toHaveAttribute('title', id)
     await expect(page.locator('.coverage')).toContainText(
       /matched · [\d,]+ approximate · (?:[\d,]+ gaps?|Partial coverage)/,
@@ -236,7 +236,7 @@ test('margin labels follow printed anchors through reflow and stay outside selec
   await toggle.check()
   await aligned()
   await expect(page.locator('.marginGuide .newColumn[data-column="3"]')).toHaveCount(1)
-  await page.getByLabel('Library').selectOption('US20040000001A1')
+  await page.getByLabel('Cache', { exact: true }).selectOption('US20040000001A1')
   await expect(toggle).toHaveCount(0)
   await expect(page.locator('.marginGuide')).toHaveCount(0)
 })
@@ -319,7 +319,7 @@ test('amber gaps explain unmapped text and navigate both ways across reflow', as
   await next.click()
   await aligned(0)
   await page.keyboard.press('Escape')
-  await page.getByLabel('Library').selectOption('US20040000001A1')
+  await page.getByLabel('Cache', { exact: true }).selectOption('US20040000001A1')
   await expect(bars).toHaveCount(0)
   expect(await page.evaluate(() => CSS.highlights.has('folioGap'))).toBe(false)
 })
@@ -327,7 +327,7 @@ test('amber gaps explain unmapped text and navigate both ways across reflow', as
 test('US8429346B1 page 9 distinguishes approximate positions from gaps', async ({ page }) => {
   await page.goto('/#US12500000B2')
   await expect(page.locator('.coverage')).toBeVisible()
-  const library = page.getByLabel('Library')
+  const library = page.getByLabel('Cache', { exact: true })
   test.skip(
     !(await library.locator('option').filter({ hasText: 'US8429346B1' }).count()),
     'Local fixture absent',
@@ -479,7 +479,7 @@ test('office action ranges select text, highlight the PDF and clear stale result
 
 test('long examiner range retains the approximate qualifier across pages', async ({ page }) => {
   await page.goto('/#US12500000B2')
-  const library = page.getByLabel('Library')
+  const library = page.getByLabel('Cache', { exact: true })
   await expect(page.locator('.coverage')).toContainText(' matched')
   test.skip(
     !(await library.locator('option').filter({ hasText: 'US8326735B2' }).count()),
@@ -520,7 +520,7 @@ test('citation instructions are beside the input and separate from coverage', as
 
 test('US7417077B2 selects 4:3–5:1 across the reference and figure descriptions', async ({ page }) => {
   await page.goto('/#US12500000B2')
-  const library = page.getByLabel('Library')
+  const library = page.getByLabel('Cache', { exact: true })
   await expect(page.locator('.bar strong')).toBeVisible()
   test.skip(!(await library.locator('option').filter({ hasText: 'US7417077B2' }).count()), 'Requires saved grant')
   await library.selectOption('US7417077B2')

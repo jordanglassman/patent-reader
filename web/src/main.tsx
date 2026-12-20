@@ -425,8 +425,8 @@ function App() {
         {!privateMode && hosted === false && (
           <label className="picker library">
             <FolderOpen />
-            Library
-            <select title="Open a document from the local development cache" aria-label="Library" value="" onChange={(e) => open(e.target.value, 'cached')}>
+            Cache
+            <select title="Open a locally cached document" aria-label="Cache" value="" onChange={(e) => open(e.target.value, 'cached')}>
               <option value="" disabled>
                 Cached documents
               </option>

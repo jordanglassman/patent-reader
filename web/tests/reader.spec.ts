@@ -97,7 +97,7 @@ test('offline reader', async ({ page }) => {
     await expect(drawings.locator('figcaption')).toContainText('Sheet 3 of 11')
     await expect(pdf.getByLabel('Page number')).toHaveValue('15')
   }
-  await page.getByLabel('Library').selectOption('US20040000001A1')
+  await page.getByLabel('Cache', { exact: true }).selectOption('US20040000001A1')
   await expect(text.locator('.label')).toHaveCount(24)
   await expect(text.locator('.label').first()).toHaveText('[0001]')
   await expect(text.locator('.claim')).toHaveCount(10)
@@ -141,7 +141,7 @@ test('preserves reviewed equation, table, chemical and grouped claim structure',
   page,
 }) => {
   await page.goto('/#US12500000B2')
-  const library = page.getByLabel('Library')
+  const library = page.getByLabel('Cache', { exact: true })
   await library.selectOption('US20260100000A1')
   await expect(page.locator('math')).toHaveCount(14)
   await expect(page.locator('math').first().locator('mfrac')).toHaveCount(1)
@@ -188,7 +188,7 @@ test('58-page grant renders the first and final page', async ({ page }) => {
     if (m.type() === 'warning' || m.type() === 'error') console.log(m.text().slice(0, 150))
   })
   await page.goto('/#US12500000B2')
-  const library = page.getByLabel('Library')
+  const library = page.getByLabel('Cache', { exact: true })
   await expect(library.locator('option').nth(1)).toBeAttached()
   test.skip(
     !(await library.locator('option').filter({ hasText: 'US8734792B2' }).count()),
@@ -260,7 +260,7 @@ test('one click copies an actionable report for the archived warning revision', 
     })
   })
   await page.goto('/#US12500000B2')
-  const library = page.getByLabel('Library')
+  const library = page.getByLabel('Cache', { exact: true })
   await expect(library.locator('option').nth(1)).toBeAttached()
   test.skip(
     !(await library.locator('option').filter({ hasText: 'US20230008565A1' }).count()),
@@ -346,7 +346,7 @@ test('clipboard denial leaves a selected report for the failed lookup, without U
 
 test('reviewed radar equations and paragraph labels', async ({ page }) => {
   await page.goto('/#US12500000B2')
-  const library = page.getByLabel('Library')
+  const library = page.getByLabel('Cache', { exact: true })
   await expect(library.locator('option').nth(1)).toBeAttached()
   test.skip(
     !(await library.locator('option').filter({ hasText: 'US20230008565A1' }).count()),
@@ -390,7 +390,7 @@ test('multi-page list labels preserve repeated definitions and equation continua
   page,
 }) => {
   await page.goto('/#US12500000B2')
-  const library = page.getByLabel('Library')
+  const library = page.getByLabel('Cache', { exact: true })
   await expect(library.locator('option').nth(1)).toBeAttached()
   test.skip(
     !(await library.locator('option').filter({ hasText: 'US20230176187A1' }).count()),
@@ -426,7 +426,7 @@ test('description menu follows source headings and jumps within text', async ({ 
   }
   await page.getByRole('button', { name: 'description', exact: true }).click()
   await expect(page.locator('#description h2')).toBeInViewport()
-  await page.getByLabel('Library').selectOption('US20040000001A1')
+  await page.getByLabel('Cache', { exact: true }).selectOption('US20040000001A1')
   await menu.selectOption({ label: 'SUMMARY OF THE INVENTION' })
   await expect(
     page.getByRole('heading', { name: 'SUMMARY OF THE INVENTION', exact: true }),
@@ -546,7 +546,7 @@ test('jump to a numbered paragraph by entry or menu', async ({ page }) => {
   const field = page.getByLabel('Paragraph number')
   await expect(page.locator('.claim')).toHaveCount(18)
   await expect(field).toHaveCount(0)
-  await page.getByLabel('Library').selectOption('US20040000001A1')
+  await page.getByLabel('Cache', { exact: true }).selectOption('US20040000001A1')
   const menu = page.getByLabel('Jump to paragraph')
   const labels = page.locator('#description .label')
   await expect(labels).toHaveCount(24)

@@ -30,7 +30,7 @@ async function setup(page: Page, mode: 'rich' | 'plain' | 'denied' = 'rich') {
 }
 
 async function open(page: Page, id: string) {
-  await page.getByLabel('Library').selectOption(id)
+  await page.getByLabel('Cache', { exact: true }).selectOption(id)
   await expect(page.locator('.bar strong')).toHaveAttribute('title', id)
 }
 function hash(s: string) {
@@ -151,7 +151,7 @@ test('preserves superscripts and underlining from the cached grant', async ({ pa
   await setup(page)
   test.skip(
     !(await page
-      .getByLabel('Library')
+      .getByLabel('Cache', { exact: true })
       .locator('option')
       .filter({ hasText: 'US8734792B2' })
       .count()),
@@ -334,7 +334,7 @@ test('US2000000A opens the drawing and preserves incomplete claim 2 with a PDF w
 }) => {
   await setup(page)
   test.skip(
-    !(await page.getByLabel('Library').locator('option').filter({ hasText: 'US2000000A' }).count()),
+    !(await page.getByLabel('Cache', { exact: true }).locator('option').filter({ hasText: 'US2000000A' }).count()),
     'Requires the saved historical grant',
   )
   await open(page, 'US2000000A')
@@ -368,7 +368,7 @@ test('US8293508B2 preserves small capitals in the reader and rich copies', async
   await setup(page)
   const id = 'US8293508B2'
   test.skip(
-    !(await page.getByLabel('Library').locator('option').filter({ hasText: id }).count()),
+    !(await page.getByLabel('Cache', { exact: true }).locator('option').filter({ hasText: id }).count()),
     'Requires the local small-caps grant',
   )
   await open(page, id)
@@ -401,7 +401,7 @@ test('reviewed inline claim 4 copies separately with a PDF boundary warning', as
   await setup(page)
   const id = 'US20260386463A1'
   test.skip(
-    !(await page.getByLabel('Library').locator('option').filter({ hasText: id }).count()),
+    !(await page.getByLabel('Cache', { exact: true }).locator('option').filter({ hasText: id }).count()),
     'Requires saved publication',
   )
   await open(page, id)

@@ -13,7 +13,7 @@ test('private opening isolates storage, text, Folio, sheets and PDF through exit
   await page.goto('/?private=1')
   const query = page.getByLabel('Patent number or URL')
   await expect(query).toBeEnabled()
-  await expect(page.getByLabel('Library')).toHaveCount(0)
+  await expect(page.getByLabel('Cache', { exact: true })).toHaveCount(0)
   await expect(page.locator('article')).toHaveCount(0)
   const before = await page.evaluate(() => JSON.stringify(localStorage))
   await query.fill('US12500000B2')
@@ -45,7 +45,7 @@ test('private opening isolates storage, text, Folio, sheets and PDF through exit
   const end = page.waitForRequest((r) => r.url().endsWith('/private/end'))
   await page.getByRole('button', { name: 'End private session' }).click()
   await end
-  await expect(page.getByLabel('Library')).toBeVisible()
+  await expect(page.getByLabel('Cache', { exact: true })).toBeVisible()
   expect(errors).toEqual([])
 })
 

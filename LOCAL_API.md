@@ -93,4 +93,4 @@ Each successful open replaces the tab's document. Online opens bypass the shared
 
 ### Processor changes on a running local reader
 
-After changing Python processors, restart the local API before testing Library. A web rebuild can update the visible controls while the API still runs older code. For a launchd-managed reader, verify that the job points to this checkout and the intended cache, then run `launchctl kickstart -k gui/$(id -u)/local.patent-reader`. Reopen the affected edition using cached mode and verify the returned processor version and diagnostics. Preserve the original revision for comparison.
+After changing Python processors, restart the local API before testing the **Cache** menu. A web rebuild can update the visible controls while the API still runs older code. For a launchd-managed reader, verify that the job points to this checkout and the intended cache, then run `launchctl kickstart -k gui/$(id -u)/local.patent-reader`. Reopen the affected edition using cached mode and verify the returned processor version and diagnostics. Preserve the original revision for comparison.
