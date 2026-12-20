@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 
 test('document text opens at the smallest size and cycles back to it', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const article = page.locator('article')
   await expect(article).toHaveCSS('font-size', '16px')
   for (const size of [18, 20, 22, 16]) {
@@ -19,7 +19,7 @@ test('offline reader', async ({ page }) => {
   page.on('request', (r) => {
     if (!r.url().startsWith('http://127.0.0.1:8153/')) errors.push(r.url())
   })
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const text = page.getByRole('region', { name: 'Text' })
   const drawings = page.getByRole('region', { name: 'Drawings' })
   const pdf = page.getByRole('region', { name: 'PDF' })
@@ -109,7 +109,7 @@ test('offline reader', async ({ page }) => {
 })
 
 test('page zoom, dragging and last page', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await page.getByRole('button', { name: 'PDF', exact: true }).click()
   const pdf = page.getByRole('region', { name: 'PDF' })
   const pageNumber = pdf.getByLabel('Page number')
@@ -140,7 +140,7 @@ test('page zoom, dragging and last page', async ({ page }) => {
 test('preserves reviewed equation, table, chemical and grouped claim structure', async ({
   page,
 }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const library = page.getByLabel('Library')
   await library.selectOption('US20260100000A1')
   await expect(page.locator('math')).toHaveCount(14)
@@ -168,7 +168,7 @@ test('preserves reviewed equation, table, chemical and grouped claim structure',
 })
 
 test('open equivalent identifiers, report misses and keep the active record', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const input = page.getByLabel('Patent number or URL')
   await expect(page.locator('article h1')).toBeVisible()
   for (const key of ['US 12,500,000', 'https://patents.google.com/patent/US12500000B2/en']) {
@@ -187,9 +187,9 @@ test('58-page grant renders the first and final page', async ({ page }) => {
   page.on('console', (m) => {
     if (m.type() === 'warning' || m.type() === 'error') console.log(m.text().slice(0, 150))
   })
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const library = page.getByLabel('Library')
-  await expect(library.locator('option')).not.toHaveCount(1)
+  await expect(library.locator('option').nth(1)).toBeAttached()
   test.skip(
     !(await library.locator('option').filter({ hasText: 'US8734792B2' }).count()),
     'requires the cached 58-page grant',
@@ -232,7 +232,7 @@ test('a failed browser canvas renders from the same cached PDF', async ({ page }
       },
     })
   })
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await page.getByRole('button', { name: 'PDF', exact: true }).click()
   const pdf = page.getByRole('region', { name: 'PDF' })
   await expect(pdf.locator('figure')).toHaveCount(26)
@@ -259,9 +259,9 @@ test('one click copies an actionable report for the archived warning revision', 
       },
     })
   })
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const library = page.getByLabel('Library')
-  await expect(library.locator('option')).not.toHaveCount(1)
+  await expect(library.locator('option').nth(1)).toBeAttached()
   test.skip(
     !(await library.locator('option').filter({ hasText: 'US20230008565A1' }).count()),
     'requires cached warning example',
@@ -326,7 +326,7 @@ test('clipboard denial leaves a selected report for the failed lookup, without U
       },
     })
   })
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await expect(page.locator('.bar strong')).toHaveAttribute('title', 'US12500000B2')
   const input = page.getByLabel('Patent number or URL')
   await input.fill('https://patents.google.com/patent/US1A/en?q=private')
@@ -345,9 +345,9 @@ test('clipboard denial leaves a selected report for the failed lookup, without U
 })
 
 test('reviewed radar equations and paragraph labels', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const library = page.getByLabel('Library')
-  await expect(library.locator('option')).not.toHaveCount(1)
+  await expect(library.locator('option').nth(1)).toBeAttached()
   test.skip(
     !(await library.locator('option').filter({ hasText: 'US20230008565A1' }).count()),
     'requires cached radar publication',
@@ -389,9 +389,9 @@ test('reviewed radar equations and paragraph labels', async ({ page }) => {
 test('multi-page list labels preserve repeated definitions and equation continuations', async ({
   page,
 }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const library = page.getByLabel('Library')
-  await expect(library.locator('option')).not.toHaveCount(1)
+  await expect(library.locator('option').nth(1)).toBeAttached()
   test.skip(
     !(await library.locator('option').filter({ hasText: 'US20230176187A1' }).count()),
     'requires cached multi-page list example',
@@ -412,7 +412,7 @@ test('multi-page list labels preserve repeated definitions and equation continua
 })
 
 test('description menu follows source headings and jumps within text', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const menu = page.getByLabel('Jump to description subsection')
   await expect(menu).toBeVisible()
   const headings = page.locator('#description h3')
@@ -444,7 +444,7 @@ test('a conflicting PDF explains why both panes lack content', async ({ page }) 
     json.complete = false
     await route.fulfill({ response, json })
   })
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const warning = page.locator('.warning')
   await expect(warning).toContainText('PDF cover to US')
   await expect(warning).toContainText('The PDF and drawings are hidden')
@@ -469,7 +469,7 @@ test('unrecognized cover shows dated preview and keeps it out of citation and dr
     await route.fulfill({ response, json })
   })
   page.on('request', (r) => requests.push(r.url()))
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const warning = page.locator('.warning')
   await expect(warning).toContainText('Published 2025-12-16')
   await expect(warning).toContainText('expected first-page location')
@@ -494,7 +494,7 @@ test('unsupported drawing layout retains the verified PDF with a dated explanati
     json.complete = false
     await route.fulfill({ response, json })
   })
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await expect(page.locator('.warning')).toContainText('Published 2025-12-16')
   await expect(page.locator('.warning')).toContainText('unsupported for drawing extraction')
   await expect(page.locator('.previewLabel')).toHaveCount(0)
@@ -503,7 +503,7 @@ test('unsupported drawing layout retains the verified PDF with a dated explanati
 })
 
 test('bibliography distinguishes publication and grant and expands inventors', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const details = page.locator('.bibliography')
   await expect(details).toContainText('Applicant (filed by)Pathomiq Inc')
   await expect(details).toContainText('Application no.US18/649,982')
@@ -524,7 +524,7 @@ test('bibliography distinguishes publication and grant and expands inventors', a
 })
 
 test('non-US input explains the limitation and strips search terms from the link', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await expect(page.locator('.bar strong')).toHaveAttribute('title', 'US12500000B2')
   const input = page.getByLabel('Patent number or URL')
   const url = 'https://patents.google.com/patent/CN109797436B/en'
@@ -542,7 +542,7 @@ test('non-US input explains the limitation and strips search terms from the link
 })
 
 test('jump to a numbered paragraph by entry or menu', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const field = page.getByLabel('Paragraph number')
   await expect(page.locator('.claim')).toHaveCount(18)
   await expect(field).toHaveCount(0)

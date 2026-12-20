@@ -39,7 +39,7 @@ def inventory(cache: Cache) -> dict:
         editions, tracked, recent = db.execute("""
             SELECT count(*), count(last_open), coalesce(sum(last_open>=?),0)
             FROM (SELECT DISTINCT edition FROM revisions) LEFT JOIN edition_access USING(edition)
-            """, (now - 30 * 86400,)).fetchone()
+            """, (now - now % 86400 - 29 * 86400,)).fetchone()
         for revision, data in db.execute('SELECT revision,manifest FROM revisions'):
             if digest(data) != revision:
                 raise OSError('Damaged cache index')

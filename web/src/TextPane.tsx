@@ -462,7 +462,7 @@ export function TextPane({
         }}
       >
         <article
-          onPointerDown={startSelection}
+          onPointerDown={privateMode ? undefined : startSelection}
           style={{ fontSize: size }}
           onCopy={(event) => {
             const selection = window.getSelection()

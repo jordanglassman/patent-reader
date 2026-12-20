@@ -246,7 +246,7 @@ export function documentIssue(doc: Manifest, tree?: DocumentTree): Issue | undef
     doc,
     pdfPage,
     stage: groups.size ? 'Document normalization and display' : 'Document retrieval and validation',
-    action: 'Open this edition from Library and inspect the warning and the affected content.',
+    action: 'Open this edition by number and inspect the warning and the affected content.',
     expected:
       'Preserve source wording, numbering and formatting. Identify any remaining uncertainty accurately.',
     messages: lines,

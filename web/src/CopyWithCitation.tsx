@@ -1,5 +1,5 @@
 import { ChevronDown, Quote } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   citedFormats,
   customName,
@@ -50,6 +50,15 @@ export function CopyWithCitation({
   const [options, setOptions] = useState(preferences)
   const auto = surname(inventor)
   const [custom, setCustom] = useState(() => customName(tree.edition))
+  useEffect(() => {
+    if (privateMode) return
+    function sync(event: StorageEvent) {
+      if (event.key === null || event.key === 'citationName.v1.' + tree.edition)
+        setCustom(customName(tree.edition))
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [tree.edition])
   const [nameError, setNameError] = useState(false)
   const savedRange = useRef<Range | null>(null)
   function rememberSelection() {

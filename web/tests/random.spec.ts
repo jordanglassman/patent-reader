@@ -6,7 +6,7 @@ test('Random fills the number and opens the other saved edition offline', async 
   await page.route('**/v1/library', (route) =>
     route.fulfill({ json: { offline: true, editions: ids } }),
   )
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await expect(page.locator('.bar strong')).toHaveAttribute('title', ids[0])
   const button = page.getByRole('button', { name: 'Random', exact: true })
   const input = page.getByLabel('Patent number or URL')
@@ -31,7 +31,7 @@ test('Random picks an uncached published edition online and leaves a failed numb
   await page.route('**/v1/library', (route) =>
     route.fulfill({ json: { offline: false, editions: saved } }),
   )
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await expect(page.locator('.bar strong')).toHaveAttribute('title', saved[0])
   await expect(page.locator('header')).not.toContainText(/Online|Offline/)
   const button = page.getByRole('button', { name: 'Random', exact: true })

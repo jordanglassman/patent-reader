@@ -127,7 +127,7 @@ The current fallback uses evidence about the file, with no publication date cuto
 
 
 - [ ] Move the cache to a permanent application data directory and preserve existing documents during migration.
-- [ ] Add personal Library controls to remove entries independently of operator cleanup of the shared cache.
+- [x] Remove personal Library and automatic reopening. [History regressions](web/tests/history.spec.ts) cover migration, explicit personalizations, browser navigation and private clipboard behavior. [Cache checks](test_eviction.py) cover daily access accounting and protection across midnight.
 - [x] Show the disk space used by the active cache in the administrator dashboard.
 - [ ] Add a button to refresh a document from its sources while retaining the last usable revision if retrieval fails.
 - [x] Phase 5 · Isolate private tabs from the document cache, usage counts and Library. Check asset isolation, temporary PDF cleanup, expiry, reload and return to normal reading in test_private.py and the Chrome and HTTPS suites.

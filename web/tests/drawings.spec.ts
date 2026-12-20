@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { reviewedFigures } from '../src/figureLabels'
 
 test('single sheet, click advance, direct jumps, fitting and pane layouts', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const region = page.getByRole('region', { name: 'Drawings' })
   const image = region.locator('img')
   const stage = region.locator('.drawingStage')
@@ -61,7 +61,7 @@ test('single sheet, click advance, direct jumps, fitting and pane layouts', asyn
 })
 
 test('different figure labels navigate to their shared sheet', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await page.getByLabel('Library').selectOption('US20040000001A1')
   const viewer = page.locator('.gallery')
   await viewer.getByLabel('Jump to figure or sheet').selectOption({ label: 'Fig. 3 · p. 3' })
@@ -87,7 +87,7 @@ test('unknown PDF revision uses sheet numbers and separate personal labels', asy
     json.pdf.sha256 = '0'.repeat(64)
     await route.fulfill({ response, json })
   })
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const viewer = page.locator('.gallery')
   await expect(viewer.locator('select option:checked')).toHaveText('Sheet 1 · p. 3')
   await expect(viewer.locator('.coverBadge')).toHaveCount(0)
@@ -101,7 +101,7 @@ test('unknown PDF revision uses sheet numbers and separate personal labels', asy
 })
 
 test('long figure list keeps a lettered target visible in a narrow pane', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const library = page.getByLabel('Library')
   await expect(page.locator('.gallery')).toBeVisible()
   test.skip(
@@ -120,7 +120,7 @@ test('long figure list keeps a lettered target visible in a narrow pane', async 
 
 test('a missing drawing has a retry and does not prevent advancing', async ({ page }) => {
   await page.route('**/sheet-4', (route) => route.abort(), { times: 1 })
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const region = page.getByRole('region', { name: 'Drawings' })
   await expect(region.getByText(/could not be displayed/)).toBeVisible()
   await region.getByRole('button', { name: /Retry/i }).click()
@@ -132,7 +132,7 @@ test('a missing drawing has a retry and does not prevent advancing', async ({ pa
 })
 
 test('wheel zoom follows the pointer only on the focused drawing', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const viewer = page.locator('.gallery')
   const img = viewer.locator('img')
   const percent = viewer.locator('.percent')
@@ -164,7 +164,7 @@ test('wheel zoom follows the pointer only on the focused drawing', async ({ page
 })
 
 test('dragging pans a zoomed drawing without consuming the next click', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const viewer = page.locator('.gallery')
   const img = viewer.locator('img')
   await img.evaluate((el: HTMLImageElement) => el.decode())
@@ -185,7 +185,7 @@ test('dragging pans a zoomed drawing without consuming the next click', async ({
 })
 
 test('pan immediately at 100% and recenter using Fit or a sheet change', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const viewer = page.locator('.gallery')
   const img = viewer.locator('img')
   await img.evaluate((el: HTMLImageElement) => el.decode())
@@ -215,7 +215,7 @@ test('pan immediately at 100% and recenter using Fit or a sheet change', async (
 })
 
 test('linked references reopen drawings without changing the patent text', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const body = page.locator('#description-body')
   const ref = body
     .locator('.figureJump')
@@ -250,7 +250,7 @@ test('synthetic shared sheet fits 4A and 4B and preserves manual overrides', asy
           : []
     return route.fulfill({ json: { pdfSha256: sha, page: p, figures } })
   })
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const viewer = page.locator('.gallery')
   const img = viewer.locator('img')
   await img.evaluate((el: HTMLImageElement) => el.decode())
@@ -284,7 +284,7 @@ test('synthetic shared sheet fits 4A and 4B and preserves manual overrides', asy
 })
 
 test('US8429346B1 printed figure 3 links to the lower drawing on sheet 2', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await page.getByLabel('Library').selectOption('US8429346B1')
   const viewer = page.locator('.gallery')
   await expect(viewer.getByRole('button', { name: 'Detected Fig. 3', exact: true })).toBeAttached({
@@ -324,7 +324,7 @@ test('a shared sheet opens at the matching region, with no extra entry', async (
       },
     }),
   )
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await page.getByLabel('Library').selectOption('US20040000001A1')
   const viewer = page.locator('.gallery')
   await expect(viewer.locator('select option:checked')).toHaveText('Fig. 3 · p. 3 · Representative')
@@ -348,7 +348,7 @@ test('a shared sheet opens at the matching region, with no extra entry', async (
 })
 test('a failed cover comparison leaves the first sheet unmarked', async ({ page }) => {
   await page.route('**/representative', (route) => route.abort())
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await expect(page.locator('.gallery img')).toHaveAttribute('alt', 'Drawing from page 3')
   await expect(page.locator('.coverBadge')).toHaveCount(0)
 })
@@ -422,7 +422,7 @@ test('synthetic single sheet uses detected figure order and restores a late labe
 test('US20260384463A1 page link recognizes the cover flowchart as Fig. 1', async ({ page }) => {
   await page.goto('/#home')
   const library = page.getByLabel('Library')
-  await expect(library.locator('option')).not.toHaveCount(1)
+  await expect(library.locator('option').nth(1)).toBeAttached()
   test.skip(!(await library.locator('option').filter({ hasText: 'US20260384463A1' }).count()), 'Requires saved publication')
   await page.goto('/#US20260384463A1?page=1&drawing=2&view=text,drawings,pdf')
   const viewer = page.getByRole('region', { name: 'Drawings' })

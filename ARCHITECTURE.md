@@ -120,7 +120,9 @@ The viewer opens the original sheet at its natural index. A shared sheet needs a
 
 ## Hosted mode
 
-[Cloud and invitation design](DEPLOYMENT.md) adds an explicit HTTPS-only application factory. A separate SQLite store handles atomic invitation redemption and anonymous browser sessions. The administrative CLI requires server access. Only the local application lists cached editions. Hosted browsers maintain their own Library. The proxy must pass all requests through the hosted access check.
+[Cloud and invitation design](DEPLOYMENT.md) adds an explicit HTTPS-only application factory. A separate SQLite store handles atomic invitation redemption and anonymous browser sessions. The administrative CLI requires server access. Only the local application lists cached editions. The hosted API retains the v1 privateLibrary flag for compatibility and sends no inventory. The reader uses document fragments for navigation. Regular startup removes only the obsolete privateLibrary and lastEdition browser keys. Explicit personalizations remain local until cleared. Private tabs skip the migration and automatic clipboard writes.
+
+The cache stores one latest UTC day per edition without a visitor identifier. Startup rounds legacy times down in the existing column. Retain documents used today and yesterday to guarantee at least 24 hours of protection despite rounding. Equal dates use edition order for deterministic eviction. The proxy must pass all requests through the hosted access check.
 
 ## Hosted administration
 

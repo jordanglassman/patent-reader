@@ -49,10 +49,10 @@ test('private opening isolates storage, text, Folio, sheets and PDF through exit
   expect(errors).toEqual([])
 })
 
-test('switch and reload start blank and leave saved labels and last edition alone', async ({
+test('switch and reload start blank and never save a last edition', async ({
   page,
 }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await expect(page.locator('article')).toBeVisible()
   await page.getByRole('button', { name: 'Private', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Private session' })).toBeVisible()
@@ -60,7 +60,7 @@ test('switch and reload start blank and leave saved labels and last edition alon
   await query.fill('US20040000001A1')
   await query.press('Enter')
   await expect(page.locator('article')).toBeVisible()
-  expect(await page.evaluate(() => localStorage.getItem('lastEdition'))).toBe('US12500000B2')
+  expect(await page.evaluate(() => localStorage.getItem('lastEdition'))).toBeNull()
   await page.reload()
   await expect(query).toBeEnabled()
   await expect(query).toHaveValue('')

@@ -41,7 +41,7 @@ export function ForgetBrowser() {
       >
         <h2 id="forgetTitle">{action}?</h2>
         <p id="forgetDetail">
-          This ends access and clears your Cited References history and figure labels in this browser.
+          This ends access and clears your Cited References preferences, custom citation names and figure labels in this browser.
           The current admission rules apply on your next visit.
         </p>
         {error && <p role="alert">{error}</p>}

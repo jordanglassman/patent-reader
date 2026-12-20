@@ -58,7 +58,7 @@ test('edition history restores a claim, with a manual fallback on clipboard deni
   await page.addInitScript(() =>
     Object.defineProperty(navigator, 'clipboard', { value: undefined }),
   )
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await page.getByLabel('Jump to claim').selectOption({ label: 'Claim 12' })
   await expect(page).toHaveURL(/text=claim-12/)
   await page.getByRole('button', { name: 'Share', exact: true }).click()

@@ -48,3 +48,5 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 21. **Cited selections can end at the start of the next paragraph.** Exclude an empty endpoint from the cited range and reject selections spanning unnumbered headings. [Clipboard regressions](web/tests/citedCopy.spec.ts).
 
 22. **Editing a citation name can move focus away from the selected passage.** Restore the article selection after closing the menu or pressing Enter. Check that clearing an override restores the automatic name and keeps the pinpoint. [Citation regressions](web/tests/citedCopy.spec.ts).
+
+23. **Home should not reopen a previous patent.** Use explicit fixture links in reader tests. Check migration, normal navigation and private clipboard isolation in [history tests](web/tests/history.spec.ts). Wait for the representative drawing before comparing theme-change URLs.

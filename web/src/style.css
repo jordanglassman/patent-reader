@@ -988,3 +988,13 @@ header.privateHeader {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.empty {
+  overflow: auto;
+  max-width: 620px;
+}
+.clearPersonal {
+  margin: 16px auto 0;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

@@ -40,7 +40,7 @@ def test_disabled_preview_and_lru_across_restart(store, tmp_path):
         publish(cache, str(i), bytes([i])*160000, shared)
         cache.record_open(str(i), True)
         now[0] += 1
-    now[0] += DAY
+    now[0] += 2 * DAY
     cache.record_open('0', True)
     assert maintain(cache) is None
     assert maintain(cache, limits)['bytes'] == 160000
@@ -150,3 +150,25 @@ def test_legacy_retirement_migration_and_missing_latest_input(store, tmp_path):
     assert maintain(cache)['revisions'] == 0 and cache.find('x', first)
     cache.put(b'latest')
     assert maintain(cache)['revisions'] == 1
+
+
+def test_daily_access_migration_and_midnight_protection(store, tmp_path):
+    cache, now, disk = store
+    day = now[0] // DAY * DAY
+    publish(cache, 'sample', b'x' * 160000)
+    with closing(sqlite3.connect(cache.index)) as db, db:
+        db.execute('INSERT INTO edition_access VALUES (?,?)', ('sample', day + DAY - 1))
+    cache = Cache(tmp_path)
+    with closing(sqlite3.connect(cache.index)) as db:
+        assert db.execute('SELECT * FROM edition_access').fetchall() == [('sample', day)]
+        now[0] = day + DAY - 1
+        cache.record_open('sample', True)
+        cache.record_open('sample', True)
+        assert db.execute('SELECT * FROM edition_access').fetchall() == [('sample', day)]
+        assert db.execute('SELECT hits FROM cache_usage').fetchone() == (2,)
+    disk.free = 0
+    now[0] += 2
+    assert maintain(cache, policy())['editions'] == 0
+    now[0] += DAY
+    assert maintain(cache, policy())['editions'] == 1
+    assert cache.editions() == ['sample']

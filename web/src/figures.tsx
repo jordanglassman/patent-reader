@@ -95,8 +95,20 @@ export function useFigures(doc: Manifest) {
   const sheets = doc.drawings?.sheets ?? empty
   const keyFor = (s: Sheet) => 'figureLabels:' + doc.revision + ':' + s.page
   const [personal, setPersonal] = useState(() => sheets.map((s) => personalLabels(keyFor(s))))
+  useEffect(() => {
+    if (privateMode) return
+    function sync(event: StorageEvent) {
+      if (event.key === null || event.key.startsWith('figureLabels:' + doc.revision + ':'))
+        setPersonal(sheets.map((sheet) => personalLabels(keyFor(sheet))))
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [doc.revision, sheets])
   function save(index: number, values: string[]) {
-    if (!privateMode) localStorage.setItem(keyFor(sheets[index]), values.join(' '))
+    if (!privateMode) {
+      if (values.length) localStorage.setItem(keyFor(sheets[index]), values.join(' '))
+      else localStorage.removeItem(keyFor(sheets[index]))
+    }
     setPersonal(personal.map((v, i) => (i === index ? values : v)))
   }
   const reviewed = useMemo(

@@ -1,6 +1,12 @@
 # Local reader
 
-Open [Cited References](http://127.0.0.1:8000/) with the server running. Library lists the editions in the active cache. The reader reopens the last cached edition used in that browser or the first local edition in alphabetical order. Opening a shared link requests its specific edition, which may require online retrieval.
+Open [Cited References](http://127.0.0.1:8000/) with the server running. The home screen starts blank. Only the development reader has a Library, which lists cached editions. Opening a shared link requests its specific edition, which may require online retrieval.
+
+## Reading privacy
+
+Regular reading uses the shared document cache. Cited References keeps no personal reading list and removes its former Library and last-edition entries on regular startup. Reload older tabs to stop the previous reader from writing them. Browser history and bookmarks can still show document URLs. Reopening a document URL restores the linked view.
+
+Custom citation names and personal figure labels deliberately associate data with documents in this browser. Click the brand to return home and choose **Clear saved personalizations** to remove all of them after confirmation. This preserves appearance, citation format, browser access and shared documents.
 
 ## Appearance
 
@@ -10,7 +16,7 @@ Choose Original (default), Warm paper, Dimmed or Inverted independently for PDF 
 
 ## Working with a document
 
-- Choose Library or enter a US number or Google Patents URL. The Offline indicator means upstream retrieval is disabled. An unsuccessful lookup leaves the current record open.
+- Enter a US number or Google Patents URL. The Offline indicator means upstream retrieval is disabled. An unsuccessful lookup leaves the current record open.
 - Click **Cited References** in the upper left to return home. Regular tabs show the formatted edition in the tab title. Private tabs keep document numbers out of the title and return to a fresh private session.
 - Expand **Related applications** below the filing details to see the family tree derived from the opening cross-reference. Read each branch from the current edition toward earlier filings. Expand **Original paragraph** below the tree to check wording and any omitted relationships. **View in description** jumps to the original passage. If no drawer appears, check the description and PDF for other layouts.
 - Choose **Claims** and expand **Claim dependency tree**. Select any claim number to jump to its source. Indented claims refer to the claim above their branch. **References** lists multiple parents. **Independent** means the reader found no explicit claim reference. Verify uncertain links against the claim text.
@@ -104,7 +110,7 @@ The US20230176187A1 regression verifies [list numbering across two PDF pages](NO
 
 Choose **Private** in the top bar or bookmark `/?private=1`. The purple header identifies a private tab. Enter an edition directly. Online opens contact public sources again, even for a saved document. Offline opens require an already saved edition. Opening a different edition replaces the current one. Figure labels last only while viewing that document. External links are hidden.
 
-**End private session** returns to normal reading. Reload starts blank. The session expires after 30 minutes without a document request, even if you are scrolling through loaded text. Neither the Library nor saved documents record the private open. Browser admission stays active. The clipboard, including auto-copied selections and any bug reports you copy, is outside this protection. Public providers can see online requests.
+**End private session** returns to normal reading. Reload starts blank. The session expires after 30 minutes without a document request, even if you are scrolling through loaded text. The shared cache does not record private opens. Browser admission stays active. Private mouse selections do not copy automatically. Explicit copies and bug reports reach the system clipboard and remain outside this protection. Public providers can see online requests.
 
 ## Share a reader view
 

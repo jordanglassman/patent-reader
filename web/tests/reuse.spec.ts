@@ -25,7 +25,7 @@ async function setup(page: Page, mode: 'rich' | 'plain' | 'denied' = 'rich') {
     }
     Object.defineProperty(navigator, 'clipboard', { value: clipboard })
   }, mode)
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await expect(page.locator('.bar strong')).toBeVisible()
 }
 

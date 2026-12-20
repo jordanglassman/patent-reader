@@ -4,16 +4,6 @@ export default defineConfig({
   workers: 1,
   timeout: 30000,
   use: {
-    // Pin the reviewed fixture even if an earlier-numbered grant joins the local library.
-    storageState: {
-      cookies: [],
-      origins: [
-        {
-          origin: 'http://127.0.0.1:8153',
-          localStorage: [{ name: 'lastEdition', value: 'US12500000B2' }],
-        },
-      ],
-    },
     channel: 'chrome',
     baseURL: 'http://127.0.0.1:8153',
     viewport: { width: 1440, height: 900 },

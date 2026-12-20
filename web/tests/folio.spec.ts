@@ -8,7 +8,7 @@ async function lookup(page: Page, value: string) {
 test('Folio uses the exact displayed text, highlights the PDF and rejects gaps', async ({
   page,
 }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await expect(page.locator('.coverage')).toContainText(
     /matched · [\d,]+ approximate · (?:[\d,]+ gaps?|Partial coverage)/,
   )
@@ -50,7 +50,7 @@ test('Folio uses the exact displayed text, highlights the PDF and rejects gaps',
   await expect(page.locator('.folioMark')).toHaveCount(0)
 })
 test('reviewed grant samples work in both directions', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await expect(page.locator('.coverage')).toBeVisible()
   // Each grant may need a cold rebuild after the matcher changes.
   test.setTimeout(90_000)
@@ -128,7 +128,7 @@ test('electronic grant matches the standalone Folio text-layer fixture', async (
   await page.route('**/fixture/pdf', (route) =>
     route.fulfill({ body: pdf, contentType: 'application/pdf' }),
   )
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await expect(page.locator('.coverage')).toContainText(' matched')
   await lookup(page, '2:5')
   await expect(page.locator('.folio output')).toHaveText('col. 2, l. 5')
@@ -149,7 +149,7 @@ test('selecting a word gives its citation without opening PDF and can copy just 
       },
     })
   })
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await expect(page.locator('.coverage')).toContainText(
     /matched · [\d,]+ approximate · (?:[\d,]+ gaps?|Partial coverage)/,
   )
@@ -190,7 +190,7 @@ test('synthetic fingerprint corruption disables citation lookup', async ({ page 
     data.textSha256 = 'a'.repeat(64)
     await route.fulfill({ response, json: data })
   })
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await expect(page.locator('.coverage')).toContainText('does not match')
   await expect(page.getByLabel('Column and line')).toBeDisabled()
   await expect(page.locator('.folioMark')).toHaveCount(0)
@@ -199,7 +199,7 @@ test('synthetic fingerprint corruption disables citation lookup', async ({ page 
 test('margin labels follow printed anchors through reflow and stay outside selectable text', async ({
   page,
 }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const toggle = page.getByRole('checkbox', { name: 'Margin labels' })
   await expect(toggle).toBeChecked()
   await expect(toggle).toBeEnabled()
@@ -244,7 +244,7 @@ test('margin labels follow printed anchors through reflow and stay outside selec
 test('coverage help explains the current count and gaps and dismisses without moving text', async ({
   page,
 }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const info = page.getByRole('button', { name: 'Explain citation coverage' })
   const note = page.getByRole('note', { name: 'Citation coverage' })
   await expect(info).toBeVisible()
@@ -273,7 +273,7 @@ test('coverage help explains the current count and gaps and dismisses without mo
 })
 
 test('amber gaps explain unmapped text and navigate both ways across reflow', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const bars = page.locator('.gapBar')
   const first = bars.first()
   const info = page.getByRole('button', { name: 'Explain citation coverage' })
@@ -325,7 +325,7 @@ test('amber gaps explain unmapped text and navigate both ways across reflow', as
 })
 
 test('US8429346B1 page 9 distinguishes approximate positions from gaps', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await expect(page.locator('.coverage')).toBeVisible()
   const library = page.getByLabel('Library')
   test.skip(
@@ -411,13 +411,13 @@ test('a scan map cannot assign text to a column absent from that page', async ({
     data.headers[0].right += 2
     await route.fulfill({ response, json: data })
   })
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await expect(page.locator('.coverage')).toContainText('does not match the printed column headers')
   await expect(page.getByLabel('Column and line')).toBeDisabled()
 })
 
 test('range lookup follows the PDF pane visibility by default', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await expect(page.locator('.coverage')).toContainText(' matched')
   await expect(page.getByLabel('Auto-open PDF')).not.toBeChecked()
   await lookup(page, '1:19-20')
@@ -433,7 +433,7 @@ test('range lookup follows the PDF pane visibility by default', async ({ page })
 test('office action ranges select text, highlight the PDF and clear stale results', async ({
   page,
 }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await expect(page.locator('.coverage')).toContainText(' matched')
   const output = page.locator('.folio output')
   await page.getByLabel('Auto-open PDF').check()
@@ -478,7 +478,7 @@ test('office action ranges select text, highlight the PDF and clear stale result
 })
 
 test('long examiner range retains the approximate qualifier across pages', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const library = page.getByLabel('Library')
   await expect(page.locator('.coverage')).toContainText(' matched')
   test.skip(
@@ -498,13 +498,13 @@ test('long examiner range retains the approximate qualifier across pages', async
 
 test('a missing PDF worker ends the citation check even with PDF hidden', async ({ page }) => {
   await page.route('**/pdf.worker*.mjs', (route) => route.fulfill({ status: 404 }))
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await expect(page.locator('.coverage')).toContainText('The PDF failed to load')
   await expect(page.getByLabel('Column and line')).toBeDisabled()
 })
 
 test('citation instructions are beside the input and separate from coverage', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await page.getByRole('button', { name: 'How to use citations' }).press('Enter')
   const help = page.getByRole('note', { name: 'Using citations' })
   await expect(help).toContainText('col. 4, l. 12–col. 5, l. 7')
@@ -519,7 +519,7 @@ test('citation instructions are beside the input and separate from coverage', as
 })
 
 test('US7417077B2 selects 4:3–5:1 across the reference and figure descriptions', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   const library = page.getByLabel('Library')
   await expect(page.locator('.bar strong')).toBeVisible()
   test.skip(!(await library.locator('option').filter({ hasText: 'US7417077B2' }).count()), 'Requires saved grant')

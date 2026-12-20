@@ -13,6 +13,9 @@ import time
 from tempfile import NamedTemporaryFile
 
 
+DAY = 86400
+
+
 def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -49,6 +52,10 @@ class Cache:
 
             db.execute("""CREATE TABLE IF NOT EXISTS edition_access (
                 edition TEXT PRIMARY KEY, last_open INTEGER NOT NULL)""")
+            # Keep the schema compatible with previous readers. Discard clock
+            # precision on legacy rows without touching documents or hit counts.
+            db.execute('UPDATE edition_access SET last_open=last_open-last_open%? WHERE last_open%? != 0',
+                       (DAY, DAY))
             db.execute("""CREATE TABLE IF NOT EXISTS cache_usage (
                 id INTEGER PRIMARY KEY CHECK(id=1), since INTEGER NOT NULL,
                 hits INTEGER NOT NULL, misses INTEGER NOT NULL)""")
@@ -66,13 +73,13 @@ class Cache:
         yield self.blobs / key
 
     def record_open(self, edition: str, hit: bool | None) -> None:
-        """Persist only the latest edition access and aggregate regular opens."""
+        """Persist only the latest UTC day per edition and aggregate regular opens."""
         now = int(time.time())
         try:
             with closing(sqlite3.connect(self.index, timeout=0.25)) as db, db:
                 db.execute("""INSERT INTO edition_access VALUES (?, ?)
                     ON CONFLICT(edition) DO UPDATE SET last_open=max(last_open, excluded.last_open)""",
-                    (edition, now))
+                    (edition, now - now % DAY))
                 if hit is not None:
                     db.execute("""INSERT INTO cache_usage VALUES (1, ?, ?, ?)
                         ON CONFLICT(id) DO UPDATE SET hits=hits+excluded.hits,

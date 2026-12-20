@@ -113,7 +113,7 @@ def _plan(cache: Cache, db: sqlite3.Connection, policy: Policy, now: int, free: 
     removed = set(revisions)
     editions = set()
     for edition, in db.execute('''SELECT edition FROM edition_access
-            WHERE last_open <= ? ORDER BY last_open, edition''', (now - DAY,)):
+            WHERE last_open < ? ORDER BY last_open, edition''', (now - now % DAY - DAY,)):
         if savings >= need:
             break
         if edition not in documents:

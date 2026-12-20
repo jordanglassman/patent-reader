@@ -1,12 +1,14 @@
 import { test, expect } from '@playwright/test'
 
 test('all six themes preserve the reading position and System follows the OS', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await expect(page.locator('.brand')).toContainText('Cited References')
   await expect(page.locator('.brand small')).toHaveText('a better patent reader')
   await expect(page).toHaveTitle('CR · US 12,500,000 B2')
   await page.getByLabel('Jump to claim').selectOption({ label: 'Claim 12' })
   await expect(page).toHaveURL(/claim-12/)
+  // Wait for the representative drawing to join the claim in the reader URL.
+  await expect(page).toHaveURL(/drawing=4.*claim-12/)
   const position = page.url()
   const claim = page.locator('.claim').nth(11)
   await page.getByRole('button', { name: 'Appearance' }).click()
@@ -41,7 +43,7 @@ test('all six themes preserve the reading position and System follows the OS', a
 test('PDF and drawing filters are independent and persist only in regular tabs', async ({
   page,
 }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await page.getByRole('button', { name: 'PDF', exact: true }).click()
   const palette = page.getByRole('button', { name: 'Appearance', exact: true })
   await palette.click()
@@ -76,7 +78,7 @@ test('PDF and drawing filters are independent and persist only in regular tabs',
 
 test('narrow screens keep appearance controls reachable', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 740 })
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await expect(page.locator('article')).toBeVisible()
   await page.getByRole('button', { name: 'Appearance' }).click()
   const menu = page.getByRole('dialog', { name: 'Appearance' })
@@ -89,7 +91,7 @@ test('narrow screens keep appearance controls reachable', async ({ page }) => {
 test('inverted PDF keeps the same Folio highlight geometry and original canvas', async ({
   page,
 }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await expect(page.locator('.coverage')).toContainText(/matched/)
   await page.getByLabel('Auto-open PDF').check()
   const lookup = page.getByLabel('Column and line')

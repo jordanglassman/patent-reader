@@ -608,9 +608,8 @@
         </div>
         <div>
           <h2>Session storage</h2>
-          <p>Library history and personal figure labels use browser <code>localStorage</code>.
-            <code>/v1/private</code> sessions retain one edition in process memory and skip cache
-            and history writes. Sessions expire after 30 minutes without a document request.</p>
+          <p>The reader saves no personal reading history. Preferences, custom citation names and figure labels stay in this browser.
+            <code>/v1/private</code> sessions keep one edition in memory and skip shared cache writes. Sessions expire after 30 minutes without a document request.</p>
         </div>
         <div>
           <h2>Deployment</h2>
@@ -722,7 +721,7 @@
           <small>Cache hit rate</small><strong id="rate">—</strong><small id="opens"></small>
         </div>
         <div>
-          <small>Opened in 30 days</small><strong id="recent">—</strong><small id="unknown"></small>
+          <small>Opened in 30 UTC days</small><strong id="recent">—</strong><small id="unknown"></small>
         </div>
       </div>
       <section>
@@ -774,7 +773,7 @@
         <p>
           Daily maintenance removes unreferenced files and expired revisions. Under pressure, it
           clears analysis first, then removes entire editions in order of least recent use,
-          including their revision history. Editions opened in the last 24 hours or without access
+          including their revision history. Editions opened today or yesterday (UTC) or without access
           data are protected from whole-edition removal.
         </p>
         <p>

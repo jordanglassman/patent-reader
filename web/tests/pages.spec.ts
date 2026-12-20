@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 
 test('PDF pans at fit and zoom, anchors the wheel and advances only on click', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await page.getByRole('button', { name: 'PDF', exact: true }).click()
   const pdf = page.getByRole('region', { name: 'PDF' })
   const first = pdf.locator('canvas').first()
@@ -49,7 +49,7 @@ test('PDF pans at fit and zoom, anchors the wheel and advances only on click', a
 })
 
 test('PDF navigation and Fit follow the page through three, two and one pane', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await page.getByRole('button', { name: 'PDF', exact: true }).click()
   const pdf = page.getByRole('region', { name: 'PDF' })
   const number = pdf.getByLabel('Page number')
@@ -81,7 +81,7 @@ test('PDF navigation and Fit follow the page through three, two and one pane', a
 })
 
 test('rotation fits only the selected sheet or page and survives navigation', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
   await page.getByRole('button', { name: 'PDF', exact: true }).click()
   for (const [name, kind, selector] of [
     ['Drawings', 'Sheet', 'img'],

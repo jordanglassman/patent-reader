@@ -187,11 +187,35 @@ function Workspace({ doc, tree }: { doc: Manifest; tree?: DocumentTree }) {
   )
 }
 
+function ClearPersonalizations() {
+  const [message, setMessage] = useState('')
+  function clear() {
+    if (!window.confirm('Remove all custom citation names and personal figure labels in this browser? Your preferences and access will stay unchanged.')) return
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith('citationName.v1.') || key.startsWith('figureLabels:')) localStorage.removeItem(key)
+      }
+      setMessage('Custom citation names and personal figure labels cleared.')
+    } catch {
+      setMessage('Could not clear all personalizations. Check browser storage settings.')
+    }
+  }
+  return (
+    <>
+      <button className="clearPersonal" title="Remove custom citation names and personal figure labels from this browser" onClick={clear}>
+        Clear saved personalizations
+      </button>
+      {message && <p role="status">{message}</p>}
+    </>
+  )
+}
+
 function App() {
-  const [available, setAvailable] = useState(!privateMode)
+  const [available, setAvailable] = useState(false)
+  const [storageWarning, setStorageWarning] = useState(false)
   const [sessionMessage, setSessionMessage] = useState('Starting private session…')
   const [unrestricted, setUnrestricted] = useState(false)
-  const [privateLibrary, setPrivateLibrary] = useState(false)
+  const [hosted, setHosted] = useState<boolean>()
   const [saved, setSaved] = useState<string[]>([])
   const [offline, setOffline] = useState(true)
   const [doc, setDoc] = useState<Manifest>()
@@ -217,7 +241,7 @@ function App() {
     setQuery(identifier)
     void open(identifier)
   }
-  async function open(identifier: string, mode = 'open', existing = saved, hosted = privateLibrary) {
+  async function open(identifier: string, mode = 'open', localInventory = hosted === false) {
     pending.current?.abort()
     const controller = (pending.current = new AbortController())
     setError(undefined)
@@ -253,18 +277,14 @@ function App() {
       if (controller.signal.aborted) return
       if (!privateMode && linkedEdition() !== d.edition) {
         const path = '/#' + d.edition
-        if (doc || location.hash === '#home') history.pushState(null, '', path)
-        else history.replaceState(null, '', path)
+        history.pushState(null, '', path)
       }
       setDoc(d)
       setTree(t)
       setQuery('')
       if (privateMode) return
       document.title = 'CR · ' + (formattedNumber(d.edition) ?? d.edition)
-      const library = Array.from(new Set([...existing, d.edition]))
-      setSaved(library)
-      if (hosted) localStorage.setItem('privateLibrary', JSON.stringify(library))
-      localStorage.setItem('lastEdition', d.edition)
+      if (localInventory) setSaved((ids) => ids.includes(d.edition) ? ids : [...ids, d.edition])
     } catch (e) {
       if (!controller.signal.aborted)
         setError({
@@ -317,36 +337,36 @@ function App() {
         )
       return
     }
+    // Retire only the old history keys, including malformed values. Older tabs
+    // may still write them until refreshed, so repeat on each regular startup.
+    try {
+      localStorage.removeItem('privateLibrary')
+      localStorage.removeItem('lastEdition')
+    } catch {
+      setStorageWarning(true)
+    }
     const navigate = () => location.reload()
     window.addEventListener('popstate', navigate)
     read<{ offline: boolean; editions: string[]; privateLibrary?: boolean; unrestricted?: boolean }>('/v1/library')
       .then(({ offline, editions, privateLibrary, unrestricted }) => {
-        if (privateLibrary) {
-          setUnrestricted(unrestricted === true)
-          setPrivateLibrary(true)
-          const stored: unknown = JSON.parse(localStorage.getItem('privateLibrary') || '[]')
-          if (Array.isArray(stored))
-            editions = stored.filter(
-              (id) => typeof id === 'string' && /^US[0-9]+(?:A[19]?|B[12])$/.test(id),
-            )
-        }
-        setSaved(editions)
+        setHosted(!!privateLibrary)
+        setUnrestricted(unrestricted === true)
+        if (!privateLibrary) setSaved(editions)
         setOffline(offline)
-        const last = localStorage.getItem('lastEdition') ?? ''
+        setAvailable(true)
         if (pending.current) return
         const requested = linkedEdition()
-        if (requested) void open(requested, 'open', editions, privateLibrary)
+        if (requested) void open(requested, 'open', !privateLibrary)
         else if (/^#US/i.test(location.hash)) {
           setError({ stage: 'Reader link', messages: ['Invalid US edition in this link.'], action: 'Open a reader link.', expected: 'A US edition with kind code.', details: [] })
-        } else if (location.hash !== '#home' && editions.length)
-          void open(editions.includes(last) ? last : editions[0], 'cached', editions, privateLibrary)
+        }
       })
       .catch(() =>
         setError({
-          stage: 'Library startup',
-          messages: ['The reader could not load your library. Check the local server and reload.'],
+          stage: 'Reader startup',
+          messages: ['The reader could not start. Check the server and reload.'],
           action: 'Load the reader and inspect GET /v1/library.',
-          expected: 'List cached editions.',
+          expected: 'Load reader availability and cache mode.',
           details: [],
         }),
       )
@@ -384,7 +404,7 @@ function App() {
           <button title="Open the requested document" disabled={busy || !available}>
             Open <ArrowRight />
           </button>
-          {!privateMode && !privateLibrary && (
+          {!privateMode && hosted === false && (
             <button
               type="button"
               className="randomOpen"
@@ -402,13 +422,13 @@ function App() {
             </button>
           )}
         </form>
-        {!privateMode && (
+        {!privateMode && hosted === false && (
           <label className="picker library">
             <FolderOpen />
             Library
-            <select title="Reopen a document from your Library" aria-label="Library" value="" onChange={(e) => open(e.target.value, 'cached')}>
+            <select title="Open a document from the local development cache" aria-label="Library" value="" onChange={(e) => open(e.target.value, 'cached')}>
               <option value="" disabled>
-                {privateLibrary ? 'Recently opened here' : 'Cached documents'}
+                Cached documents
               </option>
               {saved.map((id) => (
                 <option key={id}>{id}</option>
@@ -431,16 +451,17 @@ function App() {
         ) : (
           <button
             className="privateToggle"
-            title="Read without adding documents to your Library"
+            title="Read in memory without saving documents or automatically copying selections"
             disabled={busy}
             onClick={() => location.replace('/?private=1')}
           >
             <LockKeyhole /> Private
           </button>
         )}
-        {!privateMode && privateLibrary && !unrestricted && <ForgetBrowser />}
+        {!privateMode && hosted && !unrestricted && <ForgetBrowser />}
         <Appearance />
       </header>
+      {storageWarning && <p role="alert">Browser storage unavailable. Previous reading history could not be cleared.</p>}
       {busy && (
         <div role="status" className="busy">
           Opening document…
@@ -461,13 +482,12 @@ function App() {
               available ? (
                 <>
                   <p>
-                    This tab keeps one document in memory. Nothing is added to your Library or saved
-                    document cache.
+                    This tab keeps one document in memory and skips shared cache writes. Select text freely. Use Copy or a keyboard shortcut to put it on the clipboard.
                   </p>
                   <p>
                     {offline
-                      ? 'Offline · Enter a previously saved US edition to read it without updating its history.'
-                      : 'Online · Google Patents and the USPTO receive retrieval requests. Copies still go to your clipboard.'}
+                      ? 'Offline · Enter a cached US edition to read it without updating cache usage.'
+                      : 'Online · Google Patents and the USPTO receive retrieval requests.'}
                   </p>
                   <p>
                     Ends when you close or reload this tab, or after 30 minutes without a document
@@ -480,8 +500,10 @@ function App() {
             ) : (
               <>
                 {offline
-                  ? 'Choose a cached edition from the library. Online retrieval is disabled.'
+                  ? 'Enter a cached US edition. Online retrieval is disabled.'
                   : 'Enter a US grant number, publication number or Google Patents URL above.'}
+                <p>The reader keeps no personal reading history. Your browser may remember document URLs.</p>
+                <ClearPersonalizations />
               </>
             )}
           </div>

@@ -185,7 +185,7 @@ try {
       const library = visitor.waitForResponse(r => r.url().endsWith('/v1/library'))
       await visitor.reload()
       expect((await (await library).json()).unrestricted).toBe(true)
-      await expect(visitor.getByLabel('Library')).toBeAttached()
+      await expect(visitor.getByLabel('Library')).toHaveCount(0)
       await expect(visitor.getByRole('button', { name: 'Clear browsing data' })).toHaveCount(0)
       await expect(visitor.getByRole('button', { name: 'Forget this browser' })).toHaveCount(0)
       expect(await visitor.evaluate(() => localStorage.getItem('figureLabels:synthetic:1'))).toBe('2')
