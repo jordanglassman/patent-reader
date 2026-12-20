@@ -2,9 +2,23 @@
 
 ## Rollout decision
 
-Start with personal use on a dedicated HTTPS origin, with a possible invitation-only pilot later. Keep local mode independent. The Lightsail service is configured for invitation-only access at https://citedref.com. Source code stays open. No employer services, ODP access, external identity provider, analytics, browser fingerprinting or reputation service.
+Start with personal use on a dedicated HTTPS origin, with a possible invitation-only pilot later. Keep local mode independent. The Lightsail service at https://citedref.com currently permits unrestricted entry (Level 0, confirmed December 19, 2026). Check the active policy before rollout or recovery. Source code stays open. No employer services, ODP access, external identity provider, analytics, browser fingerprinting or reputation service.
 
 Use Level 6 to admit a browser on each personal device, then Level 7 to pause new admissions. Previously admitted browsers remain recognized. Resume Level 6 to admit colleagues. Share each link privately. Whoever uses the link first controls that admission. A link establishes browser access only, without proving a person's identity.
+
+## Backup and recovery
+
+These are operating targets, not proof of a completed cloud backup. Target one day of data loss and two hours to restore. Measure both in a recovery exercise. Keep source, reviewed corrections, tests and sanitized deployment templates on GitHub. Keep server secrets, actual databases and snapshots outside Git.
+
+1. In the dedicated personal Lightsail account, match the production instance to the attached static IP. On **Snapshots**, [enable daily snapshots](https://docs.aws.amazon.com/lightsail/latest/userguide/amazon-lightsail-configuring-automatic-snapshots.html). Check the first completed snapshot and monitor the date of the latest daily copy. AWS retains seven automatic snapshots. Deleting the instance removes those automatic copies. Snapshot storage incurs charges.
+2. [Create a manual snapshot](https://docs.aws.amazon.com/lightsail/latest/userguide/lightsail-how-to-create-a-snapshot-of-your-instance.html) named `citedref-YYYYMMDD-shortcommit` after a stable release. Keep the previous manual copy until its replacement is verified. A manual copy survives instance deletion within the same AWS account. Restrict access to snapshots because they include server configuration, admission data and cache files. No separate recurring cache backup is needed.
+3. After a successful deployment and live checks, run `sudo python3 -B deploy/rollback.py` from a trusted copy of this repository on the host, or pipe the script over the pinned project SSH connection to `sudo python3 -B -`. Review the preview and repeat with `--apply`. This is a release step, not a scheduled job. Verify the three preceding archives against their recorded digests and saved web files. Retire only redundant static-only folders. Folders with legacy data, configuration or unknown files require separate review. Run `python -m pytest test_rollback.py` locally after script changes.
+
+### Recovery drill and actual restore
+
+- For application rollback, select the previous digest from the current release’s backup directory. Use its rollback archive or the matching candidate archive, verify the full SHA-256 digest and unpack into an empty staging directory. Check compatibility with current databases, dependencies and service configuration. Switch runtime files with the reader stopped. Keep current admission state and user revocations. Verify the new runtime digest, restart, and check HTTPS and a known pinpoint.
+- For host loss, create a replacement from the verified snapshot with public ingress blocked and production DNS unchanged. Do not connect the restored instance to production traffic or reuse historic sessions. Preserve a trusted current access database if available. Otherwise isolate the stale database, initialize fresh admission and operator state with the service stopped during the switch, and require fresh operator authorization. Verify the intended admission policy before exposing the replacement. Never carry old tokens or suspended invitations forward from a stale snapshot.
+- Verify cache integrity, application release, service startup, and local HTTPS behavior. Check the admission policy, revocation, private exit and a cached grant and application. Rebuild disposable cache data if necessary. During an exercise record elapsed time and snapshot age, then dispose of the isolated test instance after review. During real recovery reassign the static IP only after verification and repeat the browser checks. Keep the previous instance isolated until recovery is confirmed.
 
 ## Lightsail service
 
