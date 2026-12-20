@@ -14,6 +14,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
+from .resources import overview
 from .cache import Cache
 from . import eviction, reprocess
 from .cache_stats import inventory
@@ -64,7 +65,7 @@ def summary(store: Invitations, cache: Cache) -> dict:
         for item in files:
             if re.fullmatch('[a-f0-9]{64}', item.name):
                 size += item.stat(follow_symlinks=False).st_size
-    return dict(paused=admission['level'] == 7, admission=admission, entries=entries, now=now, editions=editions, cacheBytes=size,
+    return dict(resources=overview(), paused=admission['level'] == 7, admission=admission, entries=entries, now=now, editions=editions, cacheBytes=size,
                 free=disk.free, total=disk.total,
                 activeDay=sum(e['state'] == 'Admitted' and e['activity'] > now-DAY for e in entries))
 

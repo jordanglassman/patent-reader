@@ -25,6 +25,7 @@ from .folio import scan_map
 from .representative import representative
 from .pdf_pages import render_page
 from .contract import Manifest
+from .resources import Busy, jobs
 from .service import Reader, Unresolved
 from .sources import UnsupportedJurisdiction
 
@@ -143,6 +144,11 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         with cache.guard():
             yield cache
 
+    @app.exception_handler(Busy)
+    async def processing_busy(request: Request, exc: Busy) -> JSONResponse:
+        return JSONResponse({'detail': 'Processing busy. Retry shortly.'}, status_code=503,
+                            headers={'Retry-After': '5'})
+
     @app.exception_handler(Capacity)
     async def private_limit(request: Request, exc: Capacity) -> JSONResponse:
         return JSONResponse({'detail': 'Document exceeds private memory limit'}, status_code=413)
@@ -155,7 +161,8 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
             mode = body.mode
             if access and not reader.offline and mode in ('cached', 'refresh'):
                 mode = 'open'
-            return active.open(body.identifier, mode)
+            with jobs.measure_open():
+                return active.open(body.identifier, mode)
         except UnsupportedJurisdiction as exc:
             raise HTTPException(422, dict(code='non_us', publication=exc.publication)) from exc
         except ValueError as exc:
@@ -226,7 +233,8 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
             raise HTTPException(404)
         pdf = get_asset(edition, revision, asset, cache)
         try:
-            image = render_page(bytes(pdf.body), page)
+            with jobs.job(object()):
+                image = render_page(bytes(pdf.body), page)
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             raise HTTPException(422, 'Cannot render this PDF page locally') from exc
         return Response(image, media_type='image/png')

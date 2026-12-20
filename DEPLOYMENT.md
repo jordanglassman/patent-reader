@@ -175,6 +175,16 @@ Under **Administration → Cache → Update saved documents**, choose **Check fo
 
 Bump the relevant processor version when processing rules change. The worker also tracks edition-specific normalization rules, review data, metadata code and Folio dependencies. A new version triggers a check. Each processor’s input and version keys determine whether its output needs rebuilding. See [offline regression tests](test_reprocess.py) and [operator browser checks](web/tests/admin.mjs).
 
+## Resource controls
+
+Use one Uvicorn worker. Each worker owns its own processing budget and private sessions. Production keeps the service memory ceiling at 2,800 MiB, HTTP concurrency at 48, four private tabs and 192 MiB of stored artifacts per private document. Each upstream file is limited to 64,000,000 bytes. Temporary working memory can exceed the stored size.
+
+On **Administration → Access & usage**, press **Refresh** to read host CPU utilization since the previous status check, host memory in use, disk space, active and queued processing jobs, declined jobs, and mean and maximum open times. CPU and memory are Linux host metrics. Open times cover regular and private server open attempts including queue waits, failures and retries. They exclude client rendering and subsequent asset requests. Counters reset on restart. No per-request timing records or document identifiers are kept in these metrics.
+
+Enable automatic removal for the hosted cache after previewing the existing 40 GiB limit, 32 GiB target, 15 GiB free reserve and 30 days for superseded revisions. These are maintenance thresholds, not hard disk quotas. Monitor the last pass for a shortfall. New and development caches remain opt-in. Reverting application code does not revert saved policy. To pause removal, clear the checkbox and save limits.
+
+Exercise queue behavior with offline synthetic fixtures. Schedule production stress testing separately.
+
 ## Private tabs
 
-Keep a single reader worker. Its in-memory private sessions disappear on restart. Allow the same-origin `X-Reader-Session` header through the proxy and exclude it, bodies and document paths from logging. Disable access logs. Check memory headroom for eight tabs plus concurrent processing. Private reading excludes editions from application storage and history. It does not conceal requests from providers, remove admission records or guarantee forensic erasure of browser data, swap, crash dumps or temporary files left by a process crash.
+Keep a single reader worker. Its in-memory private sessions disappear on restart. Allow the same-origin `X-Reader-Session` header through the proxy and exclude it, bodies and document paths from logging. Disable access logs. Check memory headroom for four tabs plus concurrent processing. Private reading excludes editions from application storage and history. It does not conceal requests from providers, remove admission records or guarantee forensic erasure of browser data, swap, crash dumps or temporary files left by a process crash.

@@ -341,7 +341,7 @@
     #cacheView p {
       margin-top: 8px;
     }
-    #overview[hidden] {
+    #overview[hidden], #resourceStats[hidden] {
       display: none;
     }
     #architectureView section {
@@ -486,7 +486,7 @@
     <div class="row">
       <h1>Access &amp; usage</h1>
       <div class="tools">
-        <small id="health">Checking service…</small><button id="refresh" title="Reload the dashboard and discard the cleanup preview">Refresh</button>
+        <small id="health">Checking service…</small><button id="refresh" title="Refresh resource usage and dashboard data and discard the cleanup preview">Refresh</button>
       </div>
     </div>
     <p id="notice" role="status"></p>
@@ -507,6 +507,24 @@
       </div>
       <div>
         <small>Disk space free</small><strong id="free">—</strong><small id="total"></small>
+      </div>
+    </div>
+    <div class="stats" id="resourceStats" role="group" aria-label="Resource usage">
+      <div>
+        <small>Host CPU</small><strong id="cpuUsage">—</strong>
+        <small>Average since last status check</small>
+      </div>
+      <div>
+        <small>Host memory used</small><strong id="memoryUsed">—</strong>
+        <small id="memoryTotal"></small>
+      </div>
+      <div>
+        <small>Processing jobs</small><strong id="processing">—</strong>
+        <small id="queueDepth"></small>
+      </div>
+      <div>
+        <small>Mean open time</small><strong id="openTime">—</strong>
+        <small id="openStats"></small>
       </div>
     </div>
     <div id="architectureView" hidden>
@@ -1240,6 +1258,7 @@
         el(name + 'Button').setAttribute('aria-pressed', String(name === view))
       }
       el('overview').hidden = view === 'architecture'
+      el('resourceStats').hidden = view === 'architecture'
       document.querySelector('h1').textContent =
         view === 'architecture' ? 'System architecture' : 'Access & usage'
       history.replaceState(null, '', view === 'access' ? '/admin' : '/admin?view=' + view)
@@ -1260,6 +1279,14 @@
       el('admitted').textContent = s.entries.filter((e) => e.state === 'Admitted').length
       el('active').textContent = s.activeDay + ' active in 24 hours'
       el('editions').textContent = s.editions
+      const r = s.resources
+      el('cpuUsage').textContent = r.cpuPercent == null ? 'Unavailable' : r.cpuPercent + '%'
+      el('memoryUsed').textContent = r.memoryUsed == null ? 'Unavailable' : bytes(r.memoryUsed)
+      el('memoryTotal').textContent = r.memoryTotal == null ? '' : 'of ' + bytes(r.memoryTotal) + ' total'
+      el('processing').textContent = r.active + ' / ' + r.slots + ' active'
+      el('queueDepth').textContent = r.queued + ' / ' + r.queueLimit + ' queued · ' + r.rejected + ' declined since restart'
+      el('openTime').textContent = r.meanMs == null ? '—' : r.meanMs + ' ms'
+      el('openStats').textContent = r.opens + ' requests since restart' + (r.opens ? ' · max ' + r.maxMs + ' ms' : '')
       el('storage').textContent = bytes(s.cacheBytes) + ' in cache'
       el('free').textContent = bytes(s.free)
       el('total').textContent = 'of ' + bytes(s.total) + ' total'

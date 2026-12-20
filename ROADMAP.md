@@ -152,6 +152,7 @@ The current fallback uses evidence about the file, with no publication date cuto
 - [x] Check Level 0 clearing and cancellation in hosted HTTPS tests. Verify that the browser retains access and other levels offer revocation.
 - [x] Local hosted preview · Switch levels 0, 1, 2, 3, 6 and 7 without restart. Verify legacy pause state, single-use codes, delay, expiry, operator isolation, stale changes and returning browsers in isolated HTTPS tests.
 - [ ] Add configurable traffic and processing limits, review the pilot and deploy the selector with level 6 as default. Revisit CAPTCHA, shared passwords and automatic escalation based on usage.
+- [x] Bound heavy work, prioritize verified cache results, offer explicit retry, and show aggregate administrator metrics. See [offline resource checks](test_resources.py) and [browser retry checks](web/tests/resources.spec.ts).
 - [ ] Run a controlled production stress test on citedref.com before widening access. During a low-traffic window, gradually increase concurrent readers opening cached editions, viewing PDFs and drawings, and looking up Folio citations. Keep upstream retrieval out of the test. Set load caps and stop thresholds in advance. Record p95 latency, error rates, CPU and memory use at each step, verify recovery and document the sustainable reader count.
 
 ## Reader appearance (R16)

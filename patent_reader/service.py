@@ -3,7 +3,7 @@ from collections.abc import Callable
 from copy import deepcopy
 from functools import partial
 import subprocess
-from threading import Lock
+from .resources import jobs
 
 import httpx
 from lxml import etree
@@ -30,16 +30,29 @@ class Unresolved(Exception):
     pass
 
 
+class NeedsProcessing(Exception):
+    pass
+
+
 class Reader:
     def __init__(self, cache: Cache, fetch: Callable = sources.download, offline: bool = False):
         self.cache = cache
         self.fetch = fetch
         self.offline = offline
-        self.lock = Lock()
 
     def open(self, value: str, mode: str = 'open') -> dict:
         key = sources.identifier(value)
-        with self.lock, self.cache.guard():
+        if mode in ('open', 'cached'):
+            try:
+                return self._open(key, mode, check_only=True)
+            except NeedsProcessing:
+                pass
+        # Re-read after waiting. Another request may already have populated the cache.
+        with jobs.job(('open', sources.number(key))):
+            return self._open(key, mode)
+
+    def _open(self, key: str, mode: str, check_only: bool = False) -> dict:
+        with self.cache.guard():
             old = self.cache.find(key)
             if not old and (self.offline or mode == 'cached'):
                 raise LookupError('Edition is not cached')
@@ -62,6 +75,8 @@ class Reader:
                     record.get('text', {}).get('warnings') or not core_metadata(record.get('metadata', {})))
                 preview_cached = kind == 'pdf' and record.get('preview') and mode == 'open'
                 if online and ((data is None and not preview_cached) or mode == 'refresh' or retry_text):
+                    if check_only:
+                        raise NeedsProcessing
                     try:
                         contacted_source = True
                         result = self.fetch(edition or key, kind)
@@ -104,13 +119,15 @@ class Reader:
                     html_data = data
                     # Upgrade older manifests locally, leaving the saved revision intact.
                     if 'application_number' not in record.get('metadata', {}):
+                        if check_only:
+                            raise NeedsProcessing
                         _, record['metadata'] = sources.inspect_html(data, edition or key)
                 else:
-                    self._drawings(record, edition, data, mode, errors)
+                    self._drawings(record, edition, data, mode, errors, check_only)
             if not edition:
                 raise Unresolved(errors)
             if html_data is not None:
-                self._text(record, edition, html_data)
+                self._text(record, edition, html_data, check_only)
             record.update(edition=edition, number=sources.number(edition))
             status = self.status(record)
             # Never displace a usable revision with a degraded refresh.
@@ -123,6 +140,8 @@ class Reader:
             if old and dict(record, revision=old['revision']) == old:
                 record['revision'] = old['revision']
             else:
+                if check_only:
+                    raise NeedsProcessing
                 record['revision'] = self.cache.publish(record)
             self.cache.record_open(edition, not contacted_source if mode in ('open', 'cached') else None)
             return self.describe(record, errors)
@@ -132,7 +151,7 @@ class Reader:
         refs.extend(record.get('drawings', {}).get('sheets', []))
         return all(self.cache.read(ref['sha256']) is not None for ref in refs)
 
-    def _text(self, record: dict, edition: str, data: bytes) -> None:
+    def _text(self, record: dict, edition: str, data: bytes, check_only: bool = False) -> None:
         pdf_sha256 = record.get('pdf', {}).get('sha256')
         version = google_html.text_version(edition, record['html']['sha256'], pdf_sha256, data)
         old = record.get('text', {})
@@ -145,6 +164,8 @@ class Reader:
              can_check and old.get('version') == checked_version)
                 and self.cache.read(old['sha256']) is not None):
             return
+        if check_only:
+            raise NeedsProcessing
         doc = google_html.normalize(data, edition, pdf_sha256=pdf_sha256)
         if can_check and (any(d.code in paragraph_labels.PENDING for d in doc.diagnostics)
                           or any(n.attributes.get('label_source') == 'trailing_item'
@@ -161,7 +182,8 @@ class Reader:
         record['text'] = dict(version=doc.revision, sha256=self.cache.put(doc.serialize().encode()),
                               warnings=sorted({w.code for w in doc.diagnostics}))
 
-    def _drawings(self, record: dict, edition: str, data: bytes, mode: str, errors: dict) -> None:
+    def _drawings(self, record: dict, edition: str, data: bytes, mode: str, errors: dict,
+                  check_only: bool = False) -> None:
         version = f'{DRAWING_VERSION}:{digit_version(paragraph_labels.HEADER_FONT)}:{record["pdf"]["sha256"]}'
         reviewed_drawing = (edition == historical.EDITION and record['pdf']['sha256'] == historical.PDF)
         if reviewed_drawing:
@@ -192,6 +214,8 @@ class Reader:
             self.cache.read(s['sha256']) is not None for s in old['sheets'])
         if valid and not (mode in ('retry', 'refresh') and old['warning']):
             return
+        if check_only:
+            raise NeedsProcessing
         try:
             verify_single = None
             if corroborate:

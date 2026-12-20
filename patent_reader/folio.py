@@ -8,7 +8,8 @@ import re
 from tempfile import TemporaryDirectory
 from threading import Lock
 
-from .cache import Cache, digest
+from .resources import jobs
+from .cache import Cache, saved_analysis, digest
 from .folio_fonts import FONT, italic_for
 
 _lock = Lock()
@@ -53,8 +54,11 @@ def scan_map(cache: Cache, record: dict) -> bytes | None:
         return None
     pdf_key = record['pdf']['sha256']
     text_key = record['text']['sha256']
-    with _lock, closing(sqlite3.connect(cache.index)) as db:
-        key = digest((edition + processor() + pdf_key + text_key).encode())
+    key = digest((edition + processor() + pdf_key + text_key).encode())
+    cached = saved_analysis(cache, 'folio_maps', key)
+    if cached is not None:
+        return cached or None
+    with jobs.job('folio'), _lock, closing(sqlite3.connect(cache.index)) as db:
         db.execute('CREATE TABLE IF NOT EXISTS folio_maps (key TEXT PRIMARY KEY, blob TEXT NOT NULL)')
         row = db.execute('SELECT blob FROM folio_maps WHERE key=?', (key,)).fetchone()
         if row and (cached := cache.read(row[0])) is not None:

@@ -124,6 +124,12 @@ The viewer opens the original sheet at its natural index. A shared sheet needs a
 
 The cache stores one latest UTC day per edition without a visitor identifier. Startup rounds legacy times down in the existing column. Retain documents used today and yesterday to guarantee at least 24 hours of protection despite rounding. Equal dates use edition order for deterministic eviction. The proxy must pass all requests through the hosted access check.
 
+## Processing and monitoring
+
+[The process budget](patent_reader/resources.py) grants two slots in order of arrival among runnable work. Open requests for aliases of the same number serialize and recheck the cache after admission. A private reader serializes its own opens without sharing documents. Ready cache results can return while unrelated work is running. A missing or outdated artifact triggers processing admission before retrieval or normalization. Drawing recognition, Folio, cover matching and fallback page rendering share this budget. Saved analysis is checked before waiting and again under the processor lock. Background rebuilds admit one edition at a time only when the budget is idle. Nested processors reuse the worker’s slot. Cache cleanup retains its separate exclusive storage guard.
+
+The operator-only status response includes a numeric resources object. It retains aggregate counts, elapsed time totals and maximum duration in process memory. Open timing includes queueing. Queued work is transient and has no durable identifier log.
+
 ## Hosted administration
 
 The [operator dashboard](DEPLOYMENT.md#administrator-dashboard) is served by the hosted access middleware before reader authentication. Exact HTTPS host and mutation origin checks apply to both. Only a server-side CLI can create a one-time operator link. Its 256-bit random token is replaced atomically with an independent seven-day session using a Secure, HttpOnly, SameSite=Strict host cookie. Store only hashes in a separate SQLite table. The dashboard uses a nonce-based content policy and same-origin calls, with no third-party scripts. It exposes aggregate cache counts and bytes, never the library inventory. Separate reader and operator cookies allow both roles in one browser without either granting the other.

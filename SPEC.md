@@ -48,6 +48,10 @@ See [ROADMAP.md](ROADMAP.md) for acceptance checks and [ARCHITECTURE.md](ARCHITE
 
 - **R14** Reserve hosted administration for separately authorized operators. Provide a concise Architecture view showing the request path, hosting, document processing, browser rendering, access and cache boundaries. Support creating and copying single-use reader links with a private label and expiration, listing and revoking pending or admitted records, pausing and resuming new admissions, and signing out. Show service availability, recent browser counts and storage use without revealing document history or stored credentials. Report deduplicated storage by artifact type, revisions, aggregate cache hits and recent edition counts. Keep the latest UTC access day per edition separate from visitor records. Require administrator preview and confirmation for manual removal of selected editions, superseded revisions, unreferenced files or computed maps. Preserve files referenced by retained records and reject stale plans. Let operators preview and enable automatic cleanup with a cache size limit, lower target, free disk reserve and superseded revision retention period. Default to off. Prefer regenerable artifacts before least recently opened editions. Report any shortfall.
 
+### Resource limits
+
+Keep validated cached reads available while expensive document work is busy. Limit processing to two active jobs and ten waiters, with explicit retry feedback after a 15-second wait or immediate rejection when full. Admit at most four private sessions. Keep aggregate host utilization, queue depth and open times visible only to administrators. Avoid individual research history.
+
 ## Private reading
 
 - **R15** Offer a clearly marked private tab with an explicit exit. Keep one edition in memory, including its drawings, PDF and citation data. Do not update the document store, usage statistics, saved citation names or figure labels. Copy only on explicit request. Retrieve fresh public sources online. Offline, allow read-only access to an existing edition. Never fall back to a regular open if the session fails. Explain the limits of privacy and expire inactive sessions.

@@ -12,7 +12,8 @@ from threading import Lock
 import numpy as np
 from PIL import Image
 
-from .cache import Cache
+from .resources import jobs
+from .cache import Cache, saved_analysis
 
 VERSION = 'drawing-labels-1'
 _worker = Lock()
@@ -113,9 +114,12 @@ def detect(png: bytes) -> list[dict]:
 
 def sheet_figures(cache: Cache, sha: str, png: bytes) -> list[dict]:
     # Serialize expensive work across browser tabs. Failures remain retryable.
-    with _worker, closing(sqlite3.connect(cache.index)) as db, db:
+    key = VERSION + ':' + sha
+    cached = saved_analysis(cache, 'figure_maps', key)
+    if cached is not None:
+        return json.loads(cached)
+    with jobs.job('figures'), _worker, closing(sqlite3.connect(cache.index)) as db, db:
         db.execute('CREATE TABLE IF NOT EXISTS figure_maps (key TEXT PRIMARY KEY, digest TEXT)')
-        key = VERSION + ':' + sha
         row = db.execute('SELECT digest FROM figure_maps WHERE key=?', (key,)).fetchone()
         saved = cache.read(row[0]) if row else None
         if saved:

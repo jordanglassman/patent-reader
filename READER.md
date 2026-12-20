@@ -16,6 +16,8 @@ Choose Original (default), Warm paper, Dimmed or Inverted independently for PDF 
 
 ## Working with a document
 
+When processing takes a few seconds, the reader displays a waiting message. If the server is busy, your current document stays open. Use **Retry** after a few seconds to repeat the original request. Private reading allows four sessions per server process.
+
 - Enter a US number or Google Patents URL. The Offline indicator means upstream retrieval is disabled. An unsuccessful lookup leaves the current record open.
 - Click **Cited References** in the upper left to return home. Regular tabs show the formatted edition in the tab title. Private tabs keep document numbers out of the title and return to a fresh private session.
 - Expand **Related applications** below the filing details to see the family tree derived from the opening cross-reference. Read each branch from the current edition toward earlier filings. Expand **Original paragraph** below the tree to check wording and any omitted relationships. **View in description** jumps to the original passage. If no drawer appears, check the description and PDF for other layouts.

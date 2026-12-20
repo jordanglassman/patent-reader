@@ -223,6 +223,16 @@ function App() {
   const [error, setError] = useState<Issue>()
   const warning = useMemo(() => (doc ? documentIssue(doc, tree) : undefined), [doc, tree])
   const [busy, setBusy] = useState(false)
+  const [waiting, setWaiting] = useState(false)
+  const [retryOpen, setRetryOpen] = useState<{ identifier: string; mode: string }>()
+  useEffect(() => {
+    if (!busy) {
+      setWaiting(false)
+      return
+    }
+    const timer = window.setTimeout(() => setWaiting(true), 2000)
+    return () => window.clearTimeout(timer)
+  }, [busy])
   const [query, setQuery] = useState('')
   const pending = useRef<AbortController | null>(null)
   const previousRandom = useRef('')
@@ -245,6 +255,7 @@ function App() {
     pending.current?.abort()
     const controller = (pending.current = new AbortController())
     setError(undefined)
+    setRetryOpen(undefined)
     setBusy(true)
     try {
       const d = await read<Manifest>(
@@ -286,7 +297,9 @@ function App() {
       document.title = 'CR · ' + (formattedNumber(d.edition) ?? d.edition)
       if (localInventory) setSaved((ids) => ids.includes(d.edition) ? ids : [...ids, d.edition])
     } catch (e) {
-      if (!controller.signal.aborted)
+      if (!controller.signal.aborted) {
+        if (e instanceof RequestFailure && (e.status === 429 || e.status === 503))
+          setRetryOpen({ identifier, mode })
         setError({
           requested:
             (e instanceof RequestFailure && e.foreignPublication) || safeIdentifier(identifier),
@@ -307,6 +320,7 @@ function App() {
               : 'Local request failed',
           ],
         })
+      }
     } finally {
       if (!controller.signal.aborted) setBusy(false)
     }
@@ -321,6 +335,7 @@ function App() {
         setTree(undefined)
         setQuery('')
         setError(undefined)
+        setRetryOpen(undefined)
         setSessionMessage(
           'Private session ended after 30 minutes without a request. Reload to start again.',
         )
@@ -464,10 +479,10 @@ function App() {
       {storageWarning && <p role="alert">Browser storage unavailable. Previous reading history could not be cleared.</p>}
       {busy && (
         <div role="status" className="busy">
-          Opening document…
+          {waiting ? 'Still opening the document. Processing may be queued…' : 'Opening document…'}
         </div>
       )}
-      {error && <IssueBanner issue={error} dismiss={() => setError(undefined)} />}
+      {error && <IssueBanner issue={error} retry={retryOpen && !busy ? () => open(retryOpen.identifier, retryOpen.mode) : undefined} dismiss={() => setError(undefined)} />}
       {warning && doc && (
         <IssueBanner issue={warning} retry={!busy ? () => open(doc.edition, 'retry') : undefined} />
       )}

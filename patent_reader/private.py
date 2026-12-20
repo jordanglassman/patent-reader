@@ -11,6 +11,7 @@ from typing import Iterator
 from .cache import Cache, digest, manifest_bytes
 from .cache_stats import references
 from .invitations import fingerprint
+from .resources import jobs
 from .service import Reader
 from .sources import identifier
 
@@ -86,7 +87,7 @@ class PrivateReader(Reader):
 
     def open(self, value: str, mode: str = 'open') -> dict:
         # Swap only after success. An in-flight asset can finish using the old snapshot.
-        with self.lock:
+        with jobs.job(self):
             cache = MemoryCache()
             if self.offline:
                 cache.seed(self.regular.cache, identifier(value))
@@ -113,7 +114,7 @@ class Sessions:
         self.expire()
         token = secrets.token_urlsafe(32)
         with self.lock:
-            if len(self.tabs) >= 8:
+            if len(self.tabs) >= 4:
                 raise Capacity
             self.tabs[owner, fingerprint(token)] = monotonic() + IDLE, PrivateReader(self.regular)
         return token

@@ -50,3 +50,5 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 22. **Editing a citation name can move focus away from the selected passage.** Restore the article selection after closing the menu or pressing Enter. Check that clearing an override restores the automatic name and keeps the pinpoint. [Citation regressions](web/tests/citedCopy.spec.ts).
 
 23. **Home should not reopen a previous patent.** Use explicit fixture links in reader tests. Check migration, normal navigation and private clipboard isolation in [history tests](web/tests/history.spec.ts). Wait for the representative drawing before comparing theme-change URLs.
+
+24. **An initial scan alignment can outlast the ordinary five-second browser assertion.** Allow the reviewed approximate sample to rebuild its map while still checking the qualifier and consent. [Citation tests](web/tests/citedCopy.spec.ts).

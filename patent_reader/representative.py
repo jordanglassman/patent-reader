@@ -10,7 +10,8 @@ from PIL import Image
 from scipy.fft import irfft2, rfft2
 from scipy.ndimage import gaussian_filter
 
-from .cache import Cache
+from .resources import jobs
+from .cache import Cache, saved_analysis
 from .pdf_pages import render_page
 
 VERSION = 'cover-art-2'
@@ -114,7 +115,10 @@ def locate(cache: Cache, record: dict) -> dict | None:
 def representative(cache: Cache, record: dict) -> dict | None:
     # The immutable revision binds the cover, sheet order and every PNG digest.
     key = VERSION + ':' + record['revision']
-    with _worker, closing(sqlite3.connect(cache.index)) as db, db:
+    cached = saved_analysis(cache, 'cover_matches', key)
+    if cached is not None:
+        return json.loads(cached)
+    with jobs.job('representative'), _worker, closing(sqlite3.connect(cache.index)) as db, db:
         db.execute('CREATE TABLE IF NOT EXISTS cover_matches (key TEXT PRIMARY KEY, digest TEXT)')
         row = db.execute('SELECT digest FROM cover_matches WHERE key=?', (key,)).fetchone()
         data = cache.read(row[0]) if row else None

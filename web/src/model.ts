@@ -62,7 +62,11 @@ export async function read<T>(url: string, body?: object, signal?: AbortSignal):
     ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
   })
   if (!response.ok) {
+    if (response.status === 503 && response.headers.has('Retry-After'))
+      throw new RequestFailure('Processing is busy. Try again in a few seconds.', 503, 'busy')
     const messages: Record<number, string> = {
+      503: 'The reader is temporarily unavailable. Please try again shortly.',
+      429: 'Too many requests. Please try again shortly.',
       410: 'Your private session ended. Reload to start a new private session.',
       413: 'This document is too large for private mode.',
       404: privateMode

@@ -152,3 +152,15 @@ class Cache:
         if digest(data) != checksum:
             raise OSError('Damaged cache index')
         return dict(json.loads(data), revision=checksum)
+
+
+def saved_analysis(cache: Cache, table: str, key: str) -> bytes | None:
+    """Read a completed result without waiting for unrelated processing."""
+    if cache.index == ':memory:':
+        return None
+    column = {'folio_maps': 'blob', 'figure_maps': 'digest', 'cover_matches': 'digest'}[table]
+    with closing(sqlite3.connect(cache.index)) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
+            return None
+        row = db.execute(f'SELECT {column} FROM {table} WHERE key=?', (key,)).fetchone()
+        return cache.read(row[0]) if row else None

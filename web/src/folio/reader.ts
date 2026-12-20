@@ -85,6 +85,7 @@ export async function loadIndex(
   if (!text.trim()) throw Error('Missing structured grant text.')
   const url = doc.pdf!.href.replace(/\/pdf$/, '/folio')
   const response = await fetch(url, { signal, headers:sessionHeaders(url), redirect:'error' })
+  if (response.status === 503) throw Error('Column processing is busy. Reopen the edition shortly.')
   if (!response.ok) throw Error('Unable to load the column map.')
   let map: LineMap
   let pages: { width: number; height: number }[]

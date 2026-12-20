@@ -19,6 +19,11 @@ try {
   await p.goto(url)
   await click('Activate administrator access')
   await expect(p.getByText(/Service online/)).toBeVisible()
+  await expect(p.locator('#processing')).toHaveText(/^[0-2] \/ 2 active$/)
+  await expect(p.locator('#queueDepth')).toContainText('/ 10 queued')
+  await expect(p.locator('#openStats')).toContainText('requests since restart')
+  await expect(p.locator('#cpuUsage')).toHaveText(/%|Unavailable/)
+  await expect(p.locator('#memoryUsed')).not.toHaveText('—')
   let changes = 0
   p.on('request', request => {
     if (request.url() === origin + '/admin/admission') changes++

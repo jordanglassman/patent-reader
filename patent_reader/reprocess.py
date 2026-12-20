@@ -10,6 +10,7 @@ from threading import Event
 import time
 
 from . import figures, folio, google_html, paragraph_labels, representative, service, sources
+from .resources import Busy, jobs
 from .cache import Cache, RevisionChanged, digest, manifest_bytes
 from .folio_fonts import digit_version
 
@@ -135,7 +136,15 @@ def run(reader: service.Reader, version: str, stop: Event) -> bool:
             if stop.is_set():
                 return False
             try:
-                result = rebuild(reader, edition)
+                while not stop.is_set():
+                    try:
+                        with jobs.job('maintenance', background=True):
+                            result = rebuild(reader, edition)
+                        break
+                    except Busy:
+                        stop.wait(0.5)
+                else:
+                    return False
             except RevisionChanged:
                 result = 'skipped'
             except Exception as exc:

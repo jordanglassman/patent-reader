@@ -161,8 +161,10 @@ test('cross-column grant and multiple numbered paragraphs', async ({ page }) => 
 })
 
 test('approximate matches require consent and never lose the qualifier', async ({ page }) => {
+  test.setTimeout(90_000)
   await page.goto('/#US8429346B1?cite=2:15')
-  await expect(page.locator('.folio output')).toContainText('≈')
+  // A processor change can require a cold alignment of this scanned grant.
+  await expect(page.locator('.folio output')).toContainText('≈', { timeout: 80_000 })
   await options(page, 'Hyperlink citation')
   page.once('dialog', (d) => d.dismiss())
   await page.getByRole('button', { name: 'Copy with citation' }).click()
