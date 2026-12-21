@@ -23,6 +23,8 @@ For Level 2D, compare saved XML and HTML against the same edition offline. Repor
 
 For Level 2E, use cell boundaries for alignment without altering source offsets or confidence. Mark missing chemical images inline, keep notices out of quotations and flag omissions during reader copy actions. Preserve supported HTML math dimensions and nested scripts offline.
 
+In the opt-in personal reader, try ODP automatically when Google retrieval fails or structured text is unusable. Respect edition and date conflicts, show the selected source, reuse the independent PDF and keep private reads anonymous. No credentials or authenticated retrieval in hosted operation.
+
 ## Read and reuse
 
 - Offer a collapsed Related applications drawer under the bibliography for recognized opening cross-references. Preserve wording and paragraph labels and link to the original description. Show explicitly stated relationships as a tree above the separately collapsed original paragraphs. Flag partial results, avoid ambiguous links and do not infer priority entitlement.

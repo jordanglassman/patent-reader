@@ -169,3 +169,13 @@ Keep XML experimental. The [paired audit](LEVEL_2D.md) found agreement on compac
 ### Level 2E offline alignment and notation
 
 The [Level 2E comparison](LEVEL_2E.md) uses explicit cells for table word measurements. No synthetic characters enter the document or coordinate system. Share the bounded MathML spacing parser across both sources. Invalidate affected HTML trees using the notation revision and XML trees using redbook-2. Signal missing chemical images with a typed diagnostic and inert marker. Render its notice outside literal text, remove it from reader clipboard formats and warn when the selected range contains one.
+
+### Automatic fallback in the personal local reader
+
+[FallbackReader](odp_fallback.py) lives outside the hosted archive. It uses the regular reader to process Google HTML in a temporary memory cache with the existing 192 MiB limit. A parallel full PDF request serves both paths. Publish only the chosen edition. A usable cached edition needs no provider request. Private opens use the anonymous fetch function without the fallback provider.
+
+Try ODP for transport failures, block pages without a publication identifier, missing or empty description or claims, and selected structural errors. Keep usable HTML on minor formatting warnings. Reject stated conflicting publication identities and dates. Pin the XML request to an independently resolved edition when available. Verify PDF identity separately. Keep partial assets or the previous usable revision if both sources fail. The reader labels XML fallback even on cached opens. Refresh tests Google again after any cooldown.
+
+Google HTTP 403, 429 and 503 start a process-wide cooldown for regular opens in this reader, at least 60 seconds and longer for a valid Retry-After. During that period eligible misses proceed to ODP without probing Google. This can increase account-associated traffic during an outage. The existing provider request cap, serialization, pacing, pause rules and credential boundaries still apply. This local policy is untested at hosted scale.
+
+The offline trigger replay retained 97 of 100 saved Google records on the primary path. Three historical records lacked usable structure and would have tried ODP. All three were XML misses in Level 1C. No live failure rate can be inferred from this sample.

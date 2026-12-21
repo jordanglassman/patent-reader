@@ -64,3 +64,5 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 29. **Cell boundaries affect Folio word matching.** Five approximate references disappeared when adjacent XML cells ran together. Preserve original offsets and confidence when testing separators. See the [Level 2D experiment](LEVEL_2D.md#printed-line-citations).
 
 30. **A chemical image can be the only representation of a claim limitation.** US20260358288A1 claim 19 refers to Formula (II) on PDF page 13. Keep the [inline and copy warning tests](web/tests/redbook.offline.ts) alongside the independent PDF checks.
+
+31. **Google can return a block page with HTTP 200.** Test normalized description and claims before accepting the result. Reject an explicit edition conflict. Preserve any verified PDF when both text sources fail. See [automatic fallback tests](test_odp_fallback.py).

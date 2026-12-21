@@ -123,3 +123,21 @@ Run `./Level-2C.command` from the repository root on the trusted local Mac. Ente
 The [benchmark](odp_benchmark.py) uses the pinned Level 1C study. ODP sees the 36 public identifiers under the personal account. Anonymous full PDF requests run on both routes. Google Patents receives the baseline and any fallback HTML requests. Each route uses its own disposable cache. Control-C stops the run. Access, rate and server errors pause the benchmark after the current measurement. Review partial results before restarting.
 
 Each invocation creates a private local file under `runs/odp-level-2c/paired-*.jsonl`. Expect 144 rows for a finished run. Check errors, identity, XML digest, PDF status, previews, drawings, cold and cached revisions, and request counts. A different XML digest warrants review. Keep the raw measurements local.
+
+## Automatic Google-to-ODP fallback in the personal reader
+
+This separate local process is the only reader entry point with automatic Google-to-ODP fallback. The hosted reader and the ordinary local server still use anonymous sources. Use only public sample numbers with an explicitly authorized personal ODP session. During Google outages or cooldowns each eligible uncached identifier may be associated with the key holder's account. Do not use confidential material, expose the listener, or forward its port. Other processes on this computer can access loopback.
+
+Build the isolated frontend from the repository root with the installed dependencies.
+
+```sh
+(umask 077 && mkdir -p runs/odp-fallback && cd web && node_modules/.bin/vite build --outDir ../runs/odp-fallback/web)
+```
+
+For an authorized live session, stop any existing Level 2B preview first. Run `./Fallback.command` from Terminal and use only its hidden prompt for the separate personal key. Open http://127.0.0.1:18682/ locally. Control-C stops the session. The key is held in memory. Documents remain under runs/odp-fallback/cache. Cached fallback editions keep the USPTO label until a successful refresh. The launcher does not start a benchmark or contact ODP at startup.
+
+The [offline tests](test_odp_fallback.py) use saved sources, synthetic examples and simulated transport failures. No credential is required to run them.
+
+```sh
+PATENT_READER_OFFLINE=1 .venv/bin/python -B -m pytest -q test_odp_fallback.py test_odp_local.py test_odp_benchmark.py test_private.py test_package.py test_api.py
+```

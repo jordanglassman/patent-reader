@@ -1,5 +1,5 @@
 """Local-only Level 2B preview. This entry point is excluded from the release archive."""
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 import getpass
 import json
 import os
@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent
 if __name__ == '__main__':
     sys.path.insert(0, str(ROOT))
 
-from odp_local import Conflict, Missing, Provider, Unavailable
+from odp_local import Conflict, Missing, Provider, Publication, Unavailable
 from patent_reader import redbook, sources
 from patent_reader.api import create_app
 from patent_reader.cache import Cache
@@ -81,25 +81,10 @@ class LocalReader(Reader):
                     fallback['errors']['odp'] = reason
                     return fallback
 
-                doc = source.document
-                edition = doc.edition
+                edition = source.document.edition
                 if old and old.get('metadata', {}).get('publication_date') not in (None, source.metadata['publication_date']):
                     raise Unresolved({'odp': 'publication_date_conflict'})
-                errors = {}
-                record = dict(edition=edition, number=sources.number(edition), metadata=source.metadata,
-                              xml=dict(sha256=self.cache.put(source.raw), at=source.at),
-                              text=dict(version='local-odp-1:' + doc.revision,
-                                        sha256=self.cache.put(doc.serialize().encode()),
-                                        warnings=sorted({w.code for w in doc.diagnostics})))
-                try:
-                    asset = pdf.result()
-                    if sources.verify_pdf(asset.data, edition, source.metadata['publication_date']) != edition:
-                        raise sources.ConflictingEdition()
-                except FAILURES as exc:
-                    errors['pdf'] = type(exc).__name__
-                else:
-                    record['pdf'] = dict(sha256=self.cache.put(asset.data), at=asset.at, url=asset.url)
-                    self._drawings(record, edition, asset.data, mode, errors)
+                record, errors = self.xml_record(source, pdf, mode)
                 if old and self.previous_intact(old) and (errors or any(
                         state in ('ready', 'confirmed_absent') and self.status(record)[name] != state
                         for name, state in self.status(old).items())):
@@ -108,9 +93,34 @@ class LocalReader(Reader):
                 self.cache.record_open(edition, False)
                 return self.describe(record, errors)
 
+    def xml_record(self, source: Publication, pdf: Future[sources.Download], mode: str) -> tuple[dict, dict]:
+        """Build an unpublished candidate using the independent full PDF."""
+        doc = source.document
+        edition = doc.edition
+        record = dict(edition=edition, number=sources.number(edition), metadata=source.metadata,
+                      xml=dict(sha256=self.cache.put(source.raw), at=source.at),
+                      text=dict(version='local-odp-1:' + doc.revision,
+                                sha256=self.cache.put(doc.serialize().encode()),
+                                warnings=sorted({w.code for w in doc.diagnostics})))
+        return record, self.attach_pdf(record, pdf, mode)
 
-def local_app(reader: LocalReader) -> FastAPI:
-    app = create_app(reader, static_root=DIST)
+    def attach_pdf(self, record: dict, pdf: Future[sources.Download], mode: str) -> dict:
+        edition = record['edition']
+        errors = {}
+        try:
+            asset = pdf.result()
+            if sources.verify_pdf(asset.data, edition, record['metadata']['publication_date']) != edition:
+                raise sources.ConflictingEdition()
+        except FAILURES as exc:
+            errors['pdf'] = type(exc).__name__
+        else:
+            record['pdf'] = dict(sha256=self.cache.put(asset.data), at=asset.at, url=asset.url)
+            self._drawings(record, edition, asset.data, mode, errors)
+        return errors
+
+
+def local_app(reader: LocalReader, *, dist: Path | None = None) -> FastAPI:
+    app = create_app(reader, static_root=dist or DIST)
 
     @app.middleware('http')
     async def loopback(request: Request, call_next):

@@ -23,6 +23,7 @@ Documentation review precedes engineering. Each milestone ends with reproducible
 - [x] Level 2C · [Personal terminal benchmark](LOCAL_API.md#level-2c-paired-benchmark) outside M2. Check 36 paired editions for coverage, source changes, timings and zero cached requests.
 - [x] Level 2D · [Paired offline fidelity audit](LEVEL_2D.md) on all 79 saved XML editions. Recheck paragraph labels, rich content and reviewed line references. Broader visual verification remains open.
 - [x] Level 2E · [Offline reader checks](LEVEL_2E.md). Recover five approximate table references, mark chemical image omissions and verify HTML notation without live access.
+- [x] [Personal fallback reader](LOCAL_API.md#automatic-google-to-odp-fallback-in-the-personal-reader). Verify Google failure handling, cached reads, anonymous private access and recovery offline. Hosted use remains outside this test.
 - [ ] Compare missing chemistry illustrations, table layout and equation rendering to the published pages before preferring XML for general use. Keep live access outside this milestone.
 
 - Run offline Pytest fixtures for each supported source format. Compare ordered sections, exact claim labels and text, paragraph numbers, subscripts, superscripts, equations and table spans with reviewed expectations.
