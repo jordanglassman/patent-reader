@@ -27,6 +27,8 @@ def text_version(edition: str, digest: str, pdf_sha256: str | None, data: bytes)
     # Only invalidate editions that can contain the newly supported inline tag.
     if re.search(rb'<smallcaps\b', data, re.I):
         base += ':smallcaps-1'
+    if re.search(rb'<(?:chemistry|mspace|sub2|sup2)\b', data, re.I):
+        base += ':notation-1'
     if (edition, digest, pdf_sha256) == INLINE_CLAIM_PAIR:
         return f'{base}:inline-claim-1:{pdf_sha256}'
     if historical.reviewed_pair(edition, digest, pdf_sha256):
@@ -41,7 +43,7 @@ BLOCKS = {
     'claim-text': 'claim_part', 'abstract': 'paragraph',
 }
 TAGS = {
-    'smallcaps': 'small_caps',
+    'smallcaps': 'small_caps', 'sub2': 'subscript', 'sup2': 'superscript',
     'heading': 'heading', 'p': 'paragraph', 'b': 'bold', 'strong': 'bold',
     'u': 'underline', 'i': 'italic', 'em': 'italic', 'sup': 'superscript', 'sub': 'subscript',
     'pre': 'preformatted', 'br': 'break', 'figure-callout': 'figure_reference',
@@ -74,9 +76,12 @@ def build_node(element: html.HtmlElement, key: str, doc: Document,
     if tag in BLOCKED:
         doc.warn('blocked_content', path)
         return node
-    if kind == 'unsupported':
-        doc.warn('unsupported_element', path)
     node.attributes = {a: element.get(a) for a in ATTRS if a in element.attrib}
+    if tag == 'img' and next(element.iterancestors('chemistry'), None) is not None:
+        node.attributes = {'missing_structure': 'true'}
+        doc.warn('missing_structure_image', path)
+    elif kind == 'unsupported':
+        doc.warn('unsupported_element', path)
     if kind == 'math_element':
         node.attributes['operator'] = tag
         presentation(element, node, doc)

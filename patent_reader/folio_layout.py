@@ -12,6 +12,10 @@ class Layout:
     claims_start: int | None = None
     italics: set[tuple[int, int]] = field(default_factory=set)
     tables: list[list[tuple[int, int]]] = field(default_factory=list)
+    cell_words: dict[tuple[int, int], list[str]] = field(default_factory=dict)
+
+    def row_words(self, text: str, start: int, end: int) -> list[str]:
+        return self.cell_words.get((start, end)) or text[start:end].split()
 
 
 def structure(tree: dict, text: str) -> Layout:
@@ -29,15 +33,27 @@ def structure(tree: dict, text: str) -> Layout:
             return
         if kind == 'table':
             table = []
+        cuts = [start] if kind == 'row' and table is not None else None
         for child in node['children']:
             visit(child, table)
+            if cuts is not None:
+                if child['kind'] in ('cell', 'header_cell'):
+                    cuts.append(offset)
+                elif text[cuts[-1]:offset].strip() or child['kind'] != 'text':
+                    cuts = None
         if kind == 'italic':
             for word in re.finditer(r'\S+', text[start:offset]):
                 layout.italics.add((start+word.start(), start+word.end()))
         if kind == 'row' and table is not None:
             value = text[start:offset]
             if value.strip():
-                table.append((offset-len(value.lstrip()), start+len(value.rstrip())))
+                span = (offset-len(value.lstrip()), start+len(value.rstrip()))
+                table.append(span)
+                # XML cells can touch in the literal string. Measure each cell
+                # separately without inserting characters into selectable text.
+                if cuts and len(cuts) > 2:
+                    layout.cell_words[span] = [word for a,b in zip(cuts,cuts[1:])
+                                               for word in text[a:b].split()]
             else:
                 if len(table) >= 5:
                     layout.tables.append(table.copy())
@@ -80,7 +96,7 @@ def _matching_tables(text, layout, body, widths, width, assign, *, prefix):
         if table[0][0] < before or table[len(body)-1][1] > after:
             continue
         for (start,end),(_,a,b,_) in zip(table,body):
-            words = text[start:end].split()
+            words = layout.row_words(text, start, end)
             if len(words) != b-a or any(abs(width(w)-v) > max(tolerance, .04*v)
                                         for w,v in zip(words,widths[a:b])):
                 break
@@ -248,7 +264,7 @@ def numeric_table_ticks(text, layout, rows, widths, columns, width, assign):
                 if window[0][0] < before or window[-1][1] > after:
                     continue
                 for (start,end),(_,x,y,_) in zip(window,body):
-                    words = text[start:end].split()
+                    words = layout.row_words(text, start, end)
                     if (len(words) != y-x or not any(ch.isdigit() for ch in text[start:end])
                             or any(abs(width(w)-v) > max(5,.05*v) for w,v in zip(words,widths[x:y]))):
                         break

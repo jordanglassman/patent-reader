@@ -390,3 +390,25 @@ def test_saved_small_caps_upgrade_preserves_text_and_structure(tmp_path):
     changed = [path for section in after['sections'] for path in restore(section)]
     assert changed == [d['location'] for d in before['diagnostics']]
     assert after['sections'] == before['sections']
+
+
+def test_synthetic_html_notation_is_inert_and_versioned():
+    raw = ID + section('description', '''
+        <p>A<sub>2<sub2>−</sub2></sub>B<sup2>+</sup2></p>
+        <math><mspace width="0.3em" height="0.3ex"></mspace>
+        <mspace width="999em" height="url(private)" onclick="bad"></mspace></math>
+        <chemistry><img src="https://example.invalid/private"></chemistry>
+        <img alt="unrelated">
+    ''')
+    doc = normalize(raw, 'US0A')
+    assert ':notation-1' in doc.revision
+    assert ':notation-1' not in normalize(ID+section('description','<p>plain</p>'),'US0A').revision
+    assert [n.content() for n in doc.walk('subscript')] == ['2−','−']
+    assert next(doc.walk('superscript')).content()=='+'
+    first, second = doc.walk('math_element')
+    assert first.attributes == dict(operator='mspace',width='0.3em',height='0.3ex')
+    assert second.attributes == dict(operator='mspace')
+    assert 'unsupported_math_layout' in codes(doc)
+    assert sum(d.code=='missing_structure_image' for d in doc.diagnostics)==1
+    assert sum(n.attributes.get('missing_structure')=='true' for n in doc.walk())==1
+    assert 'example.invalid' not in doc.serialize()

@@ -14,7 +14,7 @@ export type Issue = {
 
 const explanations: Record<string, string> = {
   missing_structure_image:
-    'The XML references chemical structure images that are missing from this text. Check the PDF before quoting.',
+    'The source references chemical structure images missing from this text. Check the PDF before quoting or copying.',
   historical_transcription:
     'The published grant has no separate abstract. The electronic text contains transcription errors. Check the scan before quoting.',
   unsupported_math_layout:
@@ -148,7 +148,7 @@ export function documentIssue(doc: Manifest, tree?: DocumentTree): Issue | undef
           'Some equation formatting is unsupported. Check symbols, limits and alignment in the PDF before relying on a formula.',
         )
       const chemistry = paths.filter((p) => /\/chemistry(?:\[\d+\])?(?:\/|$)/.test(p)).length
-      if (chemistry)
+      if (chemistry && !groups.has('missing_structure_image'))
         messages.add(
           'Some chemical structures are supplied as images and are missing from the text pane. Check the PDF before quoting or copying formulas.',
         )

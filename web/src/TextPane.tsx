@@ -111,6 +111,15 @@ function render(n: Block): React.ReactNode {
   return renderBlock(n, 'plain')
 }
 function renderBlock(n: Block, mode: 'plain' | 'literal' | 'grouped'): React.ReactNode {
+  if (n.attributes.missing_structure === 'true')
+    return (
+      <span
+        key={n.id}
+        className="missingStructure"
+        role="img"
+        aria-label="Chemical structure missing from text. Check the published PDF."
+      />
+    )
   if (n.kind === 'math') return renderMath(n)
   if (n.kind === 'text')
     return mode === 'literal' ? n.text : referenceText(n.text, mode === 'grouped')
@@ -383,16 +392,18 @@ export function TextPane({
     setFeedback('')
     setIssue(undefined)
     try {
-      const result = await writeFormats(formats(range, selectedText))
+      const data = formats(range, selectedText)
+      const result = await writeFormats(data)
       if (token !== attempt.current) return
-      if (result === 'rich') setFeedback('Copied ' + name)
+      const warning = data.missingStructure ? ' Chemical structure omitted. Check the PDF.' : ''
+      if (result === 'rich') setFeedback('Copied ' + name + warning)
       else
         setIssue({
           doc,
           stage: 'Copy plain text',
           action,
           expected: 'Write both rich and plain text.',
-          messages: ['Copied ' + name + ' as plain text only. Formatting was unavailable.'],
+          messages: ['Copied ' + name + ' as plain text only. Formatting was unavailable.' + warning],
           details: ['Target ' + id, 'HTML clipboard format unavailable'],
         })
     } catch (e) {

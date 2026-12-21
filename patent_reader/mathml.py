@@ -1,4 +1,6 @@
 """Accept only mathematical presentation attributes the reader can render."""
+import re
+
 from .model import Document, Node
 
 STYLE = {'displaystyle': {'true', 'false'}, 'mathsize': {'normal'},
@@ -15,6 +17,13 @@ SUPPORTED = {
 
 def presentation(element, node: Node, doc: Document) -> None:
     tag = element.tag
+    if tag == 'mspace':
+        for name, value in element.attrib.items():
+            if name in ('width', 'height') and re.fullmatch(r'[0-9](?:\.[0-9]+)?e[mx]', value):
+                node.attributes[name] = value
+            else:
+                doc.warn('unsupported_math_layout', node.source_path)
+        return
     rules = SUPPORTED.get(tag, {})
     for key, value in element.attrib.items():
         if key in rules and (rules[key] is None or value in rules[key]):

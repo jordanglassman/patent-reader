@@ -123,14 +123,12 @@ export function CopyWithCitation({
     )
       return
     try {
-      const mode = await writeFormats(
-        citedFormats(range, text, tree.edition, ref, options, custom.trim() || auto),
-      )
-      notify(
-        mode === 'rich'
-          ? 'Copied with citation'
-          : 'Copied with citation as plain text only. Formatting and links unavailable.',
-      )
+      const data = citedFormats(range, text, tree.edition, ref, options, custom.trim() || auto)
+      const mode = await writeFormats(data)
+      const message = mode === 'rich'
+        ? 'Copied with citation'
+        : 'Copied with citation as plain text only. Formatting and links unavailable.'
+      notify(data.missingStructure ? message + ' Chemical structure omitted. Check the PDF.' : message)
     } catch {
       notify('Could not copy with citation. Check clipboard permissions.')
     }

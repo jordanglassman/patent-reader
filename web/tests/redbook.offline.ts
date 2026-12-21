@@ -91,3 +91,34 @@ test('missing chemistry assets are explicit and a study miss uses HTML', async (
   await expect(page.locator('#claims-body .claim').first()).toBeVisible()
   await expect(page.getByText(/Offline preview · USPTO XML/)).toHaveCount(0)
 })
+
+test('a missing formula is visible at claim 19 and excluded from copied text', async ({ page }) => {
+  await page.goto('/#US20260358288A1')
+  const markers = page.getByRole('img', { name: /Chemical structure missing from text/ })
+  await expect(markers).toHaveCount(9)
+  const marker = page.locator('#claims-body .missingStructure')
+  await expect(marker).toBeVisible()
+  expect(await marker.textContent()).toBe('')
+  const clip = await copy(page, 'Claim 19')
+  expect(clip.plain).toContain('Formula (II)')
+  expect(clip.plain + clip.html).not.toMatch(/structure omitted|missingStructure|<img|Check PDF/)
+  await expect(page.locator('.reuseStatus')).toContainText('Chemical structure omitted')
+})
+
+test('a recovered table citation stays approximate when selected and copied', async ({ page }) => {
+  await page.goto('/#US7019912B2?cite=6:60')
+  await expect(page.locator('.folio output')).toContainText('≈', { timeout: 45000 })
+  const excerpt = await page.evaluate(() => {
+    const line = Array.from(CSS.highlights.get('folio')!)[0] as Range
+    const selection = getSelection()!
+    selection.removeAllRanges()
+    selection.addRange(line)
+    return selection.toString()
+  })
+  expect(excerpt).toContain('−2.095')
+  page.once('dialog', (d) => d.accept())
+  const cited = await copy(page, 'with citation')
+  expect(cited.plain).toContain('≈')
+  expect(cited.plain).toContain('−2.095')
+  expect(cited.html).not.toContain('<a ')
+})

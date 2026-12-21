@@ -82,7 +82,8 @@ export function formats(
       parent = parent.parentElement
     }
   }
-  box.querySelectorAll('.reuse,button,svg').forEach((n) => n.remove())
+  const missingStructure = !!box.querySelector('.missingStructure')
+  box.querySelectorAll('.reuse,button,svg,.missingStructure').forEach((n) => n.remove())
   // Generic source wrappers can contain blocks. Avoid invalid span/div nesting
   // in external editors without dropping any text or inline formatting.
   box
@@ -122,12 +123,13 @@ export function formats(
     const ending = suffix.inventor ? '.' : ').'
     end.append(separator, reference, ending)
     return {
+      missingStructure,
       html: box.outerHTML,
       plain: (quotes ? '“' : '') + selectedText + separator + citation + ending,
     }
   }
   const html = box.outerHTML
-  if (selectedText !== undefined) return { html, plain: selectedText }
+  if (selectedText !== undefined) return { missingStructure, html, plain: selectedText }
   for (const n of box.querySelectorAll('math')) {
     const text = document.createElement('span')
     text.style.whiteSpace = 'pre-wrap'
@@ -140,7 +142,7 @@ export function formats(
   box.setAttribute('aria-hidden', 'true')
   document.body.append(box)
   try {
-    return { html, plain: box.innerText.trim() }
+    return { missingStructure, html, plain: box.innerText.trim() }
   } finally {
     box.remove()
   }

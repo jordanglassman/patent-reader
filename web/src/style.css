@@ -998,3 +998,17 @@ header.privateHeader {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+/* No text node here. Folio and copied excerpts use only the source text. */
+.missingStructure::before {
+  content: 'Chemical structure omitted · Check PDF';
+  display: inline-block;
+  margin: 0.2em;
+  padding: 0.1em 0.45em;
+  border: 1px solid var(--warning-edge, #c99c4d);
+  border-radius: 4px;
+  background: var(--warning-bg, #fff5d8);
+  color: var(--warning-ink, #714811);
+  font: 500 0.85em/1.5 system-ui, sans-serif;
+  user-select: none;
+}

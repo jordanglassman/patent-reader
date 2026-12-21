@@ -21,6 +21,8 @@ For Level 2C, restrict live testing to the local terminal benchmark and frozen p
 
 For Level 2D, compare saved XML and HTML against the same edition offline. Report differences in spacing, table structure and missing images independently of text agreement. Distinguish verified, approximate and unavailable citations.
 
+For Level 2E, use cell boundaries for alignment without altering source offsets or confidence. Mark missing chemical images inline, keep notices out of quotations and flag omissions during reader copy actions. Preserve supported HTML math dimensions and nested scripts offline.
+
 ## Read and reuse
 
 - Offer a collapsed Related applications drawer under the bibliography for recognized opening cross-references. Preserve wording and paragraph labels and link to the original description. Show explicitly stated relationships as a tree above the separately collapsed original paragraphs. Flag partial results, avoid ambiguous links and do not infer priority entitlement.

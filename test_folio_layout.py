@@ -92,3 +92,24 @@ def test_ruled_table_start_requires_six_matching_rows_and_no_rival():
     widths[-1] -= 10
     column.ticks.clear()
     assert not matches()
+
+
+def test_adjacent_cells_keep_literal_offsets_and_inline_words():
+    from patent_reader.folio import body_text
+    from patent_reader.folio_layout import structure
+
+    def block(kind, *children):
+        return dict(kind=kind, attributes={}, children=[
+            dict(kind='text', text=c, attributes={}, children=[]) if isinstance(c,str) else c
+            for c in children])
+
+    row = block('row', block('header_cell', 'Fe', block('subscript','2')),
+                block('cell'), block('cell','30 mg'))
+    malformed = block('row', block('cell','a'), 'orphan', block('cell','b'))
+    tree = dict(sections=[block('description','𝛼',block('table',row,malformed)),block('claims','end')])
+    text = body_text(tree)
+    assert text == '𝛼Fe230 mgaorphanbend'
+    layout = structure(tree,text)
+    assert layout.row_words(text,1,9) == ['Fe2','30','mg']
+    assert layout.row_words(text,9,17) == ['aorphanb']
+    assert layout.claims_start == text.index('end')

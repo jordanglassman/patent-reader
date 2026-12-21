@@ -9,7 +9,7 @@ from .claims import sequence_status
 from .mathml import presentation
 from .model import Document, Node
 
-VERSION = 'redbook-1'
+VERSION = 'redbook-2'
 MAX_BYTES = 32 * 1024**2
 SECTIONS = ('abstract', 'description', 'claims')
 KINDS = {
@@ -87,17 +87,12 @@ def _build(el: etree._Element, key: str, doc: Document, math: bool = False) -> N
         return node
     if kind == 'unsupported':
         chemical = tag == 'img' and next(el.iterancestors('chemistry'), None) is not None
+        if chemical:
+            attrs['missing_structure'] = 'true'
         doc.warn('missing_structure_image' if chemical else 'unsupported_element', path)
     elif kind == 'math_element':
         attrs['operator'] = tag
-        if tag == 'mspace':
-            for name, value in el.attrib.items():
-                if name in ('width', 'height') and re.fullmatch(r'[0-9](?:\.[0-9]+)?e[mx]', value):
-                    attrs[name] = value
-                else:
-                    doc.warn('unsupported_math_layout', path)
-        else:
-            presentation(el, node, doc)
+        presentation(el, node, doc)
     elif kind == 'cell':
         _span(el, node, doc)
     elif kind == 'claim':

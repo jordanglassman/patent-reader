@@ -124,6 +124,7 @@ def populate(cache: Cache, sample: Sample, doc: Document, refs: dict[str, dict])
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--serve', action='store_true', help='Preview on loopback port 18681')
+    parser.add_argument('--level-2e', action='store_true', help='Use the isolated Level 2E web build')
     args = parser.parse_args()
     with TemporaryDirectory(prefix='redbook-') as tmp:
         cache = Cache(Path(tmp)) if args.serve else None
@@ -143,7 +144,7 @@ def main() -> None:
         if cache:
             import uvicorn
             from patent_reader.api import create_app
-            dist = ROOT/'runs/redbook-web'
+            dist = ROOT/('runs/odp-level-2e/web' if args.level_2e else 'runs/redbook-web')
             if not (dist/'index.html').exists():
                 raise SystemExit('Build the offline reader first. See NORMALIZATION.md.')
             app = create_app(ReplayReader(cache, offline=True), static_root=dist)

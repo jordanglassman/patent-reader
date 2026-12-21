@@ -1,4 +1,4 @@
-"""Level 2D. Compare only the pinned, saved XML/HTML/PDF triples."""
+"""Level 2E. Compare only the pinned, saved XML/HTML/PDF triples."""
 from collections import Counter
 import csv
 import json
@@ -14,7 +14,7 @@ from patent_reader.model import Document, Node
 from redbook_replay import ROOT, Sample, checked, samples
 
 EVIDENCE = ROOT/'evidence'
-OUT = ROOT/'runs/odp-level-2d'
+OUT = ROOT/'runs/odp-level-2e'
 
 
 def compact(text: str) -> str:

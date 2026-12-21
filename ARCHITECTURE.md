@@ -165,3 +165,7 @@ Measure elapsed server processing from open to result. ODP resolution and anonym
 ### Level 2D offline fidelity decision
 
 Keep XML experimental. The [paired audit](LEVEL_2D.md) found agreement on compact claim text and a measurable loss of approximate table citations. Use the existing Folio verifier, selection and lookup code on separate maps for each tree. Restrict artificial cell separators to diagnostics pending a reversible offset mapping and independent validation.
+
+### Level 2E offline alignment and notation
+
+The [Level 2E comparison](LEVEL_2E.md) uses explicit cells for table word measurements. No synthetic characters enter the document or coordinate system. Share the bounded MathML spacing parser across both sources. Invalidate affected HTML trees using the notation revision and XML trees using redbook-2. Signal missing chemical images with a typed diagnostic and inert marker. Render its notice outside literal text, remove it from reader clipboard formats and warn when the selected range contains one.
