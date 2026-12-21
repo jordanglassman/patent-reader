@@ -1271,6 +1271,23 @@
     el('accessButton').onclick = () => selectView('access')
     el('architectureButton').onclick = () => selectView('architecture')
     el('cacheButton').onclick = () => run(async () => selectView('cache'))
+    function showResources(resources) {
+      const r = resources ?? {}
+      const valid = (n) => Number.isFinite(n) && n >= 0
+      el('cpuUsage').textContent = valid(r.cpuPercent) ? r.cpuPercent + '%' : 'Unavailable'
+      el('memoryUsed').textContent = valid(r.memoryUsed) ? bytes(r.memoryUsed) : 'Unavailable'
+      el('memoryTotal').textContent = valid(r.memoryTotal) ? 'of ' + bytes(r.memoryTotal) + ' total' : ''
+      el('processing').textContent = valid(r.active) && valid(r.slots)
+        ? r.active + ' / ' + r.slots + ' active' : 'Unavailable'
+      const queue = []
+      if (valid(r.queued) && valid(r.queueLimit)) queue.push(r.queued + ' / ' + r.queueLimit + ' queued')
+      if (valid(r.rejected)) queue.push(r.rejected + ' declined since restart')
+      el('queueDepth').textContent = queue.join(' · ')
+      el('openTime').textContent = valid(r.meanMs) ? r.meanMs + ' ms' : '—'
+      el('openStats').textContent = valid(r.opens)
+        ? r.opens + (r.opens === 1 ? ' request' : ' requests') + ' since restart' + (r.opens && valid(r.maxMs) ? ' · max ' + r.maxMs + ' ms' : '')
+        : ''
+    }
     async function refresh() {
       const s = (snapshot = await api('status'))
       if (latest && !s.entries.some((e) => e.id === latest && e.state === 'Pending')) dismiss()
@@ -1279,14 +1296,7 @@
       el('admitted').textContent = s.entries.filter((e) => e.state === 'Admitted').length
       el('active').textContent = s.activeDay + ' active in 24 hours'
       el('editions').textContent = s.editions
-      const r = s.resources
-      el('cpuUsage').textContent = r.cpuPercent == null ? 'Unavailable' : r.cpuPercent + '%'
-      el('memoryUsed').textContent = r.memoryUsed == null ? 'Unavailable' : bytes(r.memoryUsed)
-      el('memoryTotal').textContent = r.memoryTotal == null ? '' : 'of ' + bytes(r.memoryTotal) + ' total'
-      el('processing').textContent = r.active + ' / ' + r.slots + ' active'
-      el('queueDepth').textContent = r.queued + ' / ' + r.queueLimit + ' queued · ' + r.rejected + ' declined since restart'
-      el('openTime').textContent = r.meanMs == null ? '—' : r.meanMs + ' ms'
-      el('openStats').textContent = r.opens + ' requests since restart' + (r.opens ? ' · max ' + r.maxMs + ' ms' : '')
+      showResources(s.resources)
       el('storage').textContent = bytes(s.cacheBytes) + ' in cache'
       el('free').textContent = bytes(s.free)
       el('total').textContent = 'of ' + bytes(s.total) + ' total'

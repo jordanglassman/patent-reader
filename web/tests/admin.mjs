@@ -24,6 +24,48 @@ try {
   await expect(p.locator('#openStats')).toContainText('requests since restart')
   await expect(p.locator('#cpuUsage')).toHaveText(/%|Unavailable/)
   await expect(p.locator('#memoryUsed')).not.toHaveText('—')
+  // Synthetic status variants, including a preview running the older backend.
+  const statusUrl = origin + '/admin/status'
+  let metrics = {
+    cpuPercent: 0, memoryUsed: 1024, memoryTotal: 2048, active: 1, slots: 2,
+    queued: 0, queueLimit: 10, rejected: 1, opens: 2, meanMs: 3, maxMs: 5,
+  }
+  await p.route(statusUrl, async route => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...await response.json(), resources: metrics } })
+  })
+  const refresh = async () => {
+    await click('Refresh')
+    await expect(p.locator('#refresh')).toBeEnabled()
+    await expect(p.locator('#notice')).toBeEmpty()
+    await expect(p.locator('#policy')).toContainText('Level 6')
+  }
+  await refresh()
+  await expect(p.locator('#cpuUsage')).toHaveText('0%')
+  await expect(p.locator('#memoryTotal')).toHaveText('of 2 KiB total')
+  await expect(p.locator('#openStats')).toContainText('max 5 ms')
+  for (metrics of [undefined, null]) {
+    await refresh()
+    await expect(p.locator('#resourceStats strong')).toHaveText(['Unavailable', 'Unavailable', 'Unavailable', '—'])
+    for (const id of ['memoryTotal', 'queueDepth', 'openStats'])
+      await expect(p.locator('#' + id)).toBeEmpty()
+  }
+  metrics = { cpuPercent: null, memoryUsed: 0, active: 1, queued: 0, queueLimit: 10, opens: 1 }
+  await refresh()
+  await expect(p.locator('#memoryUsed')).toHaveText('0 B')
+  await expect(p.locator('#processing')).toHaveText('Unavailable')
+  await expect(p.locator('#queueDepth')).toHaveText('0 / 10 queued')
+  await expect(p.locator('#openStats')).toHaveText('1 request since restart')
+  metrics = undefined
+  await click('Cache')
+  await expect(p.locator('#breakdown progress').first()).toBeVisible()
+  await p.locator('#accessButton').click()
+  await p.unroute(statusUrl)
+  await p.route(statusUrl, route => route.fulfill({ status: 503 }), { times: 1 })
+  await click('Refresh')
+  await expect(p.locator('#notice')).toContainText('HTTP 503')
+  await refresh()
+  await expect(p.locator('#processing')).toContainText('/ 2 active')
   let changes = 0
   p.on('request', request => {
     if (request.url() === origin + '/admin/admission') changes++
