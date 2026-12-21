@@ -101,7 +101,7 @@ export async function read<T>(url: string, body?: object, signal?: AbortSignal):
         ? Object.entries(detail)
             .filter(
               ([key, value]) =>
-                ['html', 'pdf', 'drawings'].includes(key) &&
+                ['html', 'pdf', 'drawings', 'odp'].includes(key) &&
                 typeof value === 'string' &&
                 /^[a-z_]+$/i.test(value),
             )

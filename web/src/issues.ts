@@ -225,7 +225,16 @@ export function documentIssue(doc: Manifest, tree?: DocumentTree): Issue | undef
   if (doc.drawings?.warning) details.push(doc.drawings.warning)
   for (const [key, value] of Object.entries(doc.errors)) {
     details.push(key + ' — ' + value)
-    if (key === 'refresh')
+    if (key === 'odp') {
+      if (value === 'conflict')
+        messages.add('The USPTO response could not be verified. Check the saved edition against the PDF.')
+      else if (value === 'cached_html')
+        messages.add('This local edition uses saved Google Patents HTML.')
+      else if (value === 'no_xml')
+        messages.add('No matching USPTO XML was available. The local reader tried the anonymous source.')
+      else
+        messages.add('USPTO XML retrieval is unavailable. Check the local session before retrying.')
+    } else if (key === 'refresh')
       messages.add('The update failed. The previous saved edition is still displayed.')
     else if (value === 'missing_or_corrupt')
       messages.add('A cached file is missing or damaged. Retry while online to download it again.')

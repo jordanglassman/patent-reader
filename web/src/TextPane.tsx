@@ -494,6 +494,9 @@ export function TextPane({
             </button>
           </div>
           <h1>{meta?.title || doc.edition}</h1>
+          {doc.text?.version.startsWith('local-odp-') && (
+            <p>Local preview · USPTO XML text and bibliography</p>
+          )}
           {doc.text?.version.startsWith('redbook-') && (
             <p>Offline preview · USPTO XML text · Bibliography from saved Google Patents HTML</p>
           )}

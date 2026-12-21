@@ -98,3 +98,20 @@ Each successful open replaces the tab's document. Online opens bypass the shared
 ### Processor changes on a running local reader
 
 After changing Python processors, restart the local API before testing the **Cache** menu. A web rebuild can update the visible controls while the API still runs older code. For a launchd-managed reader, verify that the job points to this checkout and the intended cache, then run `launchctl kickstart -k gui/$(id -u)/local.patent-reader`. Reopen the affected edition using cached mode and verify the returned processor version and diagnostics. Preserve the original revision for comparison.
+
+## Level 2B local preview
+
+For explicitly authorized personal testing only, use public sample numbers on a trusted Mac. ODP sees queries associated with the personal key. The public PDF service and, on comparison or fallback, Google Patents receive anonymous requests. Keep confidential research out of this preview. Other local processes can access the loopback listener.
+
+Build once from the repository root with installed dependencies, then start the preview in Terminal.
+
+```sh
+(umask 077 && mkdir -p runs/odp-level-2b && cd web && node_modules/.bin/vite build --outDir ../runs/odp-level-2b/web)
+./Level-2B.command --compare
+```
+
+Enter the separate personal key only at the hidden prompt. Never put it in command arguments, files, environment settings or chat. The launcher starts with a clean environment. Control-C ends the session.
+
+The comparison opens US12500000B2 and US20260100000A1 through both routes and checks US4000000A for fallback. Each cold open uses an empty document cache followed by a cached open. Timings include server processing and full PDF retrieval on cold opens. They exclude browser rendering. The comparison uses temporary caches. Local timings, status and request counts remain in runs/odp-level-2b/*-timings.jsonl.
+
+After comparison, open http://127.0.0.1:18682/ on this machine. Omit `--compare` to skip the benchmark. Preview documents persist in runs/odp-level-2b/cache. A cached fallback stays on HTML until a refresh. Private opens bypass ODP. Never forward the port or use the preview as a hosted server.

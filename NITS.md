@@ -56,3 +56,5 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 25. **XML paragraph identifiers and printed labels differ.** Keep grant paragraph numbers out of the printed citation path. Retain numbered application list items such as [0081] in US20260100000A1 and skip zero placeholders. Check [offline copy and pinpoint behavior](web/tests/redbook.offline.ts).
 
 26. **Some chemical structures are separate TIFF files.** The XML preview identifies missing images and warns before reuse. Verify formulas against the published PDF. Do not treat the surrounding text as a complete representation. Check CALS spans where an empty offset cell precedes a title spanning the same column.
+
+27. **A fast cached open can hide HTML fallback.** Check the source on both passes in the [local comparison](LOCAL_API.md#level-2b-local-preview). Refresh explicitly to retry XML after a cached miss.
