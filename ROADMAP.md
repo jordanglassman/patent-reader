@@ -20,7 +20,8 @@ Documentation review precedes engineering. Each milestone ends with reproducible
 
 - [x] Level 2A · [Replay the 100 local study cases](NORMALIZATION.md#level-2a-offline-xml-preview). Verify the 79 XML editions and 21 HTML fallbacks, preserving exact claim blocks, labels and diagnostics. Exercise rich and plain clipboard output, the claim tree and printed Folio locations in the offline reader.
 - [x] Level 2B · [Local comparison](LOCAL_API.md#level-2b-local-preview) outside M2. Verify live grant and application XML, older HTML fallback, full PDFs and warm cache reuse before evaluating performance. The historical PDF remained an unverified preview.
-- [ ] Level 2C · [Personal terminal benchmark](LOCAL_API.md#level-2c-paired-benchmark) outside M2. Check 36 paired editions for coverage, source changes, timings and zero cached requests.
+- [x] Level 2C · [Personal terminal benchmark](LOCAL_API.md#level-2c-paired-benchmark) outside M2. Check 36 paired editions for coverage, source changes, timings and zero cached requests.
+- [x] Level 2D · [Paired offline fidelity audit](LEVEL_2D.md) on all 79 saved XML editions. Recheck paragraph labels, rich content and reviewed line references. Broader visual verification remains open.
 - [ ] Compare missing chemistry illustrations, table layout and equation rendering to the published pages before preferring XML for general use. Keep live access outside this milestone.
 
 - Run offline Pytest fixtures for each supported source format. Compare ordered sections, exact claim labels and text, paragraph numbers, subscripts, superscripts, equations and table spans with reviewed expectations.

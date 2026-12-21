@@ -19,6 +19,8 @@ For Level 2B, allow live ODP only in the explicitly authorized personal loopback
 
 For Level 2C, restrict live testing to the local terminal benchmark and frozen public sample. Isolate each route, preserve partial results, and report fallback and missing assets separately.
 
+For Level 2D, compare saved XML and HTML against the same edition offline. Report differences in spacing, table structure and missing images independently of text agreement. Distinguish verified, approximate and unavailable citations.
+
 ## Read and reuse
 
 - Offer a collapsed Related applications drawer under the bibliography for recognized opening cross-references. Preserve wording and paragraph labels and link to the original description. Show explicitly stated relationships as a tree above the separately collapsed original paragraphs. Flag partial results, avoid ambiguous links and do not infer priority entitlement.

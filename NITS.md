@@ -60,3 +60,5 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 27. **A fast cached open can hide HTML fallback.** Check the source on both passes in the [local comparison](LOCAL_API.md#level-2b-local-preview). Refresh explicitly to retry XML after a cached miss.
 
 28. **Full PDF bytes may change between requests.** In Level 2B all three PDFs differed only in CreationDate. Keep full digest checks for verification. Treat unrecognized scans as previews even when a prior download looks similar.
+
+29. **Cell boundaries affect Folio word matching.** Five approximate references disappeared when adjacent XML cells ran together. Preserve original offsets and confidence when testing separators. See the [Level 2D experiment](LEVEL_2D.md#printed-line-citations).

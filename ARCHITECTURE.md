@@ -161,3 +161,7 @@ Only HTTPS API calls to api.uspto.gov/api/ carry the in-memory key. Allow one an
 Use the Level 2B readers in a terminal process outside the deployment package. Interleave six groups of six public cases, alternating the first route within each group. The panel spans 1836–2026 with 20 previous XML hits and 16 previous misses. It deliberately includes historical and transition years. Its hit rate cannot estimate population coverage.
 
 Measure elapsed server processing from open to result. ODP resolution and anonymous PDF download overlap, so their durations cannot be added. Compare paired complete, identity-matched cold opens by actual source. Report fallback costs and partial outcomes separately. Keep all attempted editions in coverage counts. A single pass cannot establish a stable speed advantage.
+
+### Level 2D offline fidelity decision
+
+Keep XML experimental. The [paired audit](LEVEL_2D.md) found agreement on compact claim text and a measurable loss of approximate table citations. Use the existing Folio verifier, selection and lookup code on separate maps for each tree. Restrict artificial cell separators to diagnostics pending a reversible offset mapping and independent validation.
