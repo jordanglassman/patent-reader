@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ODP fallback · Cited References</title>
+<style nonce="NONCE">
+*{box-sizing:border-box}
+body{margin:0;background:#f5f6f8;color:#192b40;font:16px/1.5 system-ui,sans-serif}
+main{max-width:860px;margin:auto;padding:32px 20px}
+header,.row,form{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+header{border-bottom:1px solid #d0dae3;padding-bottom:14px}
+h1{font:600 32px/1.2 Georgia,serif;margin:30px 0 10px}
+h2{font-size:18px;margin:0}
+p{margin:6px 0 16px}
+small,.note,dt{color:#526477;font-size:14px}
+section{background:white;border:1px solid #d9e0e6;border-radius:12px;padding:22px;margin:16px 0}
+#state{border-left:5px solid #64748b}
+#state[data-ready=true]{border-color:#087859}
+#status{font-size:23px}
+button,input{font:inherit;border:1px solid #afbdca;border-radius:7px;padding:9px 14px;background:white;color:inherit}
+button{cursor:pointer;font-weight:600;font-size:15px}
+button:hover{background:#f0f5fa}
+button:focus-visible,input:focus-visible{outline:3px solid #2687d0;outline-offset:3px}
+button:disabled{opacity:.52;cursor:default}
+#stop{color:white;background:#ac2332;border-color:#ac2332;padding:13px 20px}
+#stop:hover{background:#871824}
+#enable,#save{color:white;background:#164b77;border-color:#164b77}
+dl{display:grid;grid-template-columns:repeat(3,1fr);gap:15px;margin:16px 0}
+dd{margin:2px 0;font-size:21px;font-weight:600;font-variant-numeric:tabular-nums}
+label{display:grid;gap:4px;font-size:14px}
+form{align-items:end;margin:12px 0}
+input{width:110px}
+#message{color:#942531;font-weight:600}
+@media(max-width:550px){dl{grid-template-columns:repeat(2,1fr)}main{padding:18px 12px}section{padding:16px}}
+</style>
+<main>
+<header><strong>Cited References</strong><small>Local administration · Personal session</small></header>
+<h1>ODP fallback</h1>
+<p class="note">When Google Patents fails, the reader can send publication numbers to your personal USPTO account. Private reads always bypass ODP.</p>
+<p id="message" role="alert"></p>
+<div id="panel" hidden>
+<section id="state">
+<div class="row">
+  <div><h2 id="status" role="status"></h2><small id="key"></small></div>
+  <button id="stop" title="Stop new ODP requests immediately and discard pending results">Disable ODP now</button>
+</div>
+<p class="note">Disabling keeps Google, PDFs and saved documents available. A request already sent may finish.</p>
+<div class="row">
+  <button id="enable" title="Allow eligible Google failures to use the loaded personal key">Enable fallback</button>
+  <button id="forget" title="Disable ODP and unload the key until the reader restarts">Unload key</button>
+</div>
+</section>
+<section>
+<h2>Request limits</h2>
+<dl>
+<div><dt>This hour</dt><dd id="hourUsage"></dd></div>
+<div><dt>Today</dt><dd id="dayUsage"></dd></div>
+<div><dt>This session</dt><dd id="total"></dd></div>
+</dl>
+<p id="reset" class="note"></p>
+<form id="limits">
+<label>Hourly limit<input id="hour" type="number" min="1" max="300" step="1" required title="Set the maximum requests per UTC clock hour"></label>
+<label>Daily limit<input id="day" type="number" min="1" max="300" step="1" required title="Set the maximum requests per UTC day, at least the hourly limit"></label>
+<button id="save" title="Apply both limits immediately without resetting usage">Save limits</button>
+</form>
+<small>Each API request and file redirect counts, including failed attempts. A lookup may use four requests. Limits persist across restarts.</small>
+</section>
+<section>
+<h2>Session activity</h2>
+<dl id="counts"></dl>
+<div class="row">
+<small id="updated"></small>
+<button id="refresh" title="Reload aggregate usage and fallback status">Refresh</button>
+</div>
+</section>
+</div>
+<small>For a new key, restart the personal launcher with --with-odp. Enter the key only in Terminal.</small>
+</main>
+<script nonce="NONCE">
+'use strict'
+const token = location.hash.slice(1)
+history.replaceState(null, '', location.pathname)
+const el = id => document.getElementById(id)
+const fields = {attempts:'Fallback attempts',verified:'Verified XML',missing:'No XML',conflicts:'Conflicts',errors:'Provider errors',denied:'Blocked',api:'API requests',redirects:'File redirects'}
+let revision, editRevision, sequence=0
+function render(s) {
+  revision=s.revision
+  el('panel').hidden=false
+  el('status').textContent=s.status
+  el('state').dataset.ready=String(s.status==='Ready')
+  el('key').textContent=(s.loaded?'Session key loaded':'Key absent')+(s.active?' · Lookup in progress':'')
+  el('enable').disabled=!s.canEnable
+  el('enable').title=s.canEnable?'Allow eligible Google failures to use the loaded personal key':
+    s.enabled?'Fallback is already enabled':'Restart with a key and resolve any provider or storage pause to enable fallback'
+  el('forget').disabled=!s.loaded
+  el('forget').title=s.loaded?'Disable ODP and unload the key until the reader restarts':'No session key to unload'
+  const l=s.limits
+  el('hourUsage').textContent=l?l.hourly+' / '+l.hourLimit:'Unavailable'
+  el('dayUsage').textContent=l?l.daily+' / '+l.dayLimit:'Unavailable'
+  el('total').textContent=((s.counts.api||0)+(s.counts.redirects||0))+' / '+s.sessionLimit
+  el('reset').textContent=l?'Next hourly reset '+new Date(l.hourReset*1000).toISOString().slice(11,16)+' UTC · Daily reset 00:00 UTC':'Check budget storage and restart the reader.'
+  el('save').disabled=!l
+  if(l && editRevision===undefined){el('hour').value=l.hourLimit;el('day').value=l.dayLimit}
+  el('counts').replaceChildren()
+  for(const [id,label] of Object.entries(fields)){
+    const item=document.createElement('div'), name=document.createElement('dt'), value=document.createElement('dd')
+    name.textContent=label
+    value.textContent=s.counts[id]||0
+    item.append(name,value)
+    el('counts').append(item)
+  }
+  el('updated').textContent='Updated '+new Date().toLocaleTimeString()+' · Every 5 seconds'
+}
+async function update(body) {
+  const seq=++sequence
+  try{
+    const res=await fetch('/admin/odp/state',{method:body?'POST':'GET',cache:'no-store',credentials:'omit',redirect:'error',
+      headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})
+    if(seq!==sequence)return
+    if(!res.ok){
+      if(res.status===409){editRevision=undefined;throw Error('Change rejected. Check limits and refresh before retrying.')}
+      throw Error('Access or update failed. Use the current Terminal link. Stop the reader in Terminal if needed.')
+    }
+    const state=await res.json()
+    if(seq!==sequence)return
+    if(body){editRevision=undefined;el('message').textContent=''}
+    render(state)
+  }catch(e){if(seq===sequence){el('status').textContent='Status unknown';el('message').textContent=e.message}}
+}
+el('limits').oninput=()=>{editRevision??=revision}
+el('limits').onsubmit=e=>{
+  e.preventDefault()
+  const hourly=el('hour').valueAsNumber,daily=el('day').valueAsNumber
+  if(hourly>daily){el('message').textContent='Hourly limit cannot exceed the daily limit.';return}
+  update({action:'limits',hourly,daily,revision:editRevision??revision})
+}
+el('stop').onclick=()=>update({action:'disable'})
+el('enable').onclick=()=>{if(confirm('Allow automatic ODP requests using the personal session key?'))update({action:'enable',revision})}
+el('forget').onclick=()=>{if(confirm('Disable ODP and unload the key? Reloading it requires restarting the reader.'))update({action:'forget'})}
+el('refresh').onclick=()=>{editRevision=undefined;update()}
+if(/^[a-zA-Z0-9_-]{43}$/.test(token)){update();setInterval(()=>update(),5000)}
+else el('message').textContent='Open the private operator link printed in Terminal.'
+</script>
+</html>

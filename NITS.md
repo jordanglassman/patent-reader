@@ -66,3 +66,5 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 30. **A chemical image can be the only representation of a claim limitation.** US20260358288A1 claim 19 refers to Formula (II) on PDF page 13. Keep the [inline and copy warning tests](web/tests/redbook.offline.ts) alongside the independent PDF checks.
 
 31. **Google can return a block page with HTTP 200.** Test normalized description and claims before accepting the result. Reject an explicit edition conflict. Preserve any verified PDF when both text sources fail. See [automatic fallback tests](test_odp_fallback.py).
+
+32. **A single ODP lookup can consume four requests.** Charge the XML redirect and recheck authorization after every pacing delay. Keep the [in-flight stop regressions](test_odp_controls.py) for both the first request and the final redirect.

@@ -9,6 +9,7 @@ import shutil
 import sys
 from tempfile import TemporaryDirectory
 from time import monotonic
+from typing import TYPE_CHECKING, Protocol
 import warnings
 
 import uvicorn
@@ -25,6 +26,14 @@ from patent_reader.cache import Cache
 from patent_reader.resources import jobs
 from patent_reader.service import FAILURES, Reader, Unresolved
 
+if TYPE_CHECKING:
+    from odp_admin import Operator
+
+
+class Resolver(Protocol):
+    def resolve(self, identifier: str) -> Publication: ...
+
+
 PORT = 18682
 ORIGIN = f'http://127.0.0.1:{PORT}'
 HOME = ROOT/'runs/odp-level-2b'
@@ -35,7 +44,7 @@ VERSION = 'local-odp-1:' + redbook.VERSION + ':'
 class LocalReader(Reader):
     """PrivateReader inherits only the ordinary anonymous fetch function."""
 
-    def __init__(self, cache: Cache, provider: Provider):
+    def __init__(self, cache: Cache, provider: Resolver):
         super().__init__(cache)
         self.provider = provider
 
@@ -119,7 +128,8 @@ class LocalReader(Reader):
         return errors
 
 
-def local_app(reader: LocalReader, *, dist: Path | None = None) -> FastAPI:
+def local_app(reader: LocalReader, *, dist: Path | None = None,
+              operator: 'Operator | None' = None) -> FastAPI:
     app = create_app(reader, static_root=dist or DIST)
 
     @app.middleware('http')
@@ -129,7 +139,13 @@ def local_app(reader: LocalReader, *, dist: Path | None = None) -> FastAPI:
                 or request.headers.get('sec-fetch-site') not in (None, 'none', 'same-origin')
                 or (request.method == 'POST' and request.headers.get('origin') != ORIGIN)):
             return Response(status_code=403)
-        response = await call_next(request)
+        if operator and request.url.path.startswith('/admin/odp'):
+            response = await operator.dispatch(request)
+            response.headers['Cache-Control'] = 'no-store'
+            response.headers['X-Content-Type-Options'] = 'nosniff'
+            response.headers['X-Robots-Tag'] = 'noindex'
+        else:
+            response = await call_next(request)
         response.headers['X-Frame-Options'] = 'DENY'
         response.headers['Referrer-Policy'] = 'no-referrer'
         return response

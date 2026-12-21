@@ -134,10 +134,26 @@ Build the isolated frontend from the repository root with the installed dependen
 (umask 077 && mkdir -p runs/odp-fallback && cd web && node_modules/.bin/vite build --outDir ../runs/odp-fallback/web)
 ```
 
-For an authorized live session, stop any existing Level 2B preview first. Run `./Fallback.command` from Terminal and use only its hidden prompt for the separate personal key. Open http://127.0.0.1:18682/ locally. Control-C stops the session. The key is held in memory. Documents remain under runs/odp-fallback/cache. Cached fallback editions keep the USPTO label until a successful refresh. The launcher does not start a benchmark or contact ODP at startup.
+### Local ODP operator controls
+
+Stop any existing Level 2B or fallback process using port 18682. The launcher requires a private runs/odp-fallback directory and refuses hosted or offline settings. Running the personal reader can contact anonymous public sources. For offline testing use the fixtures below.
+
+- `./Fallback.command` starts without a key. Google and the public PDF service remain available.
+- Only for explicitly authorized personal testing, `./Fallback.command --with-odp` accepts a key at the hidden Terminal prompt. Never put it in an argument, URL, environment variable, file, browser or chat. Fallback starts disabled in both modes.
+- Open the private operator link from that Terminal in a trusted local browser. It is separate from the hosted console. Treat this link like a password. It grants control until the process stops. The page removes the fragment and keeps the operator token in memory. Reopen the Terminal link after reloading. Never share screenshots of the Terminal or expose the listener.
+- **Enable fallback** requires confirmation. Eligible Google failures can then send publication numbers to the personal account. The ordinary reader is at http://127.0.0.1:18682/. Previously verified XML stays labeled and cached until a successful refresh.
+- **Disable ODP now** requires no confirmation. New ODP work stops. Already dispatched requests can finish, but an interrupted lookup cannot proceed to its next request or deliver a new provider result. Google, PDFs and cached content remain available. If the dashboard cannot confirm the stop, use Control-C in the launcher Terminal.
+- **Unload key** disables ODP and releases the provider after outstanding work drains. To rotate, stop the process and start another authorized session. Unloading does not revoke the key at USPTO or guarantee a memory wipe. Stop the process to end the operator session.
+
+The dashboard polls every five seconds. Fallback attempts include blocked attempts. Verified XML measures successful provider resolution before final reader checks. Provider errors include paused responses. Missing XML, identity or payload conflicts, blocked work, authenticated API calls and anonymous redirects have separate totals. These counters reset on process restart.
+
+The local defaults are 60 outbound requests per UTC hour, 200 per UTC day and a fixed 300 per process session. These are application limits, not a statement of provider quotas. Both editable limits count each attempted request, including redirects and failures. A single lookup may use four. Limits must be positive whole numbers with hourly ≤ daily ≤ 300. Saving limits retains consumption and cancels pending authorizations. A reduced budget can pause lookups immediately. UTC clock boundaries restore hourly and daily availability. A provider pause still requires a restart after reviewing the cause.
+
+Only aggregate usage and limits persist in the private limits.sqlite3 file. A storage or clock fault disables ODP. The regular document cache separately stores publication content under runs/odp-fallback/cache. Private reads bypass the provider. The personal server is single-process and intended only for a trusted Mac. Other local processes can reach the reader.
 
 The [offline tests](test_odp_fallback.py) use saved sources, synthetic examples and simulated transport failures. No credential is required to run them.
 
 ```sh
-PATENT_READER_OFFLINE=1 .venv/bin/python -B -m pytest -q test_odp_fallback.py test_odp_local.py test_odp_benchmark.py test_private.py test_package.py test_api.py
+PATENT_READER_OFFLINE=1 .venv/bin/python -B -m pytest -q test_odp_controls.py test_odp_fallback.py test_odp_local.py test_odp_benchmark.py test_private.py test_package.py test_admin.py
+.venv/bin/python -B check_odp_admin.py
 ```

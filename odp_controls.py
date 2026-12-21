@@ -1,0 +1,188 @@
+"""Single-process controls for the personal fallback reader only."""
+from collections import Counter
+from contextlib import closing
+import os
+from pathlib import Path
+import sqlite3
+from threading import Lock
+import time
+
+import httpx
+
+from odp_local import Conflict, MAX_REQUESTS, Missing, Provider, Publication, Unavailable
+
+
+class Denied(Unavailable):
+    """No new provider work is authorized."""
+
+
+class Budget:
+    """One durable row. Never store queries, credentials, responses or URLs."""
+
+    def __init__(self, path: Path):
+        self.path = path.absolute().as_uri() + '?mode=rw'
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError:
+            if path.is_symlink() or not path.is_file() or path.stat().st_uid != os.getuid() or path.stat().st_mode & 0o077:
+                raise OSError('Unsafe budget file')
+            # Never reset a damaged or empty ledger on startup.
+            self.read()
+            return
+        os.close(fd)
+        with closing(sqlite3.connect(self.path, uri=True)) as db, db:
+            db.execute('''CREATE TABLE budget (
+                id INTEGER PRIMARY KEY CHECK(id=1), hour INTEGER NOT NULL,
+                hourly INTEGER NOT NULL, daily INTEGER NOT NULL,
+                hour_limit INTEGER NOT NULL, day_limit INTEGER NOT NULL)''')
+            db.execute('INSERT INTO budget VALUES (1, ?, 0, 0, 60, 200)',
+                       (int(time.time()//3600),))
+
+    def read(self, *, charge: bool = False, limits: tuple[int, int] | None = None) -> dict:
+        now = int(time.time()//3600)
+        with closing(sqlite3.connect(self.path, timeout=0.25, uri=True)) as db, db:
+            db.execute('BEGIN IMMEDIATE' if charge or limits else 'BEGIN')
+            row = db.execute('SELECT hour, hourly, daily, hour_limit, day_limit FROM budget WHERE id=1').fetchone()
+            if not row:
+                raise sqlite3.DatabaseError('Missing budget')
+            hour, hourly, daily, per_hour, per_day = row
+            if (not all(type(n) is int for n in row) or not 0 <= hourly <= daily <= MAX_REQUESTS
+                    or not 1 <= per_hour <= per_day <= MAX_REQUESTS or now < hour):
+                raise sqlite3.DatabaseError('Invalid budget or clock')
+            if now != hour:
+                hourly = 0
+            if now//24 != hour//24:
+                daily = 0
+            if limits is not None:
+                per_hour, per_day = limits
+                if (type(per_hour) is not int or type(per_day) is not int
+                        or not 1 <= per_hour <= per_day <= MAX_REQUESTS):
+                    raise ValueError('Invalid limits')
+            if charge:
+                if hourly >= per_hour or daily >= per_day:
+                    raise Denied()
+                hourly += 1
+                daily += 1
+            if charge or limits:
+                db.execute('UPDATE budget SET hour=?,hourly=?,daily=?,hour_limit=?,day_limit=? WHERE id=1',
+                           (now, hourly, daily, per_hour, per_day))
+            return dict(hourly=hourly, daily=daily, hourLimit=per_hour, dayLimit=per_day,
+                        hourReset=(now+1)*3600, dayReset=(now//24+1)*86400)
+
+
+class Controls:
+    """The network lock is separate so emergency stop never waits for a lookup."""
+
+    def __init__(self, path: Path, key: str | None = None, *, transport: httpx.BaseTransport | None = None):
+        self._state = Lock()
+        self._queue = Lock()
+        self._epoch = 0
+        self._active = None
+        self._enabled = False
+        self._fault = False
+        self._counts: Counter[str] = Counter()
+        try:
+            self._budget = Budget(path)
+        except (OSError, sqlite3.Error):
+            self._budget = None
+            self._fault = True
+        self._provider = Provider(key, transport=transport, reserve=self._reserve) if key else None
+
+    def _valid(self, epoch: int | None) -> bool:
+        return bool(self._enabled and epoch == self._epoch and self._provider and not self._fault)
+
+    def _reserve(self, authenticated: bool) -> None:
+        with self._state:
+            if self._budget is None or not self._valid(self._active):
+                raise Denied()
+            try:
+                self._budget.read(charge=True)
+            except sqlite3.Error:
+                self._fault = True
+                self._enabled = False
+                raise Denied() from None
+            self._counts['api' if authenticated else 'redirects'] += 1
+
+    def change(self, action: str, revision: int | None = None,
+               limits: tuple[int, int] | None = None) -> None:
+        with self._state:
+            # A stop always wins over a stale page. Invalidate queued requests too.
+            if action in ('disable','forget'):
+                self._enabled = False
+                if action == 'forget':
+                    self._provider = None
+            elif type(revision) is not int or revision != self._epoch:
+                raise ValueError('Stale revision')
+            elif self._budget is None or self._fault:
+                raise ValueError('Budget unavailable')
+            elif action == 'enable' and self._provider and not self._provider.pause_reason and not self._enabled:
+                self._budget.read()
+                self._enabled = True
+            elif action == 'limits' and limits is not None:
+                self._budget.read(limits=limits)
+            else:
+                raise ValueError('Invalid action')
+            self._epoch += 1
+
+    def snapshot(self) -> dict:
+        with self._state:
+            try:
+                limits = self._budget.read() if self._budget else None
+            except sqlite3.Error:
+                self._fault = True
+                self._enabled = False
+                limits = None
+            provider = self._provider
+            pause = provider.pause_reason if provider else None
+            if self._fault:
+                pause = 'Budget storage or clock error'
+            elif not provider:
+                pause = 'No session key'
+            elif not self._enabled:
+                pause = 'Disabled'
+            elif self._counts['api'] + self._counts['redirects'] >= MAX_REQUESTS:
+                pause = 'Session limit'
+            elif limits and limits['daily'] >= limits['dayLimit']:
+                pause = 'Daily limit'
+            elif limits and limits['hourly'] >= limits['hourLimit']:
+                pause = 'Hourly limit'
+            return dict(enabled=self._enabled, loaded=bool(provider), revision=self._epoch,
+                        active=self._active is not None, limits=limits, sessionLimit=MAX_REQUESTS,
+                        status=pause or 'Ready', canEnable=bool(provider and not provider.pause_reason
+                        and not self._fault and not self._enabled), counts=dict(self._counts))
+
+    def resolve(self, identifier: str) -> Publication:
+        with self._state:
+            epoch = self._epoch
+            self._counts['attempts'] += 1
+            if not self._valid(epoch):
+                self._counts['denied'] += 1
+                raise Denied()
+        with self._queue:
+            with self._state:
+                provider = self._provider
+                if not self._valid(epoch) or provider is None:
+                    self._counts['denied'] += 1
+                    raise Denied()
+                self._active = epoch
+            outcome = 'errors'
+            try:
+                result = provider.resolve(identifier)
+                with self._state:
+                    if not self._valid(epoch):
+                        raise Denied()
+                outcome = 'verified'
+                return result
+            except Denied:
+                outcome = 'denied'
+                raise
+            except Missing:
+                outcome = 'missing'
+                raise
+            except Conflict:
+                outcome = 'conflicts'
+                raise
+            finally:
+                with self._state:
+                    self._counts[outcome] += 1
+                    self._active = None

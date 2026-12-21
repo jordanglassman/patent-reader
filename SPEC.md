@@ -25,6 +25,8 @@ For Level 2E, use cell boundaries for alignment without altering source offsets 
 
 In the opt-in personal reader, try ODP automatically when Google retrieval fails or structured text is unusable. Respect edition and date conflicts, show the selected source, reuse the independent PDF and keep private reads anonymous. No credentials or authenticated retrieval in hosted operation.
 
+Keep ODP off on startup. Limit personal fallback requests before each outbound hop. Show only aggregate usage and operating state to a local operator. An emergency disable must supersede queued work and stale settings without disabling ordinary reading. Keep ODP credentials out of the browser and persistent storage.
+
 ## Read and reuse
 
 - Offer a collapsed Related applications drawer under the bibliography for recognized opening cross-references. Preserve wording and paragraph labels and link to the original description. Show explicitly stated relationships as a tree above the separately collapsed original paragraphs. Flag partial results, avoid ambiguous links and do not infer priority entitlement.

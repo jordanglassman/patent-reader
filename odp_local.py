@@ -1,4 +1,5 @@
 """Personal loopback experiment only. This module is outside the hosted package."""
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 import json
@@ -114,10 +115,12 @@ def _route(url: str) -> bool:
 
 
 class Provider:
-    def __init__(self, key: str, *, transport: httpx.BaseTransport | None = None):
+    def __init__(self, key: str, *, transport: httpx.BaseTransport | None = None,
+                 reserve: Callable[[bool], None] | None = None):
         if not re.fullmatch('[!-~]{12,256}', key):
             raise ValueError('Invalid key format')
         self._key = key
+        self._reserve = reserve
         self._lock = Lock()
         self._transport = transport
         self._last = 0.0
@@ -136,6 +139,9 @@ class Provider:
             if authenticated:
                 time.sleep(max(0, self._last + 1 - time.monotonic()))
                 self._last = time.monotonic()
+            # Recheck after pacing, including the anonymous XML redirect.
+            if self._reserve:
+                self._reserve(authenticated)
             self.calls += 1
             client.cookies.clear()
             headers = {'Accept-Encoding': 'identity'}

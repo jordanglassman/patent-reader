@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import resource
 import shutil
+import socket
 import sys
 from threading import Lock
 import time
@@ -20,8 +21,10 @@ ROOT = Path(__file__).resolve().parent
 if __name__ == '__main__':
     sys.path.insert(0, str(ROOT))
 
-from odp_local import Conflict, Missing, Provider, Unavailable
-from odp_preview import LocalReader, ORIGIN, PORT, VERSION, local_app
+from odp_admin import Operator
+from odp_controls import Controls
+from odp_local import Conflict, Missing, Unavailable
+from odp_preview import LocalReader, ORIGIN, PORT, Resolver, VERSION, local_app
 from patent_reader import sources
 from patent_reader.cache import Cache
 from patent_reader.private import MemoryCache
@@ -63,7 +66,7 @@ def cooldown(response: httpx.Response) -> float:
 class FallbackReader(LocalReader):
     """Only regular, online opens in the separate personal process can reach ODP."""
 
-    def __init__(self, cache: Cache, provider: Provider):
+    def __init__(self, cache: Cache, provider: Resolver):
         super().__init__(cache, provider)
         self._lock = Lock()
         self._blocked_until = 0.0
@@ -187,20 +190,33 @@ class FallbackReader(LocalReader):
 
 
 def main() -> None:
-    if len(sys.argv)!=1 or not sys.stdin.isatty() or any(
+    if sys.argv[1:] not in ([], ['--with-odp']) or not sys.stdin.isatty() or not sys.stdout.isatty() or any(
             k in os.environ for k in ('PATENT_READER_ACCESS_DB','PATENT_READER_ORIGIN','PATENT_READER_OFFLINE')):
-        raise SystemExit('Use the personal fallback launcher in Terminal without arguments.')
+        raise SystemExit('Run Fallback.command in Terminal. Use --with-odp only for an authorized personal session.')
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     warnings.simplefilter('error', getpass.GetPassWarning)
     os.umask(0o077)
     if not (WEB/'index.html').is_file():
         raise SystemExit('Build the fallback frontend first. See LOCAL_API.md.')
-    print('Personal localhost only. Google failures send public identifiers to your ODP account.')
-    provider = Provider(getpass.getpass('Personal ODP key for this session only (hidden): '))
-    app = local_app(FallbackReader(Cache(HOME/'cache'), provider), dist=WEB)
-    print('Local fallback reader at', ORIGIN, '· Control-C to stop', flush=True)
-    uvicorn.run(app, host='127.0.0.1', port=PORT, access_log=False, proxy_headers=False,
-                lifespan='off', log_level='warning')
+    HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if HOME.is_symlink() or HOME.stat().st_uid != os.getuid() or HOME.stat().st_mode & 0o077:
+        raise SystemExit('The fallback folder must be private to the current user.')
+    with socket.socket() as listener:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.bind(('127.0.0.1', PORT))
+        listener.listen()
+        print('Personal localhost only. Fallback starts disabled.')
+        if '--with-odp' in sys.argv:
+            print('When enabled, Google failures send publication numbers to the personal ODP account.')
+            controls = Controls(HOME/'limits.sqlite3', getpass.getpass('Personal ODP key (hidden): '))
+        else:
+            controls = Controls(HOME/'limits.sqlite3')
+        operator = Operator(controls)
+        app = local_app(FallbackReader(Cache(HOME/'cache'), controls), dist=WEB, operator=operator)
+        print('Private operator link for this session only. Do not share:', operator.link(ORIGIN))
+        print('Local fallback reader at', ORIGIN, '· Control-C to stop', flush=True)
+        config = uvicorn.Config(app, access_log=False, proxy_headers=False, lifespan='off', log_level='warning')
+        uvicorn.Server(config).run(sockets=[listener])
 
 
 if __name__ == '__main__':
