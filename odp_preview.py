@@ -130,21 +130,30 @@ class LocalReader(Reader):
 
 def local_app(reader: LocalReader, *, dist: Path | None = None,
               operator: 'Operator | None' = None) -> FastAPI:
-    app = create_app(reader, static_root=dist or DIST)
+    if getattr(reader, 'requires_pairing', False) and (not operator or reader.provider is not operator.controls):
+        raise ValueError('Personal fallback requires its own paired operator')
+    app = create_app(reader, static_root=dist or DIST,
+                     local_host=operator.reader.host.split(':')[0] if operator else None,
+                     session_tick=operator.expire if operator else None)
 
     @app.middleware('http')
     async def loopback(request: Request, call_next):
-        if (not request.client or request.client.host != '127.0.0.1'
-                or request.headers.get('host') != f'127.0.0.1:{PORT}'
+        host = request.headers.get('host')
+        admin = bool(operator and host == operator.admin.host)
+        expected = (operator.admin.host if admin else operator.reader.host) if operator else f'127.0.0.1:{PORT}'
+        if (not request.client or request.client.host != '127.0.0.1' or host != expected
                 or request.headers.get('sec-fetch-site') not in (None, 'none', 'same-origin')
-                or (request.method == 'POST' and request.headers.get('origin') != ORIGIN)):
+                or (request.method not in ('GET', 'HEAD') and request.headers.get('origin') != 'http://' + expected)):
             return Response(status_code=403)
-        if operator and request.url.path.startswith('/admin/odp'):
-            response = await operator.dispatch(request)
+        if operator and (admin or request.url.path in ('/pair', '/pair/activate')):
+            response = await operator.dispatch(request, admin)
             response.headers['Cache-Control'] = 'no-store'
             response.headers['X-Content-Type-Options'] = 'nosniff'
             response.headers['X-Robots-Tag'] = 'noindex'
         else:
+            if operator and not operator.reader.valid(request):
+                return Response('Pair this browser with a fresh Terminal reader link.', status_code=403,
+                                headers={'Cache-Control': 'no-store'})
             response = await call_next(request)
         response.headers['X-Frame-Options'] = 'DENY'
         response.headers['Referrer-Policy'] = 'no-referrer'

@@ -21,10 +21,10 @@ ROOT = Path(__file__).resolve().parent
 if __name__ == '__main__':
     sys.path.insert(0, str(ROOT))
 
-from odp_admin import Operator
+from odp_admin import Operator, PATH
 from odp_controls import Controls
 from odp_local import Conflict, Missing, Unavailable
-from odp_preview import LocalReader, ORIGIN, PORT, Resolver, VERSION, local_app
+from odp_preview import LocalReader, PORT, Resolver, VERSION, local_app
 from patent_reader import sources
 from patent_reader.cache import Cache
 from patent_reader.private import MemoryCache
@@ -66,6 +66,8 @@ def cooldown(response: httpx.Response) -> float:
 class FallbackReader(LocalReader):
     """Only regular, online opens in the separate personal process can reach ODP."""
 
+    requires_pairing = True
+
     def __init__(self, cache: Cache, provider: Resolver):
         super().__init__(cache, provider)
         self._lock = Lock()
@@ -84,6 +86,7 @@ class FallbackReader(LocalReader):
             raise
 
     def open(self, value: str, mode: str = 'open') -> dict:
+        generation = self.provider.generation() if isinstance(self.provider, Controls) else None
         key = sources.identifier(value)
         with jobs.job(('open', sources.number(key))), self.cache.guard():
             old = self.cache.find(key)
@@ -110,13 +113,14 @@ class FallbackReader(LocalReader):
                             'revision', 'preview', 'pdf_issue', 'pdf', 'drawings')}
                         errors = self.attach_pdf(candidate, pdf, mode)
                         return self.commit_candidate(old, candidate, errors)
-                return self.resolve(key, mode, old, pdf)
+                return self.resolve(key, mode, old, pdf, generation)
 
     def intact(self, record: dict) -> bool:
         return self.previous_intact(record) and (
             'xml' not in record or self.cache.read(record['xml']['sha256']) is not None)
 
-    def resolve(self, key: str, mode: str, old: dict | None, pdf: Future[sources.Download]) -> dict:
+    def resolve(self, key: str, mode: str, old: dict | None, pdf: Future[sources.Download],
+                generation: int | None) -> dict:
         # Stage the primary result so a partial response cannot overwrite a good XML revision.
         stage = MemoryCache()
         received = None
@@ -154,10 +158,20 @@ class FallbackReader(LocalReader):
         # Pin any resolved edition (including an independently verified PDF).
         target = record['edition'] if record else key
         try:
-            source = self.provider.resolve(target)
+            controls = self.provider if isinstance(self.provider, Controls) else None
+            source = (controls.resolve(target, expected=generation) if controls
+                      else self.provider.resolve(target))
             if (target not in (source.document.edition, sources.number(source.document.edition))
                     or (published or date) and source.metadata['publication_date'] != (published or date)):
                 raise Conflict()
+            if controls is not None:
+                assert generation is not None
+                with controls.staging():
+                    pending = MemoryCache()
+                    candidate, issues = LocalReader(pending, controls).xml_record(source, pdf, mode)
+                    candidate['text']['version'] += ':google-fallback'
+                    return controls.publish(generation,
+                        lambda: self.commit_candidate(old, candidate, issues, pending))
         except (Missing, Unavailable, Conflict) as exc:
             errors['odp'] = ('no_xml' if isinstance(exc, Missing) else
                              'conflict' if isinstance(exc, Conflict) else 'unavailable')
@@ -211,11 +225,12 @@ def main() -> None:
             controls = Controls(HOME/'limits.sqlite3', getpass.getpass('Personal ODP key (hidden): '))
         else:
             controls = Controls(HOME/'limits.sqlite3')
-        operator = Operator(controls)
+        operator = Operator(controls, PORT)
         app = local_app(FallbackReader(Cache(HOME/'cache'), controls), dist=WEB, operator=operator)
-        print('Private operator link for this session only. Do not share:', operator.link(ORIGIN))
-        print('Local fallback reader at', ORIGIN, '· Control-C to stop', flush=True)
-        config = uvicorn.Config(app, access_log=False, proxy_headers=False, lifespan='off', log_level='warning')
+        print('Private links expire in 10 minutes. Do not share. Control-C stops both sessions.')
+        print('Reader:', operator.reader.issue('/pair'))
+        print('Administrator:', operator.admin.issue(PATH), flush=True)
+        config = uvicorn.Config(app, access_log=False, proxy_headers=False, lifespan='on', log_level='warning')
         uvicorn.Server(config).run(sockets=[listener])
 
 

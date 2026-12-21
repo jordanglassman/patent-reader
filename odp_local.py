@@ -139,15 +139,15 @@ class Provider:
             if authenticated:
                 time.sleep(max(0, self._last + 1 - time.monotonic()))
                 self._last = time.monotonic()
-            # Recheck after pacing, including the anonymous XML redirect.
-            if self._reserve:
-                self._reserve(authenticated)
-            self.calls += 1
             client.cookies.clear()
             headers = {'Accept-Encoding': 'identity'}
             if authenticated:
                 headers['X-API-KEY'] = self._key
             start = time.monotonic()
+            # Recheck after pacing, including the anonymous XML redirect.
+            if self._reserve:
+                self._reserve(authenticated)
+            self.calls += 1
             with client.stream('GET', url, headers=headers) as response:
                 status = response.status_code
                 if status in (401, 403, 429) or status >= 500:

@@ -39,7 +39,16 @@ input{width:110px}
 <h1>ODP fallback</h1>
 <p class="note">When Google Patents fails, the reader can send publication numbers to your personal USPTO account. Private reads always bypass ODP.</p>
 <p id="message" role="alert"></p>
+<button hidden id="activate" title="Exchange this single-use link for one hour of local administrator access">Activate administrator access</button>
 <div id="panel" hidden>
+<section>
+<h2>Browser access</h2>
+<p id="session"></p>
+<div class="row">
+<button id="revoke" title="End the reader session and disable fallback until restart">Revoke reader</button>
+<button id="logout" title="Sign out of administration, disable ODP and unload the key">Sign out</button>
+</div>
+</section>
 <section id="state">
 <div class="row">
   <div><h2 id="status" role="status"></h2><small id="key"></small></div>
@@ -79,20 +88,24 @@ input{width:110px}
 </main>
 <script nonce="NONCE">
 'use strict'
-const token = location.hash.slice(1)
+let code = location.hash.slice(1)
 history.replaceState(null, '', location.pathname)
 const el = id => document.getElementById(id)
-const fields = {attempts:'Fallback attempts',verified:'Verified XML',missing:'No XML',conflicts:'Conflicts',errors:'Provider errors',denied:'Blocked',api:'API requests',redirects:'File redirects'}
+const fields = {attempts:'Fallback attempts',verified:'Verified XML',published:'Published recoveries',interrupted:'Interrupted',missing:'No XML',conflicts:'Conflicts',errors:'Provider errors',denied:'Blocked',api:'API requests',redirects:'File redirects'}
 let revision, editRevision, sequence=0
 function render(s) {
   revision=s.revision
+  el('activate').hidden=true
+  el('session').textContent=(s.readerPaired?'Reader paired':'Reader not paired')+' · Administrator expires in '+Math.ceil(s.remaining/60)+' min. Expiry disables ODP and unloads the key.'
+  el('revoke').disabled=!s.readerPaired
+  el('revoke').title=s.readerPaired?'End the reader session and disable fallback until restart':'No active reader to revoke'
   el('panel').hidden=false
   el('status').textContent=s.status
   el('state').dataset.ready=String(s.status==='Ready')
   el('key').textContent=(s.loaded?'Session key loaded':'Key absent')+(s.active?' · Lookup in progress':'')
   el('enable').disabled=!s.canEnable
   el('enable').title=s.canEnable?'Allow eligible Google failures to use the loaded personal key':
-    s.enabled?'Fallback is already enabled':'Restart with a key and resolve any provider or storage pause to enable fallback'
+    !s.readerPaired?'Pair the reader first using its Terminal link':s.enabled?'Fallback is already enabled':'Restart with a key and resolve any provider or storage pause to enable fallback'
   el('forget').disabled=!s.loaded
   el('forget').title=s.loaded?'Disable ODP and unload the key until the reader restarts':'No session key to unload'
   const l=s.limits
@@ -115,12 +128,13 @@ function render(s) {
 async function update(body) {
   const seq=++sequence
   try{
-    const res=await fetch('/admin/odp/state',{method:body?'POST':'GET',cache:'no-store',credentials:'omit',redirect:'error',
-      headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})
+    const res=await fetch('/admin/odp/state',{method:body?'POST':'GET',cache:'no-store',credentials:'same-origin',redirect:'error',
+      headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})
     if(seq!==sequence)return
+    if(res.status===403)return ended()
     if(!res.ok){
       if(res.status===409){editRevision=undefined;throw Error('Change rejected. Check limits and refresh before retrying.')}
-      throw Error('Access or update failed. Use the current Terminal link. Stop the reader in Terminal if needed.')
+      throw Error('Access or update failed. Refresh to check the session. Stop the reader in Terminal if needed.')
     }
     const state=await res.json()
     if(seq!==sequence)return
@@ -139,7 +153,41 @@ el('stop').onclick=()=>update({action:'disable'})
 el('enable').onclick=()=>{if(confirm('Allow automatic ODP requests using the personal session key?'))update({action:'enable',revision})}
 el('forget').onclick=()=>{if(confirm('Disable ODP and unload the key? Reloading it requires restarting the reader.'))update({action:'forget'})}
 el('refresh').onclick=()=>{editRevision=undefined;update()}
-if(/^[a-zA-Z0-9_-]{43}$/.test(token)){update();setInterval(()=>update(),5000)}
-else el('message').textContent='Open the private operator link printed in Terminal.'
+let timer
+function ended(){
+  ++sequence
+  clearInterval(timer)
+  el('panel').hidden=true
+  el('message').textContent='Administrator access unavailable. Restart the personal launcher for fresh links.'
+}
+function monitor(){
+  update()
+  timer=setInterval(()=>update(),5000)
+}
+el('activate').onclick=async()=>{
+  el('activate').disabled=true
+  try{
+    const res=await fetch('/admin/odp/activate',{method:'POST',body:code,redirect:'error'})
+    if(res.ok)return monitor()
+  }catch{}
+  finally{code='';el('activate').hidden=true}
+  ended()
+}
+el('logout').onclick=async()=>{
+  try{
+    const res=await fetch('/admin/odp/logout',{method:'POST',redirect:'error'})
+    if(res.ok){
+      ended()
+      el('message').textContent='Signed out. ODP disabled and key unloaded. Restart for new links.'
+      return
+    }
+  }catch{}
+  el('message').textContent='Sign-out unconfirmed. Stop the reader in Terminal.'
+}
+el('revoke').onclick=()=>{
+  if(confirm('End reader access and disable ODP? Restart the launcher to pair again.'))update({action:'revoke-reader'})
+}
+if(/^[a-zA-Z0-9_-]{43}$/.test(code))el('activate').hidden=false
+else monitor()
 </script>
 </html>

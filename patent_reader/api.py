@@ -1,6 +1,7 @@
 """Loopback and invitation-only API factories. GET routes never contact an upstream."""
 import os
 import sqlite3
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from threading import Event, Thread
 import subprocess
@@ -57,7 +58,8 @@ def create_hosted_app() -> FastAPI:
 
 
 def create_app(reader: Reader | None = None, *, access: Invitations | None = None,
-               static_root: Path | None = None) -> FastAPI:
+               static_root: Path | None = None, local_host: str | None = None,
+               session_tick: Callable[[], None] | None = None) -> FastAPI:
     if access is None and any(name in os.environ for name in (
             'PATENT_READER_ACCESS_DB', 'PATENT_READER_ORIGIN')):
         raise RuntimeError('Hosted settings require patent_reader.api:create_hosted_app')
@@ -75,6 +77,9 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
             previous = None
             while not stop.wait(eviction.POLL_SECONDS):
                 sessions.expire()
+                if session_tick:
+                    session_tick()
+                    continue
                 if access:
                     try:
                         access.prune()
@@ -86,17 +91,20 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         worker = Thread(target=poll, name='cache-maintenance', daemon=True)
         updates = Thread(target=reprocess.worker, args=(reader, stop), name='cache-updates', daemon=True)
         worker.start()
-        updates.start()
+        if not session_tick:
+            updates.start()
         try:
             yield
         finally:
             stop.set()
             worker.join()
-            updates.join()
+            if not session_tick:
+                updates.join()
 
     app = FastAPI(lifespan=lifespan, title='Cited References', version='1', swagger_ui_oauth2_redirect_url=None,
                   docs_url=None, redoc_url=None)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=[access.host] if access else ['127.0.0.1', 'localhost'])
+    hosts = [local_host] if local_host else ['127.0.0.1', 'localhost']
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=[access.host] if access else hosts)
 
     @app.middleware('http')
     async def guard(request: Request, call_next):

@@ -1,6 +1,7 @@
 """Single-process controls for the personal fallback reader only."""
 from collections import Counter
-from contextlib import closing
+from collections.abc import Callable, Iterator
+from contextlib import closing, contextmanager
 import os
 from pathlib import Path
 import sqlite3
@@ -77,6 +78,8 @@ class Controls:
         self._state = Lock()
         self._queue = Lock()
         self._epoch = 0
+        self._deadline = float('inf')
+        self._staging = 0
         self._active = None
         self._enabled = False
         self._fault = False
@@ -88,8 +91,36 @@ class Controls:
             self._fault = True
         self._provider = Provider(key, transport=transport, reserve=self._reserve) if key else None
 
+    def generation(self) -> int:
+        with self._state:
+            return self._epoch
+
+    @contextmanager
+    def staging(self) -> Iterator[None]:
+        with self._state:
+            self._staging += 1
+        try:
+            yield
+        finally:
+            with self._state:
+                self._staging -= 1
+
+    def publish(self, epoch: int, commit: Callable[[], dict]) -> dict:
+        # Serialize just the final transfer and publication with policy changes.
+        # No network I/O or PDF analysis while holding the state lock.
+        with self._state:
+            if not self._valid(epoch):
+                self._counts['interrupted'] += 1
+                self._counts['denied'] += 1
+                raise Denied()
+            result = commit()
+            if 'xml' in result and 'refresh' not in result['errors']:
+                self._counts['published'] += 1
+            return result
+
     def _valid(self, epoch: int | None) -> bool:
-        return bool(self._enabled and epoch == self._epoch and self._provider and not self._fault)
+        return bool(self._enabled and epoch == self._epoch and self._provider and not self._fault
+                    and time.monotonic() < self._deadline)
 
     def _reserve(self, authenticated: bool) -> None:
         with self._state:
@@ -104,7 +135,7 @@ class Controls:
             self._counts['api' if authenticated else 'redirects'] += 1
 
     def change(self, action: str, revision: int | None = None,
-               limits: tuple[int, int] | None = None) -> None:
+               limits: tuple[int, int] | None = None, *, deadline: float = float('inf')) -> None:
         with self._state:
             # A stop always wins over a stale page. Invalidate queued requests too.
             if action in ('disable','forget'):
@@ -117,6 +148,9 @@ class Controls:
                 raise ValueError('Budget unavailable')
             elif action == 'enable' and self._provider and not self._provider.pause_reason and not self._enabled:
                 self._budget.read()
+                if time.monotonic() >= deadline:
+                    raise ValueError('Expired authorization')
+                self._deadline = deadline
                 self._enabled = True
             elif action == 'limits' and limits is not None:
                 self._budget.read(limits=limits)
@@ -138,6 +172,8 @@ class Controls:
                 pause = 'Budget storage or clock error'
             elif not provider:
                 pause = 'No session key'
+            elif self._enabled and time.monotonic() >= self._deadline:
+                pause = 'Authorization expired'
             elif not self._enabled:
                 pause = 'Disabled'
             elif self._counts['api'] + self._counts['redirects'] >= MAX_REQUESTS:
@@ -147,22 +183,25 @@ class Controls:
             elif limits and limits['hourly'] >= limits['hourLimit']:
                 pause = 'Hourly limit'
             return dict(enabled=self._enabled, loaded=bool(provider), revision=self._epoch,
-                        active=self._active is not None, limits=limits, sessionLimit=MAX_REQUESTS,
+                        active=self._active is not None or self._staging > 0, limits=limits, sessionLimit=MAX_REQUESTS,
                         status=pause or 'Ready', canEnable=bool(provider and not provider.pause_reason
                         and not self._fault and not self._enabled), counts=dict(self._counts))
 
-    def resolve(self, identifier: str) -> Publication:
+    def resolve(self, identifier: str, *, expected: int | None = None) -> Publication:
         with self._state:
-            epoch = self._epoch
+            epoch = self._epoch if expected is None else expected
             self._counts['attempts'] += 1
             if not self._valid(epoch):
                 self._counts['denied'] += 1
+                if epoch != self._epoch:
+                    self._counts['interrupted'] += 1
                 raise Denied()
         with self._queue:
             with self._state:
                 provider = self._provider
                 if not self._valid(epoch) or provider is None:
                     self._counts['denied'] += 1
+                    self._counts['interrupted'] += 1
                     raise Denied()
                 self._active = epoch
             outcome = 'errors'
@@ -184,5 +223,7 @@ class Controls:
                 raise
             finally:
                 with self._state:
+                    if outcome == 'denied' and not self._valid(epoch):
+                        self._counts['interrupted'] += 1
                     self._counts[outcome] += 1
                     self._active = None

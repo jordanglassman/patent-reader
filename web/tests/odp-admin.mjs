@@ -2,17 +2,42 @@
 import { chromium, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 
-const link = readFileSync(0, 'utf8').trim()
-if (!/^http:\/\/127\.0\.0\.1:18682\/admin\/odp#[\w-]{43}$/.test(link)) throw Error('Invalid fixture URL')
+const [link, readerLink] = readFileSync(0, 'utf8').trim().split('\n')
+if (!/^http:\/\/admin-[a-f0-9]{32}\.localhost:\d{1,5}\/admin\/odp#[\w-]{43}$/.test(link) ||
+    !/^http:\/\/reader-[a-f0-9]{32}\.localhost:\d{1,5}\/pair#[\w-]{43}$/.test(readerLink))
+  throw Error('Invalid fixture URL')
 const browser = await chromium.launch({ channel: 'chrome' })
 try {
-  const page = await browser.newPage({ viewport: { width: 960, height: 980 } })
+  const context = await browser.newContext({ viewport: { width: 960, height: 980 } })
+  context.setDefaultTimeout(6000)
+  const page = await context.newPage()
+  page.on('pageerror', error => console.error(error.message))
   const origin = new URL(link).origin
   await page.route('**/*', r => new URL(r.request().url()).origin===origin ? r.continue() : r.abort())
+  const reader = await page.context().newPage()
+  const readerOrigin = new URL(readerLink).origin
+  await reader.route('**/*', r => new URL(r.request().url()).origin===readerOrigin ? r.continue() : r.abort())
   await page.goto(link)
   const status = page.locator('#status')
   const click = name => page.getByRole('button',{name,exact:true}).click()
+  await click('Activate administrator access')
   await expect(status).toHaveText('Disabled')
+  await expect(page.locator('#enable')).toBeDisabled()
+  expect((await reader.goto(readerOrigin+'/v1/library')).status()).toBe(403)
+  await reader.goto(readerLink)
+  expect(new URL(reader.url()).hash).toBe('')
+  await reader.getByRole('button',{name:'Open personal reader'}).click()
+  await reader.waitForURL(readerOrigin+'/')
+  await expect(reader.getByLabel('Patent number or URL')).toBeEnabled()
+  expect(await reader.evaluate(()=>document.cookie)).toBe('')
+  await reader.getByRole('button',{name:'Private',exact:true}).click()
+  await expect(reader.getByRole('heading',{name:'Private session'})).toBeVisible()
+  await reader.getByRole('button',{name:'End private session'}).click()
+  await expect(reader.getByRole('heading',{name:'Open a patent'})).toBeVisible()
+  await page.reload()
+  await expect(status).toHaveText('Disabled')
+  await click('Refresh')
+  await expect(page.locator('#enable')).toBeEnabled()
   expect(new URL(page.url()).hash).toBe('')
   await page.locator('#hour').fill('4')
   await page.locator('#day').fill('8')
@@ -21,7 +46,7 @@ try {
   page.once('dialog', d => d.accept())
   await click('Enable fallback')
   await expect(status).toHaveText('Ready')
-  const lookup = () => page.evaluate(async () => {
+  const lookup = () => reader.evaluate(async () => {
     const response = await fetch('/v1/documents', { method: 'POST',
       headers: {'Content-Type':'application/json'},
       body: JSON.stringify({identifier:'US1234567B2',mode:'refresh'}) })
@@ -45,6 +70,16 @@ try {
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy()
   expect(await page.locator('button,input').evaluateAll(nodes=>nodes.every(n=>n.title.trim()))).toBeTruthy()
   expect(await page.evaluate(()=>localStorage.length + sessionStorage.length)).toBe(0)
+  page.once('dialog', d => d.accept())
+  await click('Revoke reader')
+  await expect(page.locator('#revoke')).toBeDisabled()
+  expect((await reader.goto(readerOrigin+'/v1/library')).status()).toBe(403)
+  await click('Sign out')
+  await expect(page.getByRole('alert')).toContainText('Signed out')
+  await page.goto('about:blank')
+  await page.goto(link)
+  await click('Activate administrator access')
+  await expect(page.getByRole('alert')).toContainText('unavailable')
   console.log('Local operator controls, outage, emergency stop, mobile layout and tooltips passed')
 } finally {
   await browser.close()

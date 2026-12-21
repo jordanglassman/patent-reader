@@ -24,6 +24,7 @@ Documentation review precedes engineering. Each milestone ends with reproducible
 - [x] Level 2D · [Paired offline fidelity audit](LEVEL_2D.md) on all 79 saved XML editions. Recheck paragraph labels, rich content and reviewed line references. Broader visual verification remains open.
 - [x] Level 2E · [Offline reader checks](LEVEL_2E.md). Recover five approximate table references, mark chemical image omissions and verify HTML notation without live access.
 - [x] [Personal fallback reader](LOCAL_API.md#automatic-google-to-odp-fallback-in-the-personal-reader). Verify Google failure handling, cached reads, anonymous private access and recovery offline. Hosted use remains outside this test.
+- [x] Stage B local checks cover independent reader and admin pairing, expiry, replay rejection, revocation, sign-out, idle private cleanup and a stop during XML staging. Verify aggregate publication and interruption counts using synthetic transport.
 - [x] [Personal ODP controls](LOCAL_API.md#local-odp-operator-controls). Check default-off startup, hidden credential input, aggregate limits across restarts, restricted monitoring and emergency stop against simulated failures.
 - [ ] Compare missing chemistry illustrations, table layout and equation rendering to the published pages before preferring XML for general use. Keep live access outside this milestone.
 
