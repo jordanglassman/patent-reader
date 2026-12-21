@@ -52,3 +52,7 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 23. **Home should not reopen a previous patent.** Use explicit fixture links in reader tests. Check migration, normal navigation and private clipboard isolation in [history tests](web/tests/history.spec.ts). Wait for the representative drawing before comparing theme-change URLs.
 
 24. **An initial scan alignment can outlast the ordinary five-second browser assertion.** Allow the reviewed approximate sample to rebuild its map while still checking the qualifier and consent. [Citation tests](web/tests/citedCopy.spec.ts).
+
+25. **XML paragraph identifiers and printed labels differ.** Keep grant paragraph numbers out of the printed citation path. Retain numbered application list items such as [0081] in US20260100000A1 and skip zero placeholders. Check [offline copy and pinpoint behavior](web/tests/redbook.offline.ts).
+
+26. **Some chemical structures are separate TIFF files.** The XML preview identifies missing images and warns before reuse. Verify formulas against the published PDF. Do not treat the surrounding text as a complete representation. Check CALS spans where an empty offset cell precedes a title spanning the same column.

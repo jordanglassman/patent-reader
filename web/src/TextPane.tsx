@@ -494,6 +494,9 @@ export function TextPane({
             </button>
           </div>
           <h1>{meta?.title || doc.edition}</h1>
+          {doc.text?.version.startsWith('redbook-') && (
+            <p>Offline preview · USPTO XML text · Bibliography from saved Google Patents HTML</p>
+          )}
           {meta && <Bibliography meta={meta} />}
           {related.length > 0 && (
             <details className="relatedApplications">

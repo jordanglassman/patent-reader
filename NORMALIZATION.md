@@ -1,6 +1,6 @@
 # Offline document normalization
 
-M2 currently accepts structured Google Patents HTML and an exact resolved US edition. The [snapshot report](evidence/2026-12-12/normalization.csv) covers the December 12 retrieval pass. This step has no network or account dependency. [XML](XML.md) remains experimental. PDF input alone yields a diagnostic and no sections.
+The regular M2 adapter accepts structured Google Patents HTML and an exact resolved US edition. The [snapshot report](evidence/2026-12-12/normalization.csv) covers the December 12 retrieval pass. This step has no network or account dependency. [XML](XML.md) remains experimental. PDF input alone yields a diagnostic and no sections.
 
 ## Reproduce locally
 
@@ -97,3 +97,28 @@ The saved revision `a675e6332e5fcd97b1739b99ed949a5c1e6e325be5845aa26a5a296923b2
 Reported revision `37dd0afc50e6e10f0849c6435127fa478d47be1a039cee31c6e4932ee14a826d` has 19 HTML claim blocks. The third contains a bold 4 followed by a dependent-claim opening referencing claim 1. The next block starts with 5. Visual inspection of PDF page 29 (printed page 19, left column) confirms that the bold 4 occurs on the same line as the end of the preceding passage. There is no separate paragraph break before it.
 
 For this exact HTML and PDF pair, the reader separates the passage for navigation and copying. It retains the original count and heading in the model and flags the inferred boundary for review. No punctuation or text is added. A different capture requires review. [Offline tests](test_inline_claim.py) verify unchanged literal runs, the source warning and the behavior with mismatched evidence. [Browser tests](web/tests/reuse.spec.ts) check the PDF link and individual copies.
+
+## Level 2A offline XML preview
+
+The [replay command](redbook_replay.py) expects the original local Level 1C manifest in `runs/odp-study`, results and events in `C-20261221T035635Z`, and the corresponding saved XML, HTML and PDF files. None of those private inputs belong in Git. The CLI validates the pinned manifest and acquisition logs. A missing or changed expected XML file stops replay. Only the 17 failed number lookups and four missing locators select saved HTML. Text can remain partial and the existing HTML warnings still apply.
+
+From the repository root with existing development dependencies installed, run the following offline commands.
+
+```sh
+.venv/bin/python redbook_replay.py
+(cd web && node_modules/.bin/tsc --noEmit && node_modules/.bin/vite build --outDir ../runs/redbook-web)
+.venv/bin/python redbook_replay.py --serve
+```
+
+The first command prints a CSV audit. The last checks PDF cover identities and starts a separate reader at [127.0.0.1:18681](http://127.0.0.1:18681/#US12500000B2?cite=1:20). Allow time for the cover checks. Use the regular Cache selector to try US20180000016A1 for chemical notation, US20260100000A1 for numbered list items and equations, and US20050000001A1 for grouped claims. The XML source notice appears under the title. Stop with Control-C before running the browser tests, which start their own replay server.
+
+```sh
+.venv/bin/python -m pytest -q test_redbook.py test_redbook_replay.py
+(cd web && node_modules/.bin/playwright test -c redbook.config.ts)
+```
+
+### Findings and limits
+
+All 79 XML editions retained all three section bodies when ignoring whitespace for the comparison. The 1,385 claim blocks retained literal XML text and original labels. The model includes 6,652 numbered application paragraphs, 61 math trees, 113 column groups from 53 source tables, and 1,171 explicit claim references. Grant paragraph numbers remain source attributes only. Four editions reference 206 unavailable chemistry images. Preserve the warnings for US7960591B2, US9359325B2, US20260358288A1 and US20260367509A1. The presence of a text node does not establish that the rendered expression is complete.
+
+The [snapshot regressions](test_redbook_replay.py) rebuild Folio maps from XML and independently checked PDFs. All 64 scorable page, column and line targets from 11 overlapping [Folio 1 references](evidence/folio1/references.psv) contained the reviewed phrase ignoring whitespace. Two ambiguous positions remain excluded. Four additional lines in US12500000B2 and US12600000B2 matched the expected excerpts. This limited replay does not establish complete printed coverage. The [browser tests](web/tests/redbook.offline.ts) inspect real reader output and clipboard payloads in a test clipboard. They do not read or modify the system clipboard.

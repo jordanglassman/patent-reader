@@ -52,6 +52,10 @@ function expression(n: Block, align = 'center'): ReactNode {
   if (op === 'msub' && args.length === 1) return h('mrow', { key }, ...children)
   if (op === 'msup' && args.length === 1) children.unshift(h('mrow'))
   const props: Record<string, unknown> = { key }
+  if (op === 'mspace') {
+    props.width = a.width
+    props.height = a.height
+  }
   if (op === 'mstyle') {
     props.displaystyle = a.displaystyle
     props.mathsize = a.mathsize

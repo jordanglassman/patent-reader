@@ -1,6 +1,8 @@
 # USPTO XML feasibility — December 12, 2026
 
-**Decision for M1.** Keep structured HTML available. ODP access is disabled. Only local XML files may be compared. Neither route has delivered a live XML record here. Retain the matching PDF and its appended pages even if XML is available.
+**Level 2A update, December 20, 2026.** The later local Level 1C study resolved 83 of 100 identifiers and saved 79 matching XML records. The direct locator was `fileLocationURI`. The [offline preview](NORMALIZATION.md#level-2a-offline-xml-preview) uses only the saved files and does not enable authenticated access. The following notes record the earlier investigation.
+
+**Original decision for M1.** Keep structured HTML available. ODP access is disabled. Only local XML files may be compared. Neither route has delivered a live XML record here. Retain the matching PDF and its appended pages even if XML is available.
 
 ## Access evidence
 

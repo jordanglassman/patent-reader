@@ -54,7 +54,8 @@ def create_hosted_app() -> FastAPI:
     return create_app(access=Invitations.configured())
 
 
-def create_app(reader: Reader | None = None, *, access: Invitations | None = None) -> FastAPI:
+def create_app(reader: Reader | None = None, *, access: Invitations | None = None,
+               static_root: Path | None = None) -> FastAPI:
     if access is None and any(name in os.environ for name in (
             'PATENT_READER_ACCESS_DB', 'PATENT_READER_ORIGIN')):
         raise RuntimeError('Hosted settings require patent_reader.api:create_hosted_app')
@@ -242,7 +243,7 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
     app.include_router(documents, prefix='/v1')
     app.include_router(documents, prefix='/v1/private')
 
-    dist = Path(__file__).resolve().parents[1] / 'web' / 'dist'
+    dist = static_root or Path(__file__).resolve().parents[1] / 'web' / 'dist'
     if (dist / 'index.html').is_file():
         app.mount('/', StaticFiles(directory=dist, html=True), name='reader')
     return app

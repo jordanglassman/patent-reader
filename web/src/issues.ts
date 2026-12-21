@@ -13,6 +13,8 @@ export type Issue = {
 }
 
 const explanations: Record<string, string> = {
+  missing_structure_image:
+    'The XML references chemical structure images that are missing from this text. Check the PDF before quoting.',
   historical_transcription:
     'The published grant has no separate abstract. The electronic text contains transcription errors. Check the scan before quoting.',
   unsupported_math_layout:
