@@ -27,7 +27,7 @@ def screen(info: dict) -> Response:
     nonce = secrets.token_urlsafe()
     page = Path(__file__).with_name('admission.html').read_text().replace('NONCE', nonce)
     return HTMLResponse(page.replace('ENTRY_INFO', json.dumps(info)), headers={'Content-Security-Policy':
-        f"default-src 'none'; connect-src 'self'; script-src 'nonce-{nonce}'; "
+        f"default-src 'none'; img-src data:; connect-src 'self'; script-src 'nonce-{nonce}'; "
         f"style-src 'nonce-{nonce}'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"})
 
 

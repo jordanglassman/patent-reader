@@ -12,9 +12,21 @@ cache = Cache(Path(os.environ['PATENT_READER_CACHE']))
 cache.put(b'loose')
 cache.publish(dict(edition='US1234567B2', number='US1234567', html=dict(sha256=cache.put(b'synthetic'))))
 SEED
-.venv/bin/python -m uvicorn patent_reader.api:create_hosted_app --factory --port 18678 --host 127.0.0.1 --ssl-keyfile "$dir/key" --ssl-certfile "$dir/cert" --no-access-log &
+.venv/bin/python -m uvicorn patent_reader.api:create_hosted_app --factory --port 18678 --host 127.0.0.1 --ssl-keyfile "$dir/key" --ssl-certfile "$dir/cert" --no-access-log --log-config deploy/logging.json &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
-sleep 2
+# A cold scientific Python environment can take several seconds to start.
+.venv/bin/python - "$pid" 18678 <<'READY'
+import os, socket, sys, time
+for _ in range(300):
+    os.kill(int(sys.argv[1]), 0)
+    try:
+        with socket.create_connection(('127.0.0.1', int(sys.argv[2])), timeout=1):
+            break
+    except OSError:
+        time.sleep(0.1)
+else:
+    raise SystemExit('Local HTTPS test server did not start')
+READY
 kill -0 "$pid"
 .venv/bin/python -m patent_reader.admin create | node web/tests/admin.mjs

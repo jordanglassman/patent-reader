@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+import shutil
 import time
 from tempfile import NamedTemporaryFile
 
@@ -96,6 +97,14 @@ class Cache:
         key = digest(data)
         if self.read(key) == data:
             return key
+        # Apply the configured reserve to new blobs only. Existing hits still work.
+        with closing(sqlite3.connect(self.index)) as db:
+            row = db.execute('SELECT settings FROM cache_policy WHERE id=1').fetchone()
+        if row:
+            from .eviction import GIB, Policy
+            limits = Policy.model_validate_json(row[0])
+            if limits.enabled and shutil.disk_usage(self.blobs).free < limits.reserve * GIB + len(data):
+                raise OSError('Cache disk reserve reached')
         with NamedTemporaryFile(dir=self.blobs, delete=False) as stream:
             path = Path(stream.name)
             try:

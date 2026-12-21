@@ -150,7 +150,7 @@ def test_operator_policy_controls(site, tmp_path):
     assert preview.json()['bytes'] == 7 and cache.read(key) == b'preview'
     assert not operator.get('/admin/cache').json()['policy']['enabled']
     assert operator.post(url, headers=HEADERS, json=policy).status_code == 204
-    assert operator.get('/admin/cache').json()['policy'] == policy
+    assert operator.get('/admin/cache').json()['policy'] == policy | dict(idle_days=0)
 
 
 def test_reprocessing_requires_operator_and_origin(site):

@@ -1,4 +1,7 @@
 {
+	log default {
+		exclude http.log.access http.log.error http.handlers.reverse_proxy
+	}
 	servers {
 		protocols h1 h2
 	}

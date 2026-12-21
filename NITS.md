@@ -70,3 +70,7 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 32. **A single ODP lookup can consume four requests.** Charge the XML redirect and recheck authorization after every pacing delay. Keep the [in-flight stop regressions](test_odp_controls.py) for both the first request and the final redirect.
 
 33. **A verified response can still be awaiting PDF processing when the operator stops ODP.** Keep it in memory until the final authorization check. Test disable followed by immediate re-enable, key unload, limit edits and expiry with [synthetic controls](test_odp_controls.py).
+
+34. **A stale local PDF bundle can survive a lockfile change.** Verify the packaged worker against installed bytes and the viewer against the lock. Exercise PDF rendering under the hosted content policy. [Packaging](test_package.py) and [HTTPS checks](web/tests/invitations.mjs).
+
+35. **An empty access logger can still print a warning to stderr.** Drop access events before handler selection. Test the actual service logging configuration with synthetic requests and exception details in [readiness checks](test_readiness.py).

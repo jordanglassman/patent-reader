@@ -150,6 +150,9 @@ The current fallback uses evidence about the file, with no publication date cuto
 
 ## Cloud rollout (R13)
 
+- [x] Stage C local checks cover the patched PDF reader, security headers, log redaction, isolated dependencies, opt-in idle retention, storage reserve and [archive recovery](deploy/rehearse.py).
+- [ ] Validate Linux service and proxy templates in staging. Obtain separate authorization before production checks. Verify deployment identity, actual logs, access policy, backup age and isolated cloud recovery before inviting readers.
+
 - [ ] After initial Lightsail setup, replace the temporary Ubuntu SSH authorization with limited deployment access. Verify the replacement and independent operator access before removing the temporary key.
 - [x] Test single-use Level 6 invitations, Level 7 pause, session renewal, revocation, protected assets and browser-local libraries on loopback HTTPS.
 - [x] Install release `5bdd5f3e71c8` on Ubuntu 24.04 Lightsail. Verify US20260380856A1 from saved files and fresh public retrieval through temporary loopback HTTPS. Check private admission, protected assets, single-use links and revocation.

@@ -2,9 +2,21 @@
 
 ## Rollout decision
 
-Start with personal use on a dedicated HTTPS origin, with a possible invitation-only pilot later. Keep local mode independent. The Lightsail service at https://citedref.com currently permits unrestricted entry (Level 0, confirmed December 19, 2026). Check the active policy before rollout or recovery. Source code stays open. No employer services, ODP access, external identity provider, analytics, browser fingerprinting or reputation service.
+Start with personal use on a dedicated HTTPS origin, with a possible invitation-only pilot later. Keep local mode independent. The last recorded Lightsail policy for https://citedref.com was unrestricted entry (Level 0, December 19, 2026). Obtain separate authorization before checking production, including its policy, logs, snapshots or endpoints. Source code stays open. No employer services, ODP access, external identity provider, analytics, browser fingerprinting or reputation service.
 
 Use Level 6 to admit a browser on each personal device, then Level 7 to pause new admissions. Previously admitted browsers remain recognized. Resume Level 6 to admit colleagues. Share each link privately. Whoever uses the link first controls that admission. A link establishes browser access only, without proving a person's identity.
+
+## Stage C release checks
+
+These changes are local. The application archive, service unit and proxy configuration are separate artifacts. Review all three before scheduling any rollout.
+
+1. Use a fresh build directory and Node 24. Run `npm ci --ignore-scripts`, `npm audit` and `npm run build` in web. The lock pins PDF.js 6.2.108 for [GHSA-hq66-cqwq-w95j](https://github.com/advisories/GHSA-hq66-cqwq-w95j). Discard stale local builds. Packaging checks the viewer, installed worker and lock.
+2. In a clean Python 3.12 virtual environment without system packages, install with `python -m pip install --only-binary=:all: -r requirements.txt -c deploy/requirements.lock`, then run `python -m pip check`. Check the resolved versions against current advisories using `pip-audit --no-deps --disable-pip -r deploy/requirements.lock` from a separate tools environment. The pins record the tested versions. Recheck target Linux wheels and native tools on an isolated staging host. The public advisory checks use package metadata and require network access.
+3. With development test dependencies installed, run `python -m pytest test_readiness.py test_package.py test_rollback.py test_eviction.py` and the two HTTPS browser suites on loopback. Run `PATENT_READER_OFFLINE=1 python -B -m deploy.rehearse` from the project root with the saved December 12 fixtures. This builds a temporary archive, verifies static assets, extracts into an empty directory and exercises the restored application in process. The drill uses a disposable cache seeded with a grant and an application. It quarantines synthetic old admissions, starts at Level 6, checks fresh and stale credentials, reads full PDFs and text, and verifies private exit and revocation. It never reads cloud snapshots or actual access databases.
+4. On an isolated Linux staging system validate the proposed unit and Caddy configuration with `systemd-analyze verify deploy/patent-reader.service` and `caddy validate --adapter caddyfile --config deploy/Caddyfile`. Check the absolute logging configuration path and keep the prior templates paired with each rollback. An older archive may lack the logging configuration required by this unit.
+5. Keep the live review separate. With explicit authorization, verify active release and policy, HTTPS headers, full PDF rendering, service and proxy logging settings, snapshot age, and rollback availability. Use disposable identifiers for log checks and record only aggregate outcomes. An isolated cloud restore requires its own approved scope. No pilot invitations until access, recovery and privacy checks are complete.
+
+The hosted reader limits scripts to local code, WebAssembly and the hashed theme bootstrap. Updating that bootstrap requires updating its hash and rerunning browser checks. Admission and administration retain their separate nonce policies. The service disables core dumps and request logging. Its formatter keeps severity and event categories while dropping messages, parameters and exception details. The proxy template excludes request-bearing log categories. Validate actual journal, proxy and infrastructure sinks separately.
 
 ## Backup and recovery
 
@@ -126,7 +138,7 @@ The hosted factory checks for pdfinfo, pdftoppm, pdfimages and tesseract before 
 
 ### Lightsail private installation check
 
-From the project root, run `(cd web && npm run build)` followed by `python3 deploy/package.py`. Transfer only runs/patent-reader.tar.gz and compare the printed SHA-256 with the copy on Ubuntu. Extract into an empty directory, create a Python 3.12 virtual environment and install requirements.txt. No server-side Node build is necessary.
+From the project root, run `(cd web && npm run build)` followed by `python3 deploy/package.py`. Transfer only runs/patent-reader.tar.gz and compare the printed SHA-256 with the copy on Ubuntu. Extract into an empty directory, create an isolated Python 3.12 virtual environment and install the constrained requirements as described above. No server-side Node build is necessary.
 
 On Ubuntu 24.04 install `fonts-liberation` or unpack it locally with `apt download fonts-liberation` and `dpkg-deb -x`. For an unpacked package export `PATENT_READER_FONT_DIR` as the absolute path to its `usr/share/fonts/truetype/liberation` directory for both checks and the server process. Keep the package copyright file. Restart after font changes. Standard system installations under `/usr/share/fonts/truetype/liberation2` or `/usr/share/fonts/truetype/liberation` need no override.
 
@@ -168,13 +180,14 @@ In **Administration → Cache → Automatic cleanup**, choose **Preview limits**
 | Cache limit | 40 GiB | At or above this amount, attempt to shrink to the target. |
 | Cleanup target | 32 GiB | Must be below the limit. |
 | Free disk reserve | 15 GiB | Below the reserve, try to recover the deficit even when the cache is small. Zero disables this trigger. |
+| Remove idle editions | 0 (off) | At 2–3650 UTC days of inactivity, remove all revisions, tracked access and linked derivatives even with ample space. Missing access dates remain protected. |
 | Keep older revisions | 30 days | Count from supersession, or the first migration for existing older revisions. Whole-edition eviction removes all its revisions regardless of age. |
 
-The reader checks settings and disk conditions once per minute while running. With cleanup enabled it scans on startup, when the object directory changes, on a new UTC day, when the free-space threshold is crossed or after saving settings. A busy cache defers the pass. These are soft limits. Large downloads and other disk activity can temporarily exceed them. Refresh the dashboard to see the last pass and any remaining shortfall.
+The reader checks settings and disk conditions once per minute while running. With cleanup enabled it scans on startup, when the object directory changes, on a new UTC day, when the free-space threshold is crossed or after saving settings. A busy cache defers the pass. With automatic cleanup enabled, a new object write is declined if its bytes would breach the configured free-space reserve. Existing objects remain readable. These are soft limits. Large downloads and other disk activity can temporarily exceed them. Refresh the dashboard to see the last pass and any remaining shortfall.
 
-Each pass removes unreferenced files and expired older revisions. A missing file referenced by the newest revision postpones age-based cleanup of that edition. If additional space is needed, the worker discards regenerable analysis starting with the largest files, then whole editions least recently opened first. Editions without access dates or opened today or yesterday (UTC) are excluded from whole-edition eviction. Saved drawings stay with their editions. File counts respect shared references across all revisions and analysis tables. Browser history and admissions remain separate.
+Each pass removes unreferenced files and expired older revisions. A missing file referenced by the newest revision postpones removal of its superseded copies. A configured whole-edition idle cutoff takes precedence. Unknown derivative ownership and independent snapshots can leave residual data. If additional space is needed, the worker discards regenerable analysis starting with the largest files, then whole editions least recently opened first. Editions without access dates or opened today or yesterday (UTC) are excluded from whole-edition eviction. Saved drawings stay with their editions. File counts respect shared references across all revisions and analysis tables. Browser history and admissions remain separate.
 
-Operator endpoints are POST `/admin/cache/preview` and `/admin/cache/policy`. Both require a complete policy with boolean `enabled` and whole numbers `limit`, `target`, `reserve` and `days`. GET `/admin/cache` includes the saved policy and aggregate report. See [offline maintenance tests](test_eviction.py) and [operator checks](test_admin.py).
+Operator endpoints are POST `/admin/cache/preview` and `/admin/cache/policy`. Both require a complete policy with boolean `enabled` and whole numbers `limit`, `target`, `reserve` and `days`. Optional `idle_days` defaults to zero for older policies. GET `/admin/cache` includes the saved policy and aggregate report. See [offline maintenance tests](test_eviction.py) and [operator checks](test_admin.py).
 
 
 ### Saved document updates

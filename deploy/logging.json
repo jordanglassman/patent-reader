@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "disable_existing_loggers": false,
+  "filters": {"drop": {"()": "patent_reader.runtime_log.DropAccess"}},
+  "formatters": {"safe": {"()": "patent_reader.runtime_log.ServiceFormatter"}},
+  "handlers": {"journal": {"class": "logging.StreamHandler", "formatter": "safe"}},
+  "root": {"handlers": ["journal"], "level": "WARNING"},
+  "loggers": {
+    "uvicorn": {"handlers": ["journal"], "level": "WARNING", "propagate": false},
+    "uvicorn.access": {"filters": ["drop"], "handlers": [], "propagate": false}
+  }
+}

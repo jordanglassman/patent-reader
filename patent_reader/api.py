@@ -33,6 +33,15 @@ from .service import Reader, Unresolved
 from .sources import UnsupportedJurisdiction
 
 
+# Only the pre-paint theme bootstrap in web/index.html runs inline.
+READER_CSP = (
+    "default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
+    "form-action 'self'; connect-src 'self'; img-src 'self' blob: data:; font-src 'self' data:; "
+    "style-src 'self' 'unsafe-inline'; worker-src 'self'; "
+    "script-src 'self' 'wasm-unsafe-eval' 'sha256-kwX8giSfMi6QKb9u4nq//Ae3TROH0GQu6TQ5nPL772o='"
+)
+
+
 class OpenRequest(BaseModel):
     identifier: str = Field(min_length=1, max_length=1024)
     mode: Literal['open', 'cached', 'retry', 'refresh'] = 'open'
@@ -109,14 +118,21 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
     @app.middleware('http')
     async def guard(request: Request, call_next):
         origin = request.headers.get('origin')
-        if origin and origin != str(request.base_url).rstrip('/'):
+        if not access and origin and origin != str(request.base_url).rstrip('/'):
             return Response(status_code=403)
         if access:
             try:
-                response = await authorize(access, request, call_next, reader.cache)
+                if origin and origin != access.origin:
+                    response = Response(status_code=403)
+                else:
+                    response = await authorize(access, request, call_next, reader.cache)
             except Limited as exc:
                 response = JSONResponse({'detail': 'Too many requests'}, status_code=429,
                                         headers={'Retry-After': str(exc.seconds)})
+            response.headers.setdefault('Content-Security-Policy', READER_CSP)
+            response.headers['Permissions-Policy'] = 'camera=(), microphone=(), geolocation=(), payment=(), usb=()'
+            response.headers['Cross-Origin-Resource-Policy'] = 'same-origin'
+            response.headers['Strict-Transport-Security'] = 'max-age=31536000'
             response.headers['X-Robots-Tag'] = 'noindex, nofollow, nosnippet'
             response.headers['Referrer-Policy'] = 'no-referrer'
             response.headers['X-Frame-Options'] = 'DENY'

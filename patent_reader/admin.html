@@ -790,9 +790,12 @@
           <label
             >Keep older revisions (days)<input id="days" title="Protect older revisions for this many days" type="number" min="1" max="3650" required
           /></label>
+          <label>Remove idle editions (days)<input id="idle_days" title="Remove whole editions after 2–3650 unused UTC days, or enter 0 to disable age-based removal" type="number" min="0" max="3650" required /></label>
         </div>
         <label><input id="enabled" title="Allow automatic cleanup after saving these limits" type="checkbox" />Enable automatic removal for this cache</label>
         <p>
+          Set idle days to 0 to keep editions until space is needed. A value of 2–3650 removes
+          inactive editions even when space is available. With cleanup enabled, new files must fit above the disk reserve.
           Daily maintenance removes unreferenced files and expired revisions. Under pressure, it
           clears analysis first, then removes entire editions in order of least recent use,
           including their revision history. Editions opened today or yesterday (UTC) or without access
@@ -1085,7 +1088,7 @@
     el('analyze').onclick = () => cleanup(false)
     el('remove').onclick = () => cleanup(true)
     let loadedPolicy = false
-    const fields = ['limit', 'target', 'reserve', 'days']
+    const fields = ['limit', 'target', 'reserve', 'days', 'idle_days']
     function summaryOfRemoval(result) {
       return (
         result.editions +
@@ -1103,7 +1106,7 @@
     }
     function showLimits(policy, report) {
       loadedPolicy = true
-      for (const key of fields) el(key).value = policy[key]
+      for (const key of fields) el(key).value = policy[key] ?? 0
       el('enabled').checked = policy.enabled
       el('policyState').textContent = policy.enabled ? 'Enabled' : 'Off'
       el('automaticStatus').textContent = ''
@@ -1127,6 +1130,11 @@
       }
       const status = el('automaticStatus')
       status.className = ''
+      if (policy.idle_days === 1) {
+        status.textContent = 'Set idle days to 0 or at least 2. Today and yesterday are protected.'
+        status.className = 'error'
+        return
+      }
       if (policy.target >= policy.limit) {
         status.textContent = 'Set the cleanup target below the cache limit.'
         status.className = 'error'
@@ -1137,7 +1145,8 @@
         policy.enabled &&
         !(await ask(
           'Enable automatic cleanup?',
-          'Files and entire editions may be permanently removed without further confirmation.',
+          'Files and entire editions may be permanently removed without further confirmation.' +
+            (policy.idle_days ? ' This includes editions idle for ' + policy.idle_days + ' days.' : ''),
           'Enable cleanup',
         ))
       )

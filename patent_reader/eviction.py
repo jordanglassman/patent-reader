@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .cache import Cache, digest
 from .cache_stats import DERIVATIVES, references
-from .cleanup import apply_removals
+from .cleanup import apply_removals, _folio_owner
 
 GIB = 1024 ** 3
 DAY = 86400
@@ -27,6 +27,13 @@ class Policy(BaseModel):
     target: int = Field(ge=1, le=100000)
     reserve: int = Field(ge=0, le=100000)
     days: int = Field(ge=1, le=3650)
+    idle_days: int = Field(default=0, ge=0, le=3650)
+
+    @model_validator(mode='after')
+    def check_retention(self):
+        if self.idle_days == 1:
+            raise ValueError('Today and yesterday are protected')
+        return self
 
     @model_validator(mode='after')
     def check_target(self):
@@ -41,7 +48,7 @@ DEFAULT = Policy(enabled=False, limit=40, target=32, reserve=15, days=30)
 def settings(cache: Cache) -> dict:
     with closing(sqlite3.connect(cache.index)) as db:
         row = db.execute('SELECT settings,report FROM cache_policy WHERE id=1').fetchone()
-    return dict(policy=json.loads(row[0]) if row else DEFAULT.model_dump(),
+    return dict(policy=(Policy.model_validate_json(row[0]) if row else DEFAULT).model_dump(),
                 report=json.loads(row[1]) if row and row[1] else None)
 
 
@@ -102,27 +109,44 @@ def _plan(cache: Cache, db: sqlite3.Connection, policy: Policy, now: int, free: 
                 revisions.append(rev)
                 release(keys)
 
-    # Rebuildable analysis first. Keep source-linked drawing sheets intact.
-    discarded = []
-    for item in sorted(maps, key=lambda row: objects.get(row[2], 0), reverse=True):
-        if savings >= need:
-            break
-        discarded.append(item)
-        release([item[2]])
-
     removed = set(revisions)
     editions = set()
-    for edition, in db.execute('''SELECT edition FROM edition_access
-            WHERE last_open < ? ORDER BY last_open, edition''', (now - now % DAY - DAY,)):
-        if savings >= need:
-            break
-        if edition not in documents:
-            continue
+    today = now - now % DAY
+    eligible = list(db.execute("""
+        SELECT edition, last_open FROM edition_access
+        WHERE last_open < ? ORDER BY last_open, edition""", (today - DAY,)))
+
+    def remove_edition(edition: str) -> None:
+        if edition not in documents or edition in editions:
+            return
         editions.add(edition)
         for rev, keys in documents[edition]:
             if rev not in removed:
                 revisions.append(rev)
+                removed.add(rev)
                 release(keys)
+
+    # An explicit idle limit applies even with ample disk space.
+    if policy.idle_days:
+        for edition, last in eligible:
+            if last <= today - policy.idle_days * DAY:
+                remove_edition(edition)
+
+    lost = {key for key, count in counts.items() if not count}
+    discarded = []
+    for item in sorted(maps, key=lambda row: objects.get(row[2], 0), reverse=True):
+        table, key, blob = item
+        source = key.rsplit(':', 1)[-1]
+        if (savings < need or (table == 'cover_matches' and source in removed)
+                or (table == 'figure_maps' and source in lost)
+                or (table == 'folio_maps' and editions and _folio_owner(cache, blob) in editions)):
+            discarded.append(item)
+            release([blob])
+
+    for edition, _ in eligible:
+        if savings >= need:
+            break
+        remove_edition(edition)
     return editions, revisions, discarded, files, need, savings
 
 
@@ -165,5 +189,5 @@ def check(cache: Cache, previous: tuple | None) -> tuple | None:
     except BlockingIOError:
         pass
     except (OSError, sqlite3.Error, ValueError, KeyError, TypeError):
-        logging.getLogger(__name__).exception('Automatic cache maintenance failed')
+        logging.getLogger(__name__).warning('Automatic cache maintenance failed')
     return previous

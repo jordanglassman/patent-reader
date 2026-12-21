@@ -12,6 +12,11 @@ try {
   const page = await browser.newPage(options)
   const other = await browser.newPage(options)
   const origin = new URL(first).origin
+  const violations = []
+  await page.exposeFunction('policyViolation', directive => violations.push(directive))
+  await page.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', e => window.policyViolation(e.effectiveDirective))
+  })
   await page.goto(first)
   await expect(page).toHaveURL(origin + '/')
   await expect(page.getByText('Enter Cited References')).toBeVisible()
@@ -26,7 +31,10 @@ try {
     await input.press('Enter')
     await expect(page.locator('.bar strong')).toHaveAttribute('title', id, { timeout: 20000 })
   }
-  await page.reload()
+  const reload = await page.reload()
+  expect(reload.headers()['content-security-policy']).toContain("default-src 'none'")
+  await page.getByRole('button', { name: 'PDF', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'PDF' }).locator('canvas').first()).toBeVisible({timeout:20000})
   await expect(library).toHaveCount(0)
   await expect(page.locator('.bar strong')).toHaveAttribute('title', 'US20010000001A1')
   await other.goto(first)
@@ -71,6 +79,7 @@ try {
   await confirm.click()
   await expect(page.getByText('Private access')).toBeVisible()
   await expect(other.getByLabel('Patent number or URL')).toBeEnabled()
+  expect(violations).toEqual([])
   console.log('HTTPS admission, history isolation, reuse and forget checks passed')
 } finally {
   await browser.close()

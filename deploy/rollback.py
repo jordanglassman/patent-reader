@@ -18,17 +18,26 @@ def revision(path: Path) -> str:
 
 
 def verify(archive: Path, digest: str, previous: Path) -> None:
+    if previous.is_symlink() or any(path.is_symlink() for path in previous.rglob('*')):
+        raise ValueError('Unexpected link in previous static files')
     if archive.is_symlink() or hashlib.sha256(archive.read_bytes()).hexdigest() != digest:
         raise ValueError('Archive digest mismatch')
     with TemporaryDirectory() as tmp, tarfile.open(archive) as package:
-        if any(not member.isfile() for member in package):
+        entries = package.getmembers()
+        if (any(not m.isfile() or m.name.startswith('/') or '..' in Path(m.name).parts
+                or m.name != Path(m.name).as_posix() for m in entries)
+                or len({m.name for m in entries}) != len(entries)):
             raise ValueError('Unexpected archive entry')
         package.extractall(tmp, filter='data')
         root = Path(tmp)
         for name in ('patent_reader/api.py', 'requirements.txt', 'web/dist/index.html'):
             if not (root / name).is_file():
                 raise ValueError('Incomplete release')
-        for asset in (root / 'web/dist').rglob('*'):
+        static = root / 'web/dist'
+        expected = {p.relative_to(static) for p in static.rglob('*') if p.is_file()}
+        if expected != {p.relative_to(previous) for p in previous.rglob('*') if p.is_file()}:
+            raise ValueError('Unexpected static file set')
+        for asset in static.rglob('*'):
             if asset.is_file() and asset.read_bytes() != (previous / asset.relative_to(root / 'web/dist')).read_bytes():
                 raise ValueError('Previous static files do not match the archive')
 

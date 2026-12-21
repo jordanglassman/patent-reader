@@ -55,3 +55,19 @@ def test_failure_keeps_all_backups(tmp_path, broken):
     with pytest.raises(ValueError):
         rotate(tmp_path, current, True)
     assert all(p.exists() for p in folders)
+
+
+@pytest.mark.parametrize('kind', ['extra', 'symlink'])
+def test_static_copy_must_be_exact(tmp_path, kind):
+    folders = releases(tmp_path)
+    current = sha256((folders[5] / 'candidate.tar.gz').read_bytes()).hexdigest()
+    index = folders[5]/'dist/index.html'
+    if kind == 'extra':
+        (index.parent/'old.js').write_text('obsolete')
+    else:
+        target = tmp_path/'other'
+        index.rename(target)
+        index.symlink_to(target)
+    with pytest.raises(ValueError):
+        rotate(tmp_path, current, True)
+    assert all(p.exists() for p in folders)

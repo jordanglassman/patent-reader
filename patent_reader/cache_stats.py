@@ -17,7 +17,7 @@ DERIVATIVES = (
 
 
 def references(record: dict) -> Iterator[tuple[str, str]]:
-    for kind in ('html', 'text', 'pdf', 'preview'):
+    for kind in ('html', 'xml', 'text', 'pdf', 'preview'):
         if kind in record:
             yield record[kind]['sha256'], kind
     for sheet in record.get('drawings', {}).get('sheets', []):

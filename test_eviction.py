@@ -172,3 +172,45 @@ def test_daily_access_migration_and_midnight_protection(store, tmp_path):
     now[0] += DAY
     assert maintain(cache, policy())['editions'] == 1
     assert cache.editions() == ['sample']
+
+
+def test_idle_cleanup_preview_shared_objects_and_unknown_age(store):
+    cache, now, disk = store
+    shared = cache.put(b'shared')
+    xml = cache.put(b'xml')
+    cache.publish(dict(edition='old', number='old', xml=dict(sha256=xml), pdf=dict(sha256=shared)))
+    cache.record_open('old', True)
+    publish(cache, 'unknown', b'unscheduled')
+    assert maintain(cache, policy())['files'] == 0
+    now[0] += 30 * DAY
+    publish(cache, 'current', b'opened', shared)
+    cache.record_open('current', True)
+    with closing(sqlite3.connect(cache.index)) as db, db:
+        db.execute('CREATE TABLE folio_maps (key TEXT PRIMARY KEY, blob TEXT)')
+        db.execute('INSERT INTO folio_maps VALUES (?,?)', ('map', cache.put(b'{"id":"old"}')))
+    assert maintain(cache, policy())['editions'] == 0
+    limits = policy(idle_days=30)
+    preview = maintain(cache, limits)
+    assert preview['editions'] == preview['maps'] == 1
+    assert cache.read(xml) == b'xml' and cache.find('old')
+    save(cache, limits)
+    assert maintain(cache)['files'] == 2
+    assert cache.read(xml) is None and cache.read(shared) == b'shared'
+    assert cache.editions() == ['current', 'unknown']
+    with closing(sqlite3.connect(cache.index)) as db:
+        assert db.execute("SELECT count(*) FROM edition_access WHERE edition='old'").fetchone() == (0,)
+
+
+def test_disk_reserve_checks_new_files_only(store):
+    cache, now, disk = store
+    key = cache.put(b'existing')
+    save(cache, policy())
+    disk.free = eviction.GIB + 2
+    assert cache.put(b'existing') == key
+    with pytest.raises(OSError, match='reserve'):
+        cache.put(b'new')
+    assert cache.read(key) == b'existing'
+    save(cache, policy(enabled=False))
+    assert cache.put(b'new')
+    with pytest.raises(ValueError):
+        policy(idle_days=1)
