@@ -115,3 +115,11 @@ Enter the separate personal key only at the hidden prompt. Never put it in comma
 The comparison opens US12500000B2 and US20260100000A1 through both routes and checks US4000000A for fallback. Each cold open uses an empty document cache followed by a cached open. Timings include server processing and full PDF retrieval on cold opens. They exclude browser rendering. The comparison uses temporary caches. Local timings, status and request counts remain in runs/odp-level-2b/*-timings.jsonl.
 
 After comparison, open http://127.0.0.1:18682/ on this machine. Omit `--compare` to skip the benchmark. Preview documents persist in runs/odp-level-2b/cache. A cached fallback stays on HTML until a refresh. Private opens bypass ODP. Never forward the port or use the preview as a hosted server.
+
+## Level 2C paired benchmark
+
+Run `./Level-2C.command` from the repository root on the trusted local Mac. Enter the authorized personal ODP key only at the hidden Terminal prompt. The process starts with a clean environment and exits after the run. No listener or preview is started. Do not pass credentials in arguments, files, environment variables or chat.
+
+The [benchmark](odp_benchmark.py) uses the pinned Level 1C study. ODP sees the 36 public identifiers under the personal account. Anonymous full PDF requests run on both routes. Google Patents receives the baseline and any fallback HTML requests. Each route uses its own disposable cache. Control-C stops the run. Access, rate and server errors pause the benchmark after the current measurement. Review partial results before restarting.
+
+Each invocation creates a private local file under `runs/odp-level-2c/paired-*.jsonl`. Expect 144 rows for a finished run. Check errors, identity, XML digest, PDF status, previews, drawings, cold and cached revisions, and request counts. A different XML digest warrants review. Keep the raw measurements local.

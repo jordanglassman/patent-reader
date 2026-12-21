@@ -17,6 +17,8 @@ For the Level 2A preview, prefer a digest-verified USPTO Red Book text record fo
 
 For Level 2B, allow live ODP only in the explicitly authorized personal loopback preview. Label XML and HTML fallback, reject conflicting identities and isolate credentials from private reads, public downloads and hosted operation.
 
+For Level 2C, restrict live testing to the local terminal benchmark and frozen public sample. Isolate each route, preserve partial results, and report fallback and missing assets separately.
+
 ## Read and reuse
 
 - Offer a collapsed Related applications drawer under the bibliography for recognized opening cross-references. Preserve wording and paragraph labels and link to the original description. Show explicitly stated relationships as a tree above the separately collapsed original paragraphs. Flag partial results, avoid ambiguous links and do not infer priority entitlement.

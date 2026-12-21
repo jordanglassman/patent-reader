@@ -155,3 +155,9 @@ The [Level 2A replay](redbook_replay.py) is a separate loopback entry point. It 
 The [preview](odp_preview.py) and [provider](odp_local.py) live outside the release package. The preview binds IPv4 loopback, checks host and origin, disables proxy headers and automatic cache upgrades, and uses separate static files and storage. It requests the full anonymous PDF concurrently with ODP number resolution. XML supplies text and bibliography after application, edition and date checks. Missing or unavailable XML permits anonymous HTML fallback. Conflicts withhold the new text. A failed refresh preserves the intact previous edition.
 
 Only HTTPS API calls to api.uspto.gov/api/ carry the in-memory key. Allow one anonymous XML redirect to data.uspto.gov or bulkdata.uspto.gov. Serialize lookups, space authenticated requests by at least one second and cap provider requests at 300 per session including redirects. Suspend on HTTP 401, 403, 429 or server errors. These are local safeguards. No key or temporary locator belongs in manifests or timing logs.
+
+### Level 2C comparison design
+
+Use the Level 2B readers in a terminal process outside the deployment package. Interleave six groups of six public cases, alternating the first route within each group. The panel spans 1836–2026 with 20 previous XML hits and 16 previous misses. It deliberately includes historical and transition years. Its hit rate cannot estimate population coverage.
+
+Measure elapsed server processing from open to result. ODP resolution and anonymous PDF download overlap, so their durations cannot be added. Compare paired complete, identity-matched cold opens by actual source. Report fallback costs and partial outcomes separately. Keep all attempted editions in coverage counts. A single pass cannot establish a stable speed advantage.

@@ -58,3 +58,5 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 26. **Some chemical structures are separate TIFF files.** The XML preview identifies missing images and warns before reuse. Verify formulas against the published PDF. Do not treat the surrounding text as a complete representation. Check CALS spans where an empty offset cell precedes a title spanning the same column.
 
 27. **A fast cached open can hide HTML fallback.** Check the source on both passes in the [local comparison](LOCAL_API.md#level-2b-local-preview). Refresh explicitly to retry XML after a cached miss.
+
+28. **Full PDF bytes may change between requests.** In Level 2B all three PDFs differed only in CreationDate. Keep full digest checks for verification. Treat unrecognized scans as previews even when a prior download looks similar.
