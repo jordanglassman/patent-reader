@@ -11,7 +11,7 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 
 **Sharing a reading location (R8).** Copy an edition and visible reading positions with [Share](READER.md#share-a-reader-view). Keep access independent of the link.
 
-**Hosted browser controls (R13).** At Level 0 hide both browser management buttons. Verify retained local data and restricted-mode controls in the [hosted checks](web/tests/admin.mjs).
+**Hosted browser controls (R13).** Keep Forget this browser available at every level. Explain automatic registration at Level 0 and preserve personalizations on cancellation. Verify the effects in the [hosted checks](web/tests/admin.mjs).
 
 5. **Cryptic warnings make it difficult to verify a passage or report a bug.** Explain the impact, identify the affected numbers or formatting and include a one-click report for Codex (R12). Tested against US20230008565A1 and a failed lookup with a different document still visible.
 

@@ -11,6 +11,8 @@ import time
 from typing import Iterator
 from urllib.parse import urlsplit
 
+from .traffic import Traffic
+
 DAY = 86400
 REMEMBER = 90 * DAY
 IDLE = 2 * 3600
@@ -34,6 +36,7 @@ class Invitations:
         if (not url.hostname or not re.fullmatch(r'[a-z0-9.-]+', url.hostname)
                 or origin != 'https://' + url.hostname + (f':{url.port}' if url.port else '')):
             raise ValueError('Configure an exact HTTPS origin without a trailing slash')
+        self.traffic = Traffic()
         self.origin = origin
         self.host = url.hostname
         self.path = path
@@ -55,7 +58,36 @@ class Invitations:
                     invite TEXT UNIQUE, expires INTEGER NOT NULL,
                     visitor TEXT UNIQUE, remembered INTEGER, session TEXT,
                     started INTEGER, activity INTEGER);
+                CREATE INDEX IF NOT EXISTS admission_expiry ON admissions(coalesce(remembered, expires));
+                CREATE TABLE IF NOT EXISTS roster (id INTEGER PRIMARY KEY, version INTEGER NOT NULL);
+                INSERT OR IGNORE INTO roster VALUES (1, 0);
+                CREATE TRIGGER IF NOT EXISTS added AFTER INSERT ON admissions
+                    BEGIN UPDATE roster SET version=version+1; END;
+                CREATE TRIGGER IF NOT EXISTS removed AFTER DELETE ON admissions
+                    BEGIN UPDATE roster SET version=version+1; END;
+                CREATE TRIGGER IF NOT EXISTS redeemed AFTER UPDATE OF visitor ON admissions
+                    BEGIN UPDATE roster SET version=version+1; END;
             ''')
+        self.prune()
+
+    def prune(self) -> None:
+        now = int(time.time())
+        with self.connection() as db:
+            db.execute('DELETE FROM admissions WHERE coalesce(remembered, expires)<=?', (now,))
+            db.execute('DELETE FROM operators WHERE expires<=?', (now,))
+            db.execute('DELETE FROM challenges WHERE issued<=?', (now - 600,))
+        self.traffic.expire()
+
+    def reset_access(self, version: int, revision: int) -> bool:
+        with self.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            policy = self.policy(db)
+            if (policy['revision'] != revision or
+                    db.execute('SELECT version FROM roster WHERE id=1').fetchone()[0] != version):
+                return False
+            self._set(db, 6, policy['delay'], False)
+            db.execute('DELETE FROM admissions')
+            return True
 
     @classmethod
     def configured(cls) -> 'Invitations':

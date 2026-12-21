@@ -47,16 +47,30 @@ def activate(store: Invitations, code: str) -> Response:
     return response
 
 
-def summary(store: Invitations, cache: Cache) -> dict:
+PAGE_SIZE = 50
+
+
+def summary(store: Invitations, cache: Cache, state: str = 'All', page_number: int = 1) -> dict:
     now = int(time.time())
     with store.connection() as db:
         db.row_factory = sqlite3.Row
+        db.execute('BEGIN')
         admission = store.policy(db)
-        entries = [dict(row) for row in db.execute('''SELECT id, label, activity,
-            coalesce(remembered, expires) AS expiry,
-            CASE WHEN coalesce(remembered,expires)<=? THEN 'Expired'
-                 WHEN visitor IS NULL THEN 'Pending' ELSE 'Admitted' END AS state
-            FROM admissions ORDER BY id DESC''', (now,))]
+        version = db.execute('SELECT version FROM roster WHERE id=1').fetchone()[0]
+        pending, admitted, active = db.execute("""
+            SELECT count(invite), count(visitor), count(CASE WHEN activity>? THEN 1 END)
+            FROM admissions WHERE coalesce(remembered, expires)>?""", (now-DAY, now)).fetchone()
+        count = {'All': pending + admitted, 'Pending': pending, 'Admitted': admitted}[state]
+        pages = max(1, (count + PAGE_SIZE - 1) // PAGE_SIZE)
+        page_number = min(page_number, pages)
+        # A precise rolling expiry would disclose the last request time.
+        entries = [dict(row) for row in db.execute("""
+            SELECT id, label, CASE WHEN visitor IS NULL THEN expires ELSE remembered-remembered%? END AS expiry,
+                   CASE WHEN visitor IS NULL THEN 'Pending' ELSE 'Admitted' END AS state
+            FROM admissions WHERE coalesce(remembered, expires)>?
+            AND (?='All' OR (visitor IS NULL)=(?='Pending'))
+            ORDER BY id DESC LIMIT ? OFFSET ?""",
+            (DAY, now, state, state, PAGE_SIZE, (page_number-1)*PAGE_SIZE))]
     with closing(sqlite3.connect(cache.index)) as db:
         editions = db.execute('SELECT count(DISTINCT edition) FROM revisions').fetchone()[0]
     disk = shutil.disk_usage(cache.blobs)
@@ -67,7 +81,8 @@ def summary(store: Invitations, cache: Cache) -> dict:
                 size += item.stat(follow_symlinks=False).st_size
     return dict(resources=overview(), paused=admission['level'] == 7, admission=admission, entries=entries, now=now, editions=editions, cacheBytes=size,
                 free=disk.free, total=disk.total,
-                activeDay=sum(e['state'] == 'Admitted' and e['activity'] > now-DAY for e in entries))
+                activeDay=active, admitted=admitted, pending=pending, version=version,
+                page=page_number, pages=pages)
 
 
 class AdmissionPolicy(BaseModel):
@@ -75,6 +90,13 @@ class AdmissionPolicy(BaseModel):
     level: int
     delay: int = Field(ge=1, le=300)
     revision: int = Field(ge=0)
+
+
+class ResetAccess(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    version: int = Field(ge=0)
+    revision: int = Field(ge=0)
+    confirm: bool
 
 
 class Invite(BaseModel):
@@ -111,6 +133,9 @@ def dispatch(store: Invitations, cache: Cache, method: str, path: str, cookie: s
             return JSONResponse(reprocess.status(cache))
         if path == '/admin/cache':
             return JSONResponse(dict(inventory(cache), **eviction.settings(cache)))
+        match = re.fullmatch(r'/admin/status/(All|Pending|Admitted)/([1-9][0-9]{0,8})', path)
+        if match:
+            return JSONResponse(summary(store, cache, match[1], int(match[2])))
         if path == '/admin/status':
             return JSONResponse(summary(store, cache))
     if method != 'POST':
@@ -155,6 +180,14 @@ def dispatch(store: Invitations, cache: Cache, method: str, path: str, cookie: s
         response = Response(status_code=204)
         response.delete_cookie(COOKIE, secure=True, httponly=True, samesite='strict')
         return response
+    if path == '/admin/reset-access':
+        try:
+            reset = ResetAccess.model_validate_json(body)
+        except ValidationError:
+            return Response(status_code=422)
+        if not reset.confirm:
+            return Response(status_code=422)
+        return Response(status_code=204 if store.reset_access(reset.version, reset.revision) else 409)
     if path == '/admin/admission':
         try:
             settings = AdmissionPolicy.model_validate_json(body)

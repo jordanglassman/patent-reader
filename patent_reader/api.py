@@ -1,5 +1,6 @@
 """Loopback and invitation-only API factories. GET routes never contact an upstream."""
 import os
+import sqlite3
 from contextlib import asynccontextmanager
 from threading import Event, Thread
 import subprocess
@@ -26,6 +27,7 @@ from .representative import representative
 from .pdf_pages import render_page
 from .contract import Manifest
 from .resources import Busy, jobs
+from .traffic import Limited
 from .service import Reader, Unresolved
 from .sources import UnsupportedJurisdiction
 
@@ -73,6 +75,12 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
             previous = None
             while not stop.wait(eviction.POLL_SECONDS):
                 sessions.expire()
+                if access:
+                    try:
+                        access.prune()
+                    except sqlite3.Error:
+                        # Keep cache maintenance running and retry at the next poll.
+                        print('Admission cleanup unavailable', file=sys.stderr)
                 previous = eviction.check(reader.cache, previous)
 
         worker = Thread(target=poll, name='cache-maintenance', daemon=True)
@@ -96,7 +104,11 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         if origin and origin != str(request.base_url).rstrip('/'):
             return Response(status_code=403)
         if access:
-            response = await authorize(access, request, call_next, reader.cache)
+            try:
+                response = await authorize(access, request, call_next, reader.cache)
+            except Limited as exc:
+                response = JSONResponse({'detail': 'Too many requests'}, status_code=429,
+                                        headers={'Retry-After': str(exc.seconds)})
             response.headers['X-Robots-Tag'] = 'noindex, nofollow, nosnippet'
             response.headers['Referrer-Policy'] = 'no-referrer'
             response.headers['X-Frame-Options'] = 'DENY'
@@ -157,13 +169,19 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
     documents = APIRouter()
 
     @documents.post('/documents', response_model=Manifest, response_model_exclude_unset=True)
-    def open_document(body: OpenRequest, active: Reader = Depends(active_reader)) -> dict:
+    def open_document(request: Request, body: OpenRequest, active: Reader = Depends(active_reader)) -> dict:
         try:
             mode = body.mode
             if access and not reader.offline and mode in ('cached', 'refresh'):
                 mode = 'open'
             with jobs.measure_open():
+                if access:
+                    key = owner(request)
+                    access.traffic.opens.take(key)
+                    return active.open(body.identifier, mode, before_fetch=lambda: access.traffic.fetches.take(key))
                 return active.open(body.identifier, mode)
+        except Limited as exc:
+            raise HTTPException(429, 'Usage limit reached', headers={'Retry-After': str(exc.seconds)}) from exc
         except UnsupportedJurisdiction as exc:
             raise HTTPException(422, dict(code='non_us', publication=exc.publication)) from exc
         except ValueError as exc:

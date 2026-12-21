@@ -705,8 +705,13 @@
             <option value="">All records</option>
             <option>Pending</option>
             <option>Admitted</option>
-            <option>Expired</option>
           </select>
+          <button id="resetAccess" class="danger" disabled title="Review revoking all reader access and switching to invitation only">Revoke all reader access</button>
+        </div>
+        <div class="row">
+          <button id="previousPage" disabled title="Show the previous page of access records">Previous</button>
+          <span id="pageCount" role="status"></span>
+          <button id="nextPage" disabled title="Show the next page of access records">Next</button>
         </div>
         <div class="scroll">
           <table>
@@ -714,7 +719,6 @@
               <tr>
                 <th>Label</th>
                 <th>Status</th>
-                <th>Last active</th>
                 <th>Expires</th>
                 <th>Action</th>
               </tr>
@@ -724,7 +728,7 @@
         </div>
         <p id="empty" hidden>No records in this view.</p>
         <p>
-          Times are local. Admitted browsers renew for 90 days with use. Revocation ends that credential. At levels 0–3, the browser can enter again.
+          Link times are local. Browser expiry dates are approximate (UTC). Expired records are removed automatically. Admitted browsers renew for 90 days with use. Revocation ends that credential. At levels 0–3, the browser can enter again.
         </p>
       </section>
     </div>
@@ -902,6 +906,8 @@
         location.replace('/admin')
         throw Error('Administrator access expired.')
       }
+      if (path === 'reset-access' && res.status === 409)
+        throw Error('Access records or policy changed. Refresh and review before revoking.')
       if (path === 'admission' && res.status === 409)
         throw Error('Another operator changed the admission policy. Refresh before applying changes.')
       if (!res.ok && ['cache/policy', 'cache/preview'].includes(path)) {
@@ -925,6 +931,10 @@
     }
     function controls() {
       el('create').disabled = busy || !snapshot || snapshot.paused || !el('result').hidden
+      el('filter').disabled = busy
+      el('previousPage').disabled = busy || !snapshot || snapshot.page <= 1
+      el('nextPage').disabled = busy || !snapshot || snapshot.page >= snapshot.pages
+      el('resetAccess').disabled = busy || !snapshot || !(snapshot.pending + snapshot.admitted)
       el('pause').disabled = busy || !snapshot
       updateEntryControls()
       el('refresh').disabled = busy
@@ -968,12 +978,12 @@
         badge.className = 'pill ' + item.state.toLowerCase()
         badge.textContent = item.state
         row.insertCell().append(badge)
-        row.insertCell().textContent = date(item.activity)
-        row.insertCell().textContent = date(item.expiry)
+        row.insertCell().textContent = item.state === 'Pending' ? date(item.expiry)
+          : new Date(item.expiry * 1000).toISOString().slice(0, 10)
         const button = document.createElement('button')
         button.className = 'danger'
-        button.textContent = item.state === 'Expired' ? 'Remove' : 'Revoke'
-        button.title = item.state === 'Expired' ? 'Remove this expired record' : 'Revoke this link or browser access'
+        button.textContent = 'Revoke'
+        button.title = 'Review revoking this invitation or browser access'
         button.onclick = async () => {
           const action = button.textContent
           if (!(await ask(action + ' access record?', '“' + name + '” (#' + item.id +
@@ -1288,12 +1298,17 @@
         ? r.opens + (r.opens === 1 ? ' request' : ' requests') + ' since restart' + (r.opens && valid(r.maxMs) ? ' · max ' + r.maxMs + ' ms' : '')
         : ''
     }
+    let currentPage = 1
     async function refresh() {
-      const s = (snapshot = await api('status'))
+      const filter = el('filter').value || 'All'
+      const endpoint = filter === 'All' && currentPage === 1 ? 'status' : 'status/' + filter + '/' + currentPage
+      const s = (snapshot = await api(endpoint))
+      currentPage = s.page
+      el('pageCount').textContent = 'Page ' + s.page + ' of ' + s.pages
       if (latest && !s.entries.some((e) => e.id === latest && e.state === 'Pending')) dismiss()
       el('health').textContent = 'Service online · ' + new Date(s.now * 1000).toLocaleTimeString()
-      el('pending').textContent = s.entries.filter((e) => e.state === 'Pending').length
-      el('admitted').textContent = s.entries.filter((e) => e.state === 'Admitted').length
+      el('pending').textContent = s.pending
+      el('admitted').textContent = s.admitted
       el('active').textContent = s.activeDay + ' active in 24 hours'
       el('editions').textContent = s.editions
       showResources(s.resources)
@@ -1316,7 +1331,23 @@
         await showUpdates()
       }
     }
-    el('filter').onchange = rows
+    el('filter').onchange = () => run(async () => { currentPage = 1 })
+    el('previousPage').onclick = () => run(async () => { currentPage-- })
+    el('nextPage').onclick = () => run(async () => { currentPage++ })
+    el('resetAccess').onclick = async () => {
+      const { pending, admitted, version, admission } = snapshot
+      if (!(await ask('Revoke all reader access?',
+        'Across all pages and filters, revoke ' + admitted + ' browsers and ' + pending +
+        ' pending links. Switch to Level 6 (invitation only). Admin access and downloaded copies remain. This cannot be undone.',
+        'Revoke all and require invitations'))) return
+      run(async () => {
+        await api('reset-access', {version, revision: admission.revision, confirm: true})
+        el('filter').value = ''
+        currentPage = 1
+        dismiss()
+        notice('All reader access revoked. Issue fresh invitations to admit readers.')
+      })
+    }
     el('refresh').onclick = () => run(async () => resetPlan())
     const descriptions = {
       0: 'Anyone with the URL enters immediately.',
@@ -1371,6 +1402,7 @@
         el('link').value = data.url
         el('hint').textContent = 'Copy it now. The server cannot retrieve this link later.'
         el('result').hidden = false
+        currentPage = 1
         el('filter').value = 'Pending'
       })
     }

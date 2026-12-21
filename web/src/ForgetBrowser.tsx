@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 
-export function ForgetBrowser() {
+export function ForgetBrowser({ unrestricted }: { unrestricted: boolean }) {
   const action = 'Forget this browser'
   const dialog = useRef<HTMLDialogElement>(null)
   const [pending, setPending] = useState(false)
@@ -26,7 +26,7 @@ export function ForgetBrowser() {
 
   return (
     <>
-      <button title="Review how to end access on this browser" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
+      <button title="Review clearing reader data and removing this browser’s admission" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
         {action}
       </button>
       <dialog
@@ -41,15 +41,16 @@ export function ForgetBrowser() {
       >
         <h2 id="forgetTitle">{action}?</h2>
         <p id="forgetDetail">
-          This ends access and clears your Cited References preferences, custom citation names and figure labels in this browser.
-          The current admission rules apply on your next visit.
+          This removes the current admission and clears your Cited References preferences, custom citation names and figure labels in this browser.
+          Browser history, downloads and the shared document cache remain. Close other reader tabs first.
+          {' '}{unrestricted ? 'Opening the reader again will automatically register this browser.' : 'The current admission rules apply on your next visit.'}
         </p>
         {error && <p role="alert">{error}</p>}
         <div>
           <button title="Keep access and local data" disabled={pending} onClick={() => dialog.current?.close()}>
             Cancel
           </button>
-          <button title="End access and clear this browser’s reader data" disabled={pending} onClick={forget}>
+          <button title="Remove this admission and clear saved reader preferences, names and labels" disabled={pending} onClick={forget}>
             {pending ? 'Forgetting…' : 'Confirm forget'}
           </button>
         </div>

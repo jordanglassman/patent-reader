@@ -70,8 +70,7 @@ python -m patent_reader.invitations revoke 1
 - The secret is in the URL fragment. A normal preview GET receives a generic page. The page removes the fragment from the address bar and submits it in a same-origin POST only on confirmation. A recognized browser goes directly to the reader without consuming another invitation. Avoid copying tokens into logs, tickets or shared chats.
 - Pause blocks redemption immediately, including outstanding invitations. Pending links can be used again at level 6 if still valid. Revoke any unwanted links before resuming.
 - Each browser has a rolling 90-day credential and a separate session with a 24-hour absolute limit and two-hour idle limit. Sessions renew silently while the credential is recognized. The device credential remains sufficient for access. Do not use shared browser profiles. Tokens contain 256 bits of randomness and the database stores hashes. Both cookies use host scope, Secure, HttpOnly, SameSite=Lax and path /. Browser access is rechecked for every request. Revocation cannot remove already downloaded files or displayed pages.
-- At Level 0 the reader hides both browser management buttons. Personal labels and background cache management remain available. Reload the reader after a policy change to update the action.
-- At other levels, Forget this browser revokes the current admission and clears local preferences, custom names and figure labels on the dedicated origin. The current admission rules apply on the next visit. Clearing cookies alone can leave browser history and personalizations behind. Server-side revocation does not erase browser storage.
+- In the Stage A branch, Forget this browser is available at all levels. Level 0 registers the browser again on the next visit. Forget this browser revokes the current admission and clears local preferences, custom names and figure labels on the dedicated origin. The current admission rules apply on the next visit. Clearing cookies alone can leave browser history and personalizations behind. Server-side revocation does not erase browser storage.
 - Hosted readers have no personal Library. Regular startup retires the two browser history keys. Reload older tabs after upgrading. The hosted API omits the server inventory. Public documents, normalized text and derived images use a shared cache. The admissions database does not associate browsers with document numbers. Shared cache timing, requests and server files can still reveal activity. Do not promise anonymity from the operator or upstream providers. Never store confidential work product in shared records.
 - Hosted pages and assets have no-store, no-referrer and noindex directives. No sitemap or document preview is provided. Keep proxy logs free of bodies, invitation tokens, cookies, document paths and personal identifiers.
 
@@ -90,9 +89,24 @@ In **Admin → Access**, choose an admission level, select **Apply policy** and 
 | 6 | A single-use invitation link with confirmation | Hosted default |
 | 7 | New admissions suspended | Available |
 
-**Levels 0–3 allow anyone with the URL to enter.** The displayed code discourages casual visits and can be automated. Traffic controls are still pending. Keep Level 6 for an invitation-only deployment. At levels 0–3, revoking a browser removes its credential but the visitor can enter again. Switching back to 6 or 7 leaves every previously admitted browser recognized until revoked or expired.
+**Levels 0–3 allow anyone with the URL to enter.** The displayed code discourages casual visits and can be automated. Local Stage A limits are described below. Verify the deployed revision before relying on them. Keep Level 6 for an invitation-only deployment. At levels 0–3, revoking a browser removes its credential but the visitor can enter again. Switching back to 6 or 7 leaves every previously admitted browser recognized until revoked or expired.
 
 Pause and Level 7 do the same thing. Resume restores the last active level, which may allow public entry. Only level 6 accepts invitations. Pending links keep their original expiry and remain unused at other levels. A policy change invalidates outstanding displayed codes. Codes accept paste and ignore case, expire after ten minutes and are single-use. Use a separate unrecognized browser profile when testing the selector. Administrator access is independent at every level.
+
+### Pilot controls on the Stage A branch (local only)
+
+Use **Revoke all reader access** only for an intentional reset. Review counts across all pages and filters. Confirmation selects Level 6 and permanently removes all existing reader grants, pending links and entry codes. Refresh and review again if the list or policy changed. Verify zero readers and links before issuing fresh invitations. Existing operator sessions, downloaded copies, cache files and backups remain. Ordinary level changes still preserve recognized browsers.
+
+The admission store removes expired records, challenges and operator credentials on initialization and at each maintenance poll (normally every minute). Access checks enforce expiry immediately. The dashboard lists 50 live records per page and reports recent activity in aggregate. Session management still requires the latest activity timestamp in SQLite. Use nonidentifying invitation labels. Existing snapshots have their own retention period.
+
+| Rolling allowance | Site total | Per admitted browser |
+|---|---:|---:|
+| Reader requests per minute, including assets | 2,400 | 300 |
+| Document opens per minute | 120 | 15 |
+| HTML or PDF fetch attempts per hour | 600 | 60 |
+| Concurrent private sessions | 4 | 2 |
+
+Unrecognized entry page loads and submissions share 30 requests per minute. A visit may require both. Separate per-minute limits allow 60 forget requests and 240 admin requests, including at most 10 activation attempts. Rate responses include HTTP 429 and Retry-After. A cold document typically takes two fetches. These are provisional single-worker defaults in [traffic.py](patent_reader/traffic.py). Counters reset on restart. Validate against real pilot traffic before increasing participation. No live policy changes are part of this branch.
 
 ## Before exposing the service
 

@@ -473,7 +473,7 @@ function App() {
             <LockKeyhole /> Private
           </button>
         )}
-        {!privateMode && hosted && !unrestricted && <ForgetBrowser />}
+        {!privateMode && hosted && <ForgetBrowser unrestricted={unrestricted} />}
         <Appearance />
       </header>
       {storageWarning && <p role="alert">Browser storage unavailable. Previous reading history could not be cleared.</p>}
@@ -497,7 +497,7 @@ function App() {
               available ? (
                 <>
                   <p>
-                    This tab keeps one document in memory and skips shared cache writes. Select text freely. Use Copy or a keyboard shortcut to put it on the clipboard.
+                    This tab keeps one document in memory and skips shared cache writes. Browser admission and usage limits still apply on hosted sites. Select text freely. Use Copy or a keyboard shortcut to put it on the clipboard.
                   </p>
                   <p>
                     {offline
@@ -517,7 +517,14 @@ function App() {
                 {offline
                   ? 'Enter a cached US edition. Online retrieval is disabled.'
                   : 'Enter a US grant number, publication number or Google Patents URL above.'}
-                <p>The reader keeps no personal reading history. Your browser may remember document URLs.</p>
+                <p>The reader keeps no personal reading history. Your browser may remember document URLs, citation names and figure labels.</p>
+                {hosted && (
+                  <p>
+                    This browser is remembered for 90 days after each visit. Regular reads can leave documents and last-open dates in a shared cache.
+                    {!offline && ' Source providers receive requested publication numbers.'}
+                    {' '}Use Private to skip shared cache writes.
+                  </p>
+                )}
                 <ClearPersonalizations />
               </>
             )}

@@ -182,3 +182,65 @@ def test_upgrade_remains_paused(tmp_path):
     assert upgraded.entrance()['level'] == 7
     upgraded.pause(False)
     assert upgraded.entrance()['level'] == 6
+
+
+def test_purge_on_poll_and_restart(store, monkeypatch):
+    now = 100
+    monkeypatch.setattr('patent_reader.invitations.time.time', lambda: now)
+    store.issue('expired', 1)
+    link = store.issue('pending', 2)
+    browser = store.redeem(code(store))
+    assert store.configure(2, 5, 0)
+    store.entrance()
+    now += 3600
+    store.prune()
+    with store.connection() as db:
+        assert db.execute('SELECT count(*) FROM challenges').fetchone() == (0,)
+        assert db.execute('SELECT count(*) FROM admissions').fetchone() == (2,)
+    assert store.recognize(*browser)
+    assert store.configure(6, 5, 1)
+    assert store.redeem(link.split('#')[1])
+    now += REMEMBER
+    restarted = Invitations(store.path, ORIGIN)
+    with restarted.connection() as db:
+        assert db.execute('SELECT count(*) FROM admissions').fetchone() == (0,)
+
+
+def test_entry_and_request_limits_do_not_block_forget(store, client, monkeypatch):
+    from patent_reader import traffic
+    now = 0
+    monkeypatch.setattr(traffic, 'monotonic', lambda: now)
+    store.traffic.entry = traffic.Window(60, 1)
+    assert store.configure(0, 5, 0)
+    client.get('/')
+    other = TestClient(client.app, base_url=ORIGIN)
+    assert other.get('/').status_code == 429
+    store.traffic.requests = traffic.Window(60, 5, 1)
+    assert client.get('/v1/library').is_success
+    limited = client.get('/v1/library')
+    assert limited.status_code == 429 and limited.headers['retry-after'] == '60'
+    assert client.post('/access/forget', headers=HEADERS).status_code == 204
+    now += 60
+    assert other.get('/').is_success and VISITOR in other.cookies
+
+
+def test_rolling_budget_is_atomic(monkeypatch):
+    from patent_reader import traffic
+    now = 1
+    monkeypatch.setattr(traffic, 'monotonic', lambda: now)
+    limit = traffic.Window(60, 5, 3)
+
+    def attempt(owner):
+        try:
+            limit.take(owner)
+            return True
+        except traffic.Limited:
+            return False
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        assert sum(pool.map(attempt, ['a'] * 20)) == 3
+        assert sum(pool.map(attempt, ['b'] * 20)) == 2
+    assert not attempt('c')
+    now += 60
+    limit.expire()
+    assert not limit.events and not limit.counts and attempt('c')

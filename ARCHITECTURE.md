@@ -144,6 +144,12 @@ The [Access selector](DEPLOYMENT.md#admission-policy-selector) updates SQLite th
 
 The entry screen contains only server-generated settings and, for levels 2–3, a random challenge identifier and readable code. SQLite holds their digests and issuance time. A transaction checks the current policy and server time, consumes a matching challenge and issues the usual credentials. Expired codes are unusable and removed when issuing another challenge. No external provider or persistent IP history is involved.
 
+### Pilot safeguards (local Stage A branch)
+
+The hosted dashboard reads a consistent SQLite snapshot with aggregate counts, at most 50 records and a roster version. Inserts, redemptions and deletions advance that version. Routine renewals leave it alone. A confirmed reset checks both roster and policy versions under a write lock, invalidates outstanding codes, selects Level 6 and deletes all reader admissions in one transaction. Already authorized work may finish. Operator authorization stays independent. The dashboard omits last-use times and rounds browser expiration to a UTC date because a precise rolling expiry reveals activity.
+
+[Rolling limits](patent_reader/traffic.py) use bounded queues and monotonic time in the single hosted worker. The only browser key is the existing visitor digest. Events omit IP addresses, editions and content. Expired counters age out on use and on the maintenance poll. New admission attempts share a global allowance because there is no trusted browser identifier yet. Changing profiles can sidestep individual limits, so retain global limits. The [reader](patent_reader/service.py) charges before each HTML or PDF provider invocation, including failures. Private readers use the same callback. Cache hits consume only request and open allowances. Restarts reset counters. Multiple workers would require shared admission budgets.
+
 ### Offline Red Book preview
 
 The [Red Book adapter](patent_reader/redbook.py) accepts one local v4 document, a resolved US edition and an ISO publication date. It emits the existing schema 1 tree. The revision includes the processor version, identity, date and digest. No XML markup is interpreted by a web component. The adapter uses the existing lxml dependency with DTD loading, network access and entity resolution disabled. It preserves explicit mixed content, maps each CALS column group to a table, and keeps the outer table and column names for audit. The reader accepts the adapter's restricted MathML spacing attributes.

@@ -64,6 +64,9 @@ export async function read<T>(url: string, body?: object, signal?: AbortSignal):
   if (!response.ok) {
     if (response.status === 503 && response.headers.has('Retry-After'))
       throw new RequestFailure('Processing is busy. Try again in a few seconds.', 503, 'busy')
+    const wait = Number(response.headers.get('Retry-After'))
+    if (response.status === 429 && wait > 0)
+      throw new RequestFailure('Usage limit reached. Try again in ' + wait + ' seconds.', 429, 'busy')
     const messages: Record<number, string> = {
       503: 'The reader is temporarily unavailable. Please try again shortly.',
       429: 'Too many requests. Please try again shortly.',

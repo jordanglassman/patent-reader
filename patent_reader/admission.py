@@ -9,7 +9,7 @@ from fastapi.responses import HTMLResponse
 from starlette.concurrency import run_in_threadpool
 
 from .cache import Cache
-from .invitations import Invitations, REMEMBER
+from .invitations import Invitations, REMEMBER, fingerprint
 
 VISITOR = '__Host-reader-visitor'
 SESSION = '__Host-reader-session'
@@ -37,19 +37,27 @@ async def authorize(store: Invitations, request: Request, call_next, cache: Cach
             or (request.method not in ('GET', 'HEAD') and request.headers.get('origin') != store.origin)):
         return Response(status_code=403)
     if path == '/admin' or path.startswith('/admin/'):
+        store.traffic.admin.take()
+        if path == '/admin/activate':
+            store.traffic.activation.take()
         from .admin import handle
         return await handle(store, cache, request)
     visitor = request.cookies.get(VISITOR, '')
     session = request.cookies.get(SESSION, '')
     if path == '/access/forget' and request.method == 'POST':
-        await run_in_threadpool(store.forget, visitor)
+        store.traffic.forget.take()
+        if visitor:
+            await run_in_threadpool(store.forget, visitor)
         response = Response(status_code=204)
         for name in (VISITOR, SESSION):
             response.delete_cookie(name, secure=True, httponly=True, samesite='lax')
         response.headers['Clear-Site-Data'] = '"storage", "cache"'
         return response
 
+    store.traffic.requests.take(fingerprint(visitor) if visitor else '')
     pair = await run_in_threadpool(store.recognize, visitor, session)
+    if not pair and path in ('/', '/invite', '/access/enter', '/access/redeem'):
+        store.traffic.entry.take()
     if not pair and request.method == 'GET' and path in ('/', '/invite'):
         info = await run_in_threadpool(store.entrance)
         if info['level'] != 0 or request.query_params.get('forgot') == '1':

@@ -40,7 +40,7 @@ class Reader:
         self.fetch = fetch
         self.offline = offline
 
-    def open(self, value: str, mode: str = 'open') -> dict:
+    def open(self, value: str, mode: str = 'open', *, before_fetch: Callable[[], None] | None = None) -> dict:
         key = sources.identifier(value)
         if mode in ('open', 'cached'):
             try:
@@ -49,9 +49,10 @@ class Reader:
                 pass
         # Re-read after waiting. Another request may already have populated the cache.
         with jobs.job(('open', sources.number(key))):
-            return self._open(key, mode)
+            return self._open(key, mode, before_fetch=before_fetch)
 
-    def _open(self, key: str, mode: str, check_only: bool = False) -> dict:
+    def _open(self, key: str, mode: str, check_only: bool = False,
+              before_fetch: Callable[[], None] | None = None) -> dict:
         with self.cache.guard():
             old = self.cache.find(key)
             if not old and (self.offline or mode == 'cached'):
@@ -77,6 +78,8 @@ class Reader:
                 if online and ((data is None and not preview_cached) or mode == 'refresh' or retry_text):
                     if check_only:
                         raise NeedsProcessing
+                    if before_fetch:
+                        before_fetch()
                     try:
                         contacted_source = True
                         result = self.fetch(edition or key, kind)

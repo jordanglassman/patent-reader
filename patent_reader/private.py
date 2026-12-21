@@ -1,4 +1,5 @@
 """Tab-scoped readers. No document index, edition log or durable object store."""
+from collections.abc import Callable
 from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 from pathlib import Path
@@ -85,13 +86,13 @@ class PrivateReader(Reader):
         super().__init__(MemoryCache(), fetch=regular.fetch, offline=regular.offline)
         self.regular = regular
 
-    def open(self, value: str, mode: str = 'open') -> dict:
+    def open(self, value: str, mode: str = 'open', *, before_fetch: Callable[[], None] | None = None) -> dict:
         # Swap only after success. An in-flight asset can finish using the old snapshot.
         with jobs.job(self):
             cache = MemoryCache()
             if self.offline:
                 cache.seed(self.regular.cache, identifier(value))
-            doc = Reader(cache, self.fetch, self.offline).open(value, mode)
+            doc = Reader(cache, self.fetch, self.offline).open(value, mode, before_fetch=before_fetch)
             self.cache = cache
             for ref in [doc.get(k) for k in ('text', 'pdf', 'preview')] + doc.get('drawings', {}).get('sheets', []):
                 if ref:
@@ -114,7 +115,7 @@ class Sessions:
         self.expire()
         token = secrets.token_urlsafe(32)
         with self.lock:
-            if len(self.tabs) >= 4:
+            if len(self.tabs) >= 4 or (owner and sum(key[0] == owner for key in self.tabs) >= 2):
                 raise Capacity
             self.tabs[owner, fingerprint(token)] = monotonic() + IDLE, PrivateReader(self.regular)
         return token

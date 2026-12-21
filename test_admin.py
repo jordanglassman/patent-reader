@@ -67,7 +67,7 @@ def test_policy_activity_and_revocation(site):
     view = operator.get('/admin/status')
     assert 'no-store' in view.headers['cache-control']
     row, = view.json()['entries']
-    assert set(row) == {'id','label','state','expiry','activity'}
+    assert set(row) == {'id','label','state','expiry'}
     assert row['label']=='Tablet' and row['state']=='Pending'
     assert abs(row['expiry']-view.json()['now']-10800) <= 1
     def redeem():
@@ -190,3 +190,47 @@ def test_admission_selector(site):
     store.pause(False)
     assert status()['level'] == 3
     assert Invitations(store.path, ORIGIN).entrance()['delay'] == 10
+
+
+def test_reset_is_atomic_and_includes_other_pages(site):
+    store, operator, guest = site
+    activate(store, operator)
+    assert store.configure(0, 5, 0)
+    guest.get('/')
+    for _ in range(51):
+        link = store.issue()
+    first = operator.get('/admin/status').json()
+    assert len(first['entries']) == 50 and first['pages'] == 2
+    assert (first['pending'], first['admitted'], first['activeDay']) == (51, 1, 1)
+    assert len(operator.get('/admin/status/Pending/2').json()['entries']) == 1
+    browser, = operator.get('/admin/status/Admitted/1').json()['entries']
+    assert 'activity' not in browser and browser['expiry'] % DAY == 0
+    path = '/admin/reset-access'
+    payload = dict(version=first['version'], revision=first['admission']['revision'], confirm=True)
+    assert guest.post(path, headers=HEADERS, json=payload).status_code == 401
+    assert operator.post(path, json=payload).status_code == 403
+    assert operator.post(path, headers=HEADERS, json=dict(payload, confirm=False)).status_code == 422
+    store.issue()
+    assert operator.post(path, headers=HEADERS, json=payload).status_code == 409
+    payload['version'] = operator.get('/admin/status').json()['version']
+    store.pause(True)
+    assert operator.post(path, headers=HEADERS, json=payload).status_code == 409
+    assert guest.get('/v1/library').is_success
+    payload['revision'] = store.entrance()['revision']
+    assert operator.post(path, headers=HEADERS, json=payload).status_code == 204
+    assert guest.get('/v1/library').status_code == 401
+    assert store.entrance()['level'] == 6 and not store.redeem(link.split('#')[1])
+    assert operator.get('/admin/status').json()['entries'] == []
+    assert operator.post(path, headers=HEADERS, json=payload).status_code == 409
+
+
+def test_separate_admin_and_activation_budgets(site):
+    from patent_reader.traffic import Window
+    store, operator, guest = site
+    store.traffic.activation = Window(60, 1)
+    store.traffic.requests = Window(60, 1)
+    guest.get('/')
+    assert guest.get('/').status_code == 429
+    activate(store, operator)
+    assert guest.post('/admin/activate', headers=HEADERS, content='x'*43).status_code == 429
+    assert operator.get('/admin/status').is_success

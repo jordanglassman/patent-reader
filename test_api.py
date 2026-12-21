@@ -435,3 +435,33 @@ def test_us7067468_saved_drawing_warning(tmp_path: Path) -> None:
         assert saved[kind] == record[kind]
     assert cache.find('US7067468B2', revision)['drawings'] == record['drawings']
     assert reader.open('US7067468B2', 'cached') == updated
+
+
+def test_hosted_retrieval_limits_across_tabs_and_cache(reader, tmp_path):
+    from fastapi.testclient import TestClient
+    from patent_reader.invitations import Invitations
+    from patent_reader.traffic import Window
+    origin = 'https://reader.example'
+    store = Invitations(tmp_path/'access.db', origin)
+    store.traffic.fetches = Window(3600, 4, 2)
+    app = create_app(reader, access=store)
+    clients = [TestClient(app, base_url=origin, headers={'origin': origin}) for _ in range(2)]
+    for client in clients:
+        assert client.post('/access/redeem', content=store.issue().split('#')[1]).is_success
+    a, b = clients
+    assert request(a, '1234567').is_success
+    assert request(a, '1234567').is_success
+    assert request(a, '20010000000').status_code == 429
+    token = a.post('/v1/private').json()['token']
+    assert a.post('/v1/private').is_success
+    assert a.post('/v1/private').status_code == 429
+    limited = a.post('/v1/private/documents', headers={'X-Reader-Session': token},
+                     json={'identifier': '1234567'})
+    assert limited.status_code == 429 and int(limited.headers['retry-after']) > 0
+    assert reader.fetch.call_count == 2
+    assert request(b, '20010000000').is_success
+    assert reader.fetch.call_count == 4
+    store.traffic.opens = Window(60, 2, 1)
+    assert request(b, '1234567').is_success
+    assert request(b, '1234567').status_code == 429
+    assert request(a, '1234567').is_success

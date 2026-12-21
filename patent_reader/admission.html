@@ -93,7 +93,9 @@ if (invited || info.level === 1 || challenge) {
         })
       })
       if (response.status === 204) return readerHash ? location.reload() : location.replace(destination)
-      message.textContent = invited
+      message.textContent = response.status === 429
+        ? 'Too many attempts. Try again in ' + response.headers.get('Retry-After') + ' seconds.'
+        : invited
         ? 'This invitation is unavailable, expired, or already used. Ask for a new link.'
         : challenge ? 'Check the code and try again. Reload for a new code if it expired or access changed.'
                     : 'Access changed. Reload to check the current entry requirements.'
