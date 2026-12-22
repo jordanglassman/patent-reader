@@ -1321,9 +1321,21 @@
       const s = (snapshot = await api(endpoint))
       el('odpPanel').hidden = !s.odp
       if (s.odp) {
-        const { status, counts, limits, active, canEnable } = s.odp
+        const { status, counts, limits, active, canEnable, automatic, enabled, retryAt } = s.odp
+        const enable = el('odpEnable')
+        enable.textContent = automatic ? 'Enable automatic fallback' : 'Enable for one hour'
+        enable.title = automatic
+          ? 'Allow regular readers to use USPTO when Google text fails, including after restarts'
+          : 'Allow automatic USPTO fallback for regular readers for one hour'
+        el('odpStop').title = automatic
+          ? 'Stop new USPTO requests and discard pending results. Stay off across restarts.'
+          : 'Block new USPTO requests and discard pending fallback results immediately'
         el('odpStatus').textContent = [
-          status, active ? 'Work in progress' : 'Idle',
+          ...(automatic ? [enabled ? 'Automatic on' : 'Automatic off'] : []),
+          status,
+          ...(enabled && retryAt ? ['Retry after ' + new Date(retryAt * 1000).toLocaleString()] : []),
+          ...(counts.authFailures ? ['USPTO denied access. Check the credential before enabling.'] : []),
+          active ? 'Work in progress' : 'Idle',
           limits ? limits.hourly + '/' + limits.hourLimit + ' this hour · ' +
             limits.daily + '/' + limits.dayLimit + ' today (UTC)' : 'Budget unavailable',
           (counts.published || 0) + ' published · ' + (counts.errors || 0) + ' errors · ' +
@@ -1423,8 +1435,12 @@
     }
     el('odpEnable').onclick = async () => {
       const revision = snapshot.odp.revision
-      if (await ask('Enable USPTO fallback?', 'Regular readers may send publication numbers to the configured account for one hour.', 'Enable fallback'))
-        run(() => api('odp', { action: 'enable', revision }))
+      const automatic = Boolean(snapshot.odp.automatic)
+      const message = automatic
+        ? 'All admitted regular browsers may send publication numbers to the configured USPTO account when Google text fails. This stays on across restarts until disabled.'
+        : 'Regular readers may send publication numbers to the configured account for one hour.'
+      if (await ask('Enable USPTO fallback?', message, 'Enable fallback'))
+        run(() => api('odp', { action: 'enable', revision, automatic }))
     }
     el('odpStop').onclick = async () => {
       try {

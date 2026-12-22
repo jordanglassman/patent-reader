@@ -15,6 +15,7 @@ web/playwright-report/
 !deploy/patent-reader.env
 *.pem
 *.key
+*.cred
 *.p12
 *.pfx
 .ssh/

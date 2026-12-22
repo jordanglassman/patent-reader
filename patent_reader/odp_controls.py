@@ -4,13 +4,14 @@ from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 import os
 from pathlib import Path
+import secrets
 import sqlite3
 from threading import Lock
 import time
 
 import httpx
 
-from patent_reader.odp_local import Conflict, MAX_REQUESTS, Missing, Provider, Publication, Unavailable
+from patent_reader.odp_local import Conflict, MAX_REQUESTS, Missing, Provider, ProviderFailure, Publication, Unavailable
 
 
 class Denied(Unavailable):
@@ -18,13 +19,17 @@ class Denied(Unavailable):
 
 
 class Budget:
-    """One durable row. Never store queries, credentials, responses or URLs."""
+    """Durable counters and optional pilot policy. Never store queries, credentials, responses or URLs."""
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, *, existing: bool = False):
         self.path = path.absolute().as_uri() + '?mode=rw'
-        try:
-            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        except FileExistsError:
+        fd = None
+        if not existing:
+            try:
+                fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            except FileExistsError:
+                pass
+        if fd is None:
             if path.is_symlink() or not path.is_file() or path.stat().st_uid != os.getuid() or path.stat().st_mode & 0o077:
                 raise OSError('Unsafe budget file')
             # Never reset a damaged or empty ledger on startup.
@@ -38,6 +43,23 @@ class Budget:
                 hour_limit INTEGER NOT NULL, day_limit INTEGER NOT NULL)''')
             db.execute('INSERT INTO budget VALUES (1, ?, 0, 0, 60, 200)',
                        (int(time.time()//3600),))
+
+    def policy(self, *, initialize: bool = False,
+               update: tuple[int, int, int] | None = None) -> tuple[int, int, int]:
+        with closing(sqlite3.connect(self.path, uri=True, timeout=0.25)) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            if initialize:
+                # A second initialization must never undo an emergency stop.
+                db.execute('CREATE TABLE odp_policy (id INTEGER PRIMARY KEY CHECK(id=1), '
+                           'enabled INTEGER NOT NULL, retry INTEGER NOT NULL, failures INTEGER NOT NULL)')
+                db.execute('INSERT INTO odp_policy VALUES (1, 1, 0, 0)')
+            if update is not None:
+                db.execute('UPDATE odp_policy SET enabled=?, retry=?, failures=? WHERE id=1', update)
+            row = db.execute('SELECT enabled, retry, failures FROM odp_policy WHERE id=1').fetchone()
+            if (not row or any(type(n) is not int for n in row) or row[0] not in (0, 1)
+                    or not 0 <= row[1] <= 2**42 or not 0 <= row[2] <= 6):
+                raise sqlite3.DatabaseError('Invalid fallback policy')
+            return row
 
     def read(self, *, charge: bool = False, limits: tuple[int, int] | None = None) -> dict:
         now = int(time.time()//3600)
@@ -74,10 +96,13 @@ class Budget:
 class Controls:
     """The network lock is separate so emergency stop never waits for a lookup."""
 
-    def __init__(self, path: Path, key: str | None = None, *, transport: httpx.BaseTransport | None = None):
+    def __init__(self, path: Path, key: str | None = None, *, transport: httpx.BaseTransport | None = None,
+                 automatic: bool = False):
+        self.automatic = automatic
+        self._retry = self._failures = 0
         self._state = Lock()
         self._queue = Lock()
-        self._epoch = 0
+        self._epoch = secrets.randbits(48) if automatic else 0
         self._deadline = float('inf')
         self._staging = 0
         self._active = None
@@ -86,11 +111,14 @@ class Controls:
         self._fault = False
         self._counts: Counter[str] = Counter()
         try:
-            self._budget = Budget(path)
+            self._budget = Budget(path, existing=automatic)
+            if automatic:
+                enabled, self._retry, self._failures = self._budget.policy()
+                self._enabled = bool(enabled)
         except (OSError, sqlite3.Error):
             self._budget = None
             self._fault = True
-        self._provider = Provider(key, transport=transport, reserve=self._reserve) if key else None
+        self._provider = Provider(key, transport=transport, reserve=self._reserve, automatic=automatic) if key else None
 
     def authorized(self, epoch: int) -> bool:
         with self._state:
@@ -125,7 +153,7 @@ class Controls:
 
     def _valid(self, epoch: int | None) -> bool:
         return bool(self._enabled and epoch == self._epoch and self._provider and not self._fault
-                    and time.monotonic() < self._deadline)
+                    and time.monotonic() < self._deadline and time.time() >= self._retry)
 
     def _reserve(self, authenticated: bool) -> None:
         with self._state:
@@ -141,12 +169,36 @@ class Controls:
                 raise Denied() from None
             self._counts['api' if authenticated else 'redirects'] += 1
 
+    def _save(self, enabled: bool, retry: int, failures: int) -> None:
+        if self.automatic:
+            try:
+                if self._budget is None:
+                    raise sqlite3.DatabaseError('Policy unavailable')
+                self._budget.policy(update=(int(enabled), retry, failures))
+            except sqlite3.Error:
+                self._fault = True
+                self._enabled = False
+                raise
+        self._enabled, self._retry, self._failures = enabled, retry, failures
+
+    def _provider_failure(self, error: ProviderFailure) -> None:
+        # Called under the state lock. Never re-enable after a concurrent stop.
+        if error.status in (401, 403):
+            self._counts['authFailures'] += 1
+            self._save(False, 0, 0)
+            self._epoch += 1
+            return
+        failures = min(6, self._failures + 1)
+        delay = max(60 * 2**(failures - 1), error.delay, 300 if error.status == 429 else 0)
+        self._save(self._enabled, int(time.time()) + 1 + delay, failures)
+
     def change(self, action: str, revision: int | None = None,
                limits: tuple[int, int] | None = None, *, deadline: float = float('inf')) -> None:
         with self._state:
             # A stop always wins over a stale page. Invalidate queued requests too.
             if action in ('disable','forget'):
                 self._enabled = False
+                self._save(False, self._retry, self._failures)
                 if action == 'forget':
                     self._provider = None
             elif type(revision) is not int or revision != self._epoch:
@@ -158,7 +210,7 @@ class Controls:
                 if time.monotonic() >= deadline:
                     raise ValueError('Expired authorization')
                 self._deadline = deadline
-                self._enabled = True
+                self._save(True, self._retry, self._failures)
             elif action == 'limits' and limits is not None:
                 self._budget.read(limits=limits)
             else:
@@ -178,19 +230,22 @@ class Controls:
             if self._fault:
                 pause = 'Budget storage or clock error'
             elif not provider:
-                pause = 'No session key'
+                pause = 'Credential unavailable' if self.automatic else 'No session key'
             elif self._enabled and time.monotonic() >= self._deadline:
                 pause = 'Authorization expired'
             elif not self._enabled:
                 pause = 'Disabled'
-            elif self._counts['api'] + self._counts['redirects'] >= MAX_REQUESTS:
+            elif self._retry > time.time():
+                pause = 'Cooling down'
+            elif not self.automatic and self._counts['api'] + self._counts['redirects'] >= MAX_REQUESTS:
                 pause = 'Session limit'
             elif limits and limits['daily'] >= limits['dayLimit']:
                 pause = 'Daily limit'
             elif limits and limits['hourly'] >= limits['hourLimit']:
                 pause = 'Hourly limit'
-            return dict(enabled=self._enabled, loaded=bool(provider), revision=self._epoch,
-                        active=self._active is not None or self._staging > 0, limits=limits, sessionLimit=MAX_REQUESTS,
+            return dict(automatic=self.automatic, retryAt=self._retry if self._retry > time.time() else None,
+                        enabled=self._enabled, loaded=bool(provider), revision=self._epoch,
+                        active=self._active is not None or self._staging > 0, limits=limits, sessionLimit=None if self.automatic else MAX_REQUESTS,
                         status=pause or 'Ready', canEnable=bool(provider and not provider.pause_reason
                         and not self._fault and not self._enabled), counts=dict(self._counts))
 
@@ -219,8 +274,20 @@ class Controls:
                 with self._state:
                     if not self._valid(epoch):
                         raise Denied()
+                    if self._failures:
+                        try:
+                            self._save(self._enabled, 0, 0)
+                        except sqlite3.Error:
+                            raise Denied() from None
                 outcome = 'verified'
                 return result
+            except ProviderFailure as error:
+                with self._state:
+                    try:
+                        self._provider_failure(error)
+                    except sqlite3.Error:
+                        raise Denied() from None
+                raise
             except Denied:
                 outcome = 'denied'
                 raise
@@ -264,11 +331,11 @@ def _systemd_acl(fd: int, info: os.stat_result) -> bool:
     return os.getxattr(fd, 'system.posix_acl_access') == expected
 
 
-def service_key() -> str | None:
+def service_key(directory: str | None = None) -> str | None:
     """Read only the named, private service credential. Never accept raw environment keys."""
     import stat
 
-    directory = os.environ.get('CREDENTIALS_DIRECTORY')
+    directory = directory or os.environ.get('CREDENTIALS_DIRECTORY')
     if not directory or not Path(directory).is_absolute():
         return None
     try:

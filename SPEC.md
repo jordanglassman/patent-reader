@@ -89,3 +89,7 @@ Bound hosted requests, opens and external artifact retrievals globally and per b
 ### Hosted pilot ODP candidate
 
 In an explicitly enabled online pilot, use Google first. Allow only the administrator to enable or immediately disable fallback. Expose aggregate status and budgets. Count every provider request, including anonymous redirects, against both budgets and hosted traffic limits. Preserve verified XML cache hits after disablement. Private tabs, offline work and non-pilot hosted instances must never make authenticated requests.
+
+### Persistent pilot authorization
+
+In the [automatic hosted mode](ODP-AUTOMATIC.md), persist the administrator choice and temporary provider cooldowns across worker and host restarts. Require an explicit initial conversion. Keep UTC and browser limits, discard pending fallback publications on emergency stop and protect private reads. A credential fault must leave Google usable. Require fresh operator action after credential rejection.

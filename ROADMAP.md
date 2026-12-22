@@ -183,3 +183,6 @@ The current fallback uses evidence about the file, with no publication date cuto
 - [x] Verify actual [systemd credential delivery](ODP-STAGING-2026-12-22.md#final-systemd-credential-rehearsal) in isolation, including rotation and missing-source recovery.
 - [x] Prepare the [controlled ODP deployment plan](ODP-DEPLOYMENT.md) with volatile key delivery, verification and cache-aware rollback.
 - [ ] Obtain separate approval for production checks and changes.
+
+- [x] Implement [automatic hosted fallback](ODP-AUTOMATIC.md), persistent stop, renewable budgets and encrypted credential provisioning locally.
+- [ ] Rehearse isolated systemd cold boot, credential failure, rotation and rollback before a separately authorized deployment.

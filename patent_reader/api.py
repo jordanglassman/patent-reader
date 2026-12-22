@@ -69,7 +69,9 @@ def create_hosted_app() -> FastAPI:
     from .odp_controls import Controls, service_key
     from .odp_reader import PilotReader
     cache = Cache(Path(os.environ['PATENT_READER_CACHE']))
-    controls = Controls(access.path.with_name('odp-limits.sqlite3'), service_key())
+    automatic = os.environ.get('PATENT_READER_ODP_PERSISTENT') == '1'
+    key = service_key('/run/patent-reader-odp') if automatic else service_key()
+    controls = Controls(access.path.with_name('odp-limits.sqlite3'), key, automatic=automatic)
     return create_app(PilotReader(cache, controls), access=access)
 
 

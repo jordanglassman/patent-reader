@@ -1,0 +1,21 @@
+[Unit]
+Description=Prepare optional encrypted USPTO credential for Patent Reader
+PartOf=patent-reader.service
+Before=patent-reader.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+LoadCredentialEncrypted=odp-key:/etc/credstore.encrypted/patent-reader-odp.cred
+RuntimeDirectory=patent-reader-odp
+RuntimeDirectoryMode=0711
+ExecStart=/usr/bin/install -o patent-reader -g patent-reader -m 0400 %d/odp-key /run/patent-reader-odp/odp-key
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=true
+PrivateDevices=true
+PrivateNetwork=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE

@@ -103,6 +103,7 @@ class ResetAccess(BaseModel):
 class OdpAction(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     action: str
+    automatic: bool = False
     revision: int = Field(ge=0)
 
 
@@ -152,7 +153,11 @@ def dispatch(store: Invitations, cache: Cache, method: str, path: str, cookie: s
             command = OdpAction.model_validate_json(body)
             if command.action not in ('enable', 'disable'):
                 return Response(status_code=422)
-            store.odp.change(command.action, command.revision, deadline=time.monotonic() + 3600)
+            # An older dashboard only offered one hour. Never extend that consent.
+            if command.action == 'enable' and command.automatic != store.odp.automatic:
+                return Response(status_code=409)
+            deadline = float('inf') if store.odp.automatic else time.monotonic() + 3600
+            store.odp.change(command.action, command.revision, deadline=deadline)
         except ValidationError:
             return Response(status_code=422)
         except (ValueError, sqlite3.Error):

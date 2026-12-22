@@ -27,13 +27,17 @@ try {
   // Synthetic status variants, including a preview running the older backend.
   const statusUrl = origin + '/admin/status'
   let pilot = true
+  let odp = {
+    automatic: true, enabled: false, canEnable: true, loaded: true,
+    status: 'Disabled', counts: {}, revision: 12,
+  }
   let metrics = {
     cpuPercent: 0, memoryUsed: 1024, memoryTotal: 2048, active: 1, slots: 2,
     queued: 0, queueLimit: 10, rejected: 1, opens: 2, meanMs: 3, maxMs: 5,
   }
   await p.route(statusUrl, async route => {
     const response = await route.fetch()
-    await route.fulfill({ response, json: { ...await response.json(), pilot, resources: metrics } })
+    await route.fulfill({ response, json: { ...await response.json(), pilot, odp, resources: metrics } })
   })
   const refresh = async () => {
     await click('Refresh')
@@ -44,6 +48,17 @@ try {
   await refresh()
   await expect(p.locator('#level')).toHaveAttribute('title', /invitation only or suspend/)
   await expect(p.locator('#level option:disabled')).toHaveCount(4)
+  await expect(p.locator('#odpEnable')).toHaveText('Enable automatic fallback')
+  await expect(p.locator('#odpEnable')).toHaveAttribute('title', /after restarts/)
+  await expect(p.locator('#odpStop')).toHaveAttribute('title', /Stay off across restarts/)
+  await click('Enable automatic fallback')
+  await expect(p.locator('#confirmation')).toContainText('across restarts')
+  await click('Cancel')
+  odp = { ...odp, enabled: true, canEnable: false, retryAt: 1900000000, status: 'Cooling down' }
+  await refresh()
+  await expect(p.locator('#odpStatus')).toContainText('Retry after')
+  await expect(p.locator('#odpEnable')).toBeDisabled()
+  odp = undefined
   pilot = false
   await refresh()
   await expect(p.locator('#level option:disabled')).toHaveCount(0)

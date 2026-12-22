@@ -2,7 +2,9 @@
 
 See the [controlled deployment plan](CONTROLLED-DEPLOYMENT.md) for the Stage D approval gates, cutover, rollback and proposed pilot limits.
 
-## Local hosted ODP candidate
+See [automatic hosted fallback](ODP-AUTOMATIC.md) for the new local candidate. The volatile instructions below describe the preceding release.
+
+## Previous volatile ODP pilot
 
 Use the [controlled ODP deployment plan](ODP-DEPLOYMENT.md) for the proposed upgrade of the existing pilot. The original Stage D initialization steps apply only to the earlier deployment.
 

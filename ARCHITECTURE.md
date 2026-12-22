@@ -209,3 +209,7 @@ The package carries SHA-256 hashes for its runtime files. After independent arch
 ### Hosted pilot fallback integration
 
 The pilot factory connects the shared Google-first reader and controls to the existing operator session and same-origin admission middleware. No client can submit a credential. The separate private reader receives only the anonymous fetch function. The normal cache stores the verified source, normalized text and the existing full PDF. The public manifest exposes the text version and excludes raw XML, locators and account data. An operator stop invalidates queued and staged lookups by generation. The pilot uses the existing single-worker process and one-hour activation windows. See [deployment notes](DEPLOYMENT.md#local-hosted-odp-candidate).
+
+### Hosted automatic fallback
+
+The [automatic candidate](ODP-AUTOMATIC.md) stores a singleton policy beside the existing SQLite counters. The local preview and legacy volatile binding retain their original limits. A separate optional systemd unit isolates decryption failure from application startup. Host encryption avoids external dependencies but a complete snapshot may also contain the host secret. A stopped policy survives missing credentials and restarts. A fresh process revision and explicit automatic-mode consent prevent stale one-hour dialogs from enabling persistent use.

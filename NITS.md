@@ -81,3 +81,5 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 - **Random was hidden in hosted reading.** Enable the public sample in ordinary online tabs and keep the shared cache private. See [browser tests](web/tests/random.spec.ts).
 
 - **The personal fallback previously bypassed hosted accounting.** The local pilot now charges anonymous fetches and each ODP hop through the hosted browser and server quotas. Verify with [synthetic transport tests](test_odp_hosted.py).
+
+- **Restart and cooldown must respect the emergency stop.** Keep the [automatic policy tests](test_odp_automatic.py) and HTTPS dashboard checks. Never reset the budget or rerun initialization to resume fallback.

@@ -1,6 +1,7 @@
 """Restricted ODP transport and verified XML publications."""
 from collections.abc import Callable
 from dataclasses import dataclass
+from email.utils import parsedate_to_datetime
 from datetime import date, datetime, timezone
 import json
 import re
@@ -27,6 +28,21 @@ class Missing(Exception):
 
 class Unavailable(Exception):
     """A transport error, limit or suspended key."""
+
+
+class ProviderFailure(Unavailable):
+    """No request or response data is retained."""
+
+    def __init__(self, status: int, retry_after: str = ''):
+        self.status = status
+        self.delay = 0
+        try:
+            if retry_after.isascii() and retry_after.isdigit():
+                self.delay = min(int(retry_after[:16]), 2**40)
+            elif retry_after:
+                self.delay = max(0, int(parsedate_to_datetime(retry_after).timestamp() - time.time()) + 1)
+        except (ValueError, TypeError, OverflowError, OSError):
+            pass
 
 
 class Conflict(Exception):
@@ -116,7 +132,10 @@ def _route(url: str) -> bool:
 
 class Provider:
     def __init__(self, key: str, *, transport: httpx.BaseTransport | None = None,
-                 reserve: Callable[[bool], None] | None = None):
+                 reserve: Callable[[bool], None] | None = None, automatic: bool = False):
+        if automatic and reserve is None:
+            raise ValueError('Automatic fallback requires durable budgets')
+        self._automatic = automatic
         if not re.fullmatch('[!-~]{12,256}', key):
             raise ValueError('Invalid key format')
         self._key = key
@@ -130,7 +149,7 @@ class Provider:
     def _get(self, client: httpx.Client, url: str, *, xml: bool = False) -> bytes:
         # Only the XML locator can redirect, once, to an anonymous USPTO host.
         for hop in range(2):
-            if self.pause_reason or self.calls >= MAX_REQUESTS:
+            if self.pause_reason or (not self._automatic and self.calls >= MAX_REQUESTS):
                 self.pause_reason = self.pause_reason or 'local request limit'
                 raise Unavailable()
             authenticated = _route(url)
@@ -151,6 +170,8 @@ class Provider:
             with client.stream('GET', url, headers=headers) as response:
                 status = response.status_code
                 if status in (401, 403, 429) or status >= 500:
+                    if self._automatic:
+                        raise ProviderFailure(status, response.headers.get('retry-after', ''))
                     self.pause_reason = f'HTTP {status}'
                     raise Unavailable()
                 if status == 404:
@@ -210,6 +231,8 @@ class Provider:
                                           follow_redirects=False, timeout=20) as client:
                 return self._lookup(client, key)
         except httpx.HTTPError:
+            if self._automatic:
+                raise ProviderFailure(0) from None
             raise Unavailable() from None
         except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
             raise Conflict() from None
