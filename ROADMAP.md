@@ -179,4 +179,5 @@ The current fallback uses evidence about the file, with no publication date cuto
 
 - [x] Exercise simulated primary failures, privacy boundaries, operator authorization, disablement, cached reads, request limits and credential rejection in [hosted tests](test_odp_hosted.py).
 - [x] On December 22, 2026 the [isolated local pilot](check_hosted_odp.py) verified live ODP fallback for US12500000B2 and US20260000001A1 during a simulated Google outage. Both used saved PDFs and reopened without additional provider requests. Six API requests and two anonymous redirects were counted. The admin disabled fallback successfully.
-- [ ] Review Linux staging and XML rollback before a separately approved deployment.
+- [x] [Linux pilot staging and rollback](ODP-STAGING-2026-12-22.md) verified prior HTML documents and a cache-aware rollback. The older reader cannot safely reopen XML text offline.
+- [ ] Verify actual systemd credential delivery in isolation before production activation. Obtain separate approval for production changes.
