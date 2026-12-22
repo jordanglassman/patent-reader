@@ -31,7 +31,7 @@ from .figures import sheet_figures
 from .folio import scan_map
 from .representative import representative
 from .pdf_pages import render_page
-from .contract import Manifest
+from .contract import Manifest, Metadata
 from .resources import Busy, jobs
 from .traffic import Limited
 from .service import Reader, Unresolved, early_pdf, early_text
@@ -71,7 +71,8 @@ async def progressive_open(operation: Callable[[], dict], *,
         loop.call_soon_threadsafe(register, edition, digest, data)
 
     def emit(metadata: dict, payload: bytes) -> None:
-        header = json.dumps(dict(title=metadata.get('title'), sha256=sha256(payload).hexdigest()))
+        header = json.dumps(dict(title=metadata.get('title'), sha256=sha256(payload).hexdigest(),
+                                 metadata=Metadata.model_validate(metadata).model_dump(exclude_unset=True)))
         frame = b'{"preview":' + header.encode() + b',"tree":' + payload + b'}\n'
         loop.call_soon_threadsafe(first.set_result, frame)
 

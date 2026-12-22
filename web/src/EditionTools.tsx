@@ -10,7 +10,7 @@ export function formattedNumber(edition: string) {
   if (grant) return 'US ' + grant[1].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + ' ' + grant[2]
 }
 
-export function EditionTools({ edition }: { edition: string }) {
+export function EditionTools({ edition, pending }: { edition: string; pending?: boolean }) {
   const link = useContext(ReaderLink)
   const formatted = formattedNumber(edition) ?? edition
   const [copied, setCopied] = useState('')
@@ -35,9 +35,11 @@ export function EditionTools({ edition }: { edition: string }) {
   return (
     <div className="editionTools">
       <div className="editionNumber">
-        <strong title={edition}>{formatted}</strong>
+        {pending ? <span className="pendingNumber" title={edition}>{formatted}</span>
+          : <strong title={edition}>{formatted}</strong>}
         <button
-          title={'Copy ' + formatted}
+          disabled={pending}
+          title={pending ? 'Copy the edition number after verification' : 'Copy ' + formatted}
           aria-label={'Copy ' + formatted}
           onClick={() => copy(formatted)}
         >
@@ -54,8 +56,9 @@ export function EditionTools({ edition }: { edition: string }) {
           Google Patents <ExternalLink size={14} />
         </a>
       )}
-      {link && (
-        <button title="Copy link to this view" onClick={() => copy(link.url())}>
+      {!privateMode && (
+        <button disabled={!link} title={link ? 'Copy link to this view' : 'Share this view after verification'}
+          onClick={() => link && copy(link.url())}>
           <Share2 /> Share
         </button>
       )}

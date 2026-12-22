@@ -35,12 +35,14 @@ const settings = [
 ] as const
 
 export function CopyWithCitation({
+  pending,
   inventor,
   tree,
   anchors,
   index,
   notify,
 }: {
+  pending: boolean
   inventor?: string
   tree: DocumentTree
   anchors: Map<string, string>
@@ -144,7 +146,8 @@ export function CopyWithCitation({
       <button
         type="button"
         aria-label="Copy with citation"
-        title="Copy selected patent text with its citation"
+        disabled={pending}
+        title={pending ? 'Copy with citation after verification' : 'Copy selected patent text with its citation'}
         onClick={copy}
       >
         <Quote aria-hidden="true" />
@@ -152,7 +155,8 @@ export function CopyWithCitation({
       </button>
       <button
         type="button"
-        title={open ? 'Close citation options' : 'Choose citation format and options'}
+        disabled={pending}
+        title={pending ? 'Citation options are available after verification' : open ? 'Close citation options' : 'Choose citation format and options'}
         aria-label="Citation options"
         aria-expanded={open}
         popoverTarget="citationOptions"

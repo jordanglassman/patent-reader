@@ -127,6 +127,7 @@ form button:hover {
   border-bottom: 1px solid var(--line);
 }
 .bar strong,
+.pendingNumber,
 .byline button {
   font-weight: 650;
   color: var(--accent);
@@ -417,8 +418,7 @@ th {
   margin-top: 36px;
 }
 .warning,
-[role='alert'],
-.busy {
+[role='alert'] {
   padding: 8px 22px;
   background: var(--warning-bg, #fff5d8);
   color: var(--warning-ink, #714811);
@@ -507,7 +507,8 @@ th {
   .toggles svg {
     display: none;
   }
-  .bar strong {
+  .bar strong,
+  .pendingNumber {
     font-size: 12px;
   }
   .pane {
@@ -1011,4 +1012,38 @@ header.privateHeader {
   color: var(--warning-ink, #714811);
   font: 500 0.85em/1.5 system-ui, sans-serif;
   user-select: none;
+}
+
+.openingStatus {
+  position: fixed;
+  inset: auto 16px 16px auto;
+  z-index: 5;
+  pointer-events: none;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel, #f9fbfc);
+  font-size: 13px;
+}
+.pendingPane {
+  flex: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  color: var(--muted, #48616e);
+  background: var(--panel, #f9fbfc);
+  font-size: 14px;
+}
+.pendingPane svg {
+  width: 36px;
+  height: 36px;
+  stroke-width: 1.25;
+}
+.verification {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--warning-ink, #714811);
 }

@@ -176,7 +176,7 @@ function renderBlock(n: Block, mode: 'plain' | 'literal' | 'grouped' | 'preview'
     const name = n.kind === 'claim' ? claimName(n) : n.label ? 'paragraph ' + n.label : 'paragraph'
     return (
       <div className="copyRow" key={n.id}>
-        {mode !== 'preview' && <Reuse id={n.id} name={name} compact />}
+        <Reuse id={n.id} name={name} compact />
         <div className={n.kind} id={n.id}>
           {mode !== 'preview' && n.kind === 'paragraph' && n.label && <span className="label">{n.label} </span>}
           {children}
@@ -204,7 +204,7 @@ function paragraphNumber(value: string) {
   return match && (match[1] ?? match[2]).replace(/^0+(?=\d)/, '')
 }
 
-function ParagraphJump({ section, jump }: { section: Block; jump: (id: string) => void }) {
+function ParagraphJump({ section, jump, pending }: { section: Block; jump: (id: string) => void; pending: boolean }) {
   const input = useRef<HTMLInputElement>(null)
   const options = useMemo(
     () =>
@@ -215,6 +215,7 @@ function ParagraphJump({ section, jump }: { section: Block; jump: (id: string) =
     [section],
   )
   if (!options.length) return null
+  const waiting = pending ? 'Paragraph navigation is available after verification' : undefined
 
   function go(target?: (typeof options)[number]) {
     const field = input.current!
@@ -241,7 +242,8 @@ function ParagraphJump({ section, jump }: { section: Block; jump: (id: string) =
     <div className="paragraphJump">
       <input
         ref={input}
-        title="Enter a paragraph number and press Enter"
+        disabled={pending}
+        title={waiting ?? 'Enter a paragraph number and press Enter'}
         aria-label="Paragraph number"
         placeholder="¶ No."
         inputMode="numeric"
@@ -251,10 +253,11 @@ function ParagraphJump({ section, jump }: { section: Block; jump: (id: string) =
           if (e.key === 'Enter') go()
         }}
       />
-      <label className="picker" title="Jump to paragraph">
+      <label className="picker" title={waiting ?? 'Jump to paragraph'}>
         <ChevronDown />
         <select
-          title="Choose a numbered paragraph"
+          disabled={pending}
+          title={waiting ?? 'Choose a numbered paragraph'}
           aria-label="Jump to paragraph"
           value=""
           onChange={(e) => go(options[e.target.selectedIndex - 1])}
@@ -269,7 +272,7 @@ function ParagraphJump({ section, jump }: { section: Block; jump: (id: string) =
           ))}
         </select>
       </label>
-      <button title="Go to paragraph" onClick={() => go()}>
+      <button disabled={pending} title={waiting ?? 'Go to paragraph'} onClick={() => go()}>
         Go
       </button>
     </div>
@@ -302,37 +305,7 @@ function JumpMenu({ section, jump }: { section: Block; jump: (id: string) => voi
   )
 }
 
-export function ReadingPreview({ tree, preview }: EarlyText) {
-  return (
-      <>
-        <nav className="tools tabs" aria-label="Provisional text sections">
-          {tree.sections.map((s) => (
-            <button key={s.id} type="button" title={'Read the provisional ' + s.kind}
-              onClick={() => document.getElementById(s.id)?.scrollIntoView({ block: 'start' })}>
-              {s.kind}
-            </button>
-          ))}
-        </nav>
-        <div className="scroll reading" data-early="" tabIndex={0} aria-label="Provisional text">
-          <article style={{ fontSize: 16 }}>
-            <div className="byline">{tree.edition} · Google Patents</div>
-            <h1>{preview.title || tree.edition}</h1>
-            {tree.diagnostics.length > 0 && (
-              <p role="note">Source warnings detected. Check the completed text before quoting.</p>
-            )}
-            {tree.sections.map((s) => (
-              <section key={s.id} id={s.id}>
-                <h2>{s.attributes.title || s.kind}</h2>
-                {s.children.map((child) => renderBlock(child, 'preview'))}
-              </section>
-            ))}
-          </article>
-        </div>
-      </>
-  )
-}
-
-// Match a visible block across the change in pane width. Avoid guessing after a text correction.
+// Match the visible block across verification, including text corrections.
 export function readingPosition() {
   const pane = document.querySelector<HTMLElement>('[data-early]')
   if (!pane?.scrollTop) return
@@ -346,11 +319,13 @@ export function readingPosition() {
 
 export function TextPane({
   doc,
+  early,
   tree,
   guide,
   index,
 }: {
-  doc: Manifest
+  doc?: Manifest
+  early?: EarlyText
   tree?: DocumentTree
   guide?: Index
   index?: Index
@@ -469,9 +444,10 @@ export function TextPane({
     () => relatedApplications(tree?.sections.find((s) => s.kind === 'description')),
     [tree],
   )
-  const meta = doc.metadata
+  const meta = early?.preview.metadata ?? doc?.metadata
+  const edition = early?.tree.edition ?? doc!.edition
   return (
-    <ReuseContext.Provider value={perform}>
+    <ReuseContext.Provider value={early ? null : perform}>
       <nav className="tools tabs" aria-label="Document sections">
         {sections.map((s) => (
           <Fragment key={s.id}>
@@ -479,11 +455,11 @@ export function TextPane({
               {s.kind}
             </button>
             <JumpMenu section={s} jump={jump} />
-            {s.kind === 'description' && <ParagraphJump section={s} jump={jump} />}
+            {s.kind === 'description' && <ParagraphJump pending={!!early} section={s} jump={jump} />}
           </Fragment>
         ))}
         <span className="grow" />
-        {tree && <CopyWithCitation inventor={meta?.inventors?.[0]} tree={tree} anchors={anchors.byId} index={index} notify={setFeedback} />}
+        {tree && <CopyWithCitation pending={!!early} inventor={meta?.inventors?.[0]} tree={tree} anchors={anchors.byId} index={index} notify={setFeedback} />}
         <button title={'Text size · ' + (size === 22 ? 'Reset to 16 px' : 'Increase to ' + (size + 2) + ' px')} onClick={() => setSize(size === 22 ? 16 : size + 2)}>
           Aa
         </button>
@@ -497,6 +473,8 @@ export function TextPane({
       </div>
       <div
         className="scroll reading"
+        data-early={early ? '' : undefined}
+        aria-label={early ? 'Unverified text' : 'Document text'}
         tabIndex={0}
         ref={pane}
         onScroll={(e) => {
@@ -515,7 +493,7 @@ export function TextPane({
         }}
       >
         <article
-          onPointerDown={privateMode ? undefined : startSelection}
+          onPointerDown={privateMode || early ? undefined : startSelection}
           style={{ fontSize: size }}
           onCopy={(event) => {
             const selection = window.getSelection()
@@ -543,25 +521,30 @@ export function TextPane({
                 pane.current!.scrollTop = 0
               }}
             >
-              {doc.edition}
+              {edition}
             </button>
+            {early && (
+              <span className="verification" role="status" title="Wait for verification before citing this text">
+                {tree?.diagnostics.length ? 'Source warnings · ' : ''}Wait before citing
+              </span>
+            )}
           </div>
-          <h1>{meta?.title || doc.edition}</h1>
-          {doc.text?.version.startsWith('local-odp-') && (
+          <h1>{meta?.title || early?.preview.title || edition}</h1>
+          {doc?.text?.version.startsWith('local-odp-') && (
             <p>
               {doc.text.version.endsWith(':google-fallback')
                 ? 'Google Patents text unavailable · Using USPTO XML text and bibliography'
                 : 'Local preview · USPTO XML text and bibliography'}
             </p>
           )}
-          {doc.text?.version.startsWith('redbook-') && (
+          {doc?.text?.version.startsWith('redbook-') && (
             <p>Offline preview · USPTO XML text · Bibliography from saved Google Patents HTML</p>
           )}
           {meta && <Bibliography meta={meta} />}
           {related.length > 0 && (
             <details className="relatedApplications">
               <summary title="Show or hide the application family tree">Related applications</summary>
-              <FamilyDiagram edition={doc.edition} excerpts={related} />
+              <FamilyDiagram edition={edition} excerpts={related} />
               <details>
                 <summary title="Show or hide the original cross-reference wording">Original {related.length === 1 ? 'paragraph' : 'paragraphs'}</summary>
                 {related.map(({ id, label, text }) => (
@@ -583,11 +566,11 @@ export function TextPane({
                 <Reuse id={s.id + '-body'} name={s.kind === 'claims' ? 'all claims' : s.kind} />
               </div>
               {s.kind === 'claims' && <ClaimTree section={s} jump={jump} />}
-              <div id={s.id + '-body'}>{s.children.map(render)}</div>
+              <div id={s.id + '-body'}>{early ? s.children.map((child) => renderBlock(child, 'preview')) : s.children.map(render)}</div>
             </section>
           ))}
           {!sections.length && <p>Structured text unavailable. Check the published PDF.</p>}
-          {!privateMode && doc.html && (
+          {!privateMode && doc?.html && (
             <a title="Open the source in Google Patents in a new tab" className="source" target="_blank" rel="noreferrer" href={doc.html.url}>
               Source on Google Patents <ExternalLink size={14} />
             </a>

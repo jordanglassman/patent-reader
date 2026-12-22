@@ -70,6 +70,7 @@ test('reviewed grant samples work in both directions', async ({ page }) => {
       { timeout: 15_000 },
     )
     await lookup(page, '1:20')
+    await expect(page.locator('.folio output')).toHaveText('col. 1, l. 20')
     expect(
       await page.evaluate(() => Array.from(CSS.highlights.get('folio')!)[0].toString()),
     ).toContain(phrase)
@@ -106,7 +107,7 @@ test('electronic grant matches the standalone Folio text-layer fixture', async (
         kind: 'description',
         id: 'description',
         attributes: {},
-        children: [{ kind: 'text', id: 'text', text: body, children: [] }],
+        children: [{ kind: 'text', id: 'text', text: body, attributes: {}, children: [] }],
       },
     ],
   }
@@ -119,7 +120,7 @@ test('electronic grant matches the standalone Folio text-layer fixture', async (
         status: {},
         errors: {},
         pdf: { href: base + 'pdf', sha256: createHash('sha256').update(pdf).digest('hex') },
-        text: { href: base + 'text', warnings: [] },
+        text: { href: base + 'text', version: 'fixture', warnings: [] },
       },
     }),
   )

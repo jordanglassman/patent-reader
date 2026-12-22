@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 // Hold a synthetic stream between two frames made from the offline fixture.
-async function stage(page: Page, result: 'same' | 'corrected' | 'failed' | 'mismatch') {
+async function stage(page: Page, result: 'same' | 'corrected' | 'failed' | 'mismatch', edition = 'US12500000B2') {
   await page.addInitScript((result) => {
     const original = window.fetch.bind(window)
     window.fetch = async (url, options) => {
@@ -11,7 +11,8 @@ async function stage(page: Page, result: 'same' | 'corrected' | 'failed' | 'mism
       const manifest = await response.json()
       const tree = await (await original(manifest.text.href)).json()
       const preview = {
-        title: 'Synthetic stream test',
+        title: manifest.metadata.title,
+        metadata: manifest.metadata,
         sha256: result === 'corrected' ? 'a'.repeat(64) : manifest.text.sha256,
       }
       if (result === 'corrected') tree.sections[0].attributes.title = 'Temporary heading'
@@ -31,15 +32,17 @@ async function stage(page: Page, result: 'same' | 'corrected' | 'failed' | 'mism
       return new Response(stream, { headers: { 'Content-Type': 'application/x-ndjson' } })
     }
   }, result)
-  await page.goto('/#US12500000B2')
-  await expect(page.locator('[data-early]')).toContainText('Synthetic stream test')
-  await expect(page.locator('.busy')).toContainText('Provisional text')
-  await expect(page.locator('article button, article a, .toggles')).toHaveCount(0)
+  await page.goto('/#' + edition)
+  await expect(page.locator('[data-early] .bibliography')).toBeVisible()
+  await expect(page.locator('.verification')).toContainText('before citing')
+  await expect(page.locator('article .reuse button:enabled, article a.source, .citedCopy button:enabled')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'PDF', exact: true })).toBeDisabled()
+  await expect(page.getByRole('region', { name: 'Drawings' })).toContainText('Preparing drawings')
 }
 
 test('read claims before PDF completion and keep the reading position', async ({ page }) => {
   await stage(page, 'same')
-  await page.getByTitle('Read the provisional claims').click()
+  await page.getByTitle('Go to the start of the claims').click()
   const claim = page.locator('article .claim').first()
   await expect(claim).toBeInViewport()
   await page.evaluate(() => window.dispatchEvent(new Event('finish-open')))
@@ -52,7 +55,7 @@ test('read claims before PDF completion and keep the reading position', async ({
 test('a changed text digest loads the verified revision', async ({ page }) => {
   await stage(page, 'corrected')
   await expect(page.locator('article')).toContainText('Temporary heading')
-  await page.getByTitle('Read the provisional claims').click()
+  await page.getByTitle('Go to the start of the claims').click()
   await page.evaluate(() => window.dispatchEvent(new Event('finish-open')))
   await expect(page.locator('.bar strong')).toHaveAttribute('title', 'US12500000B2')
   await expect(page.locator('article')).not.toContainText('Temporary heading')
@@ -89,7 +92,7 @@ async function offerPdf(page: Page, expired = false) {
         return response
       const manifest = await response.json()
       const tree = await (await original(manifest.text.href)).json()
-      const preview = { title: 'Synthetic PDF timing', sha256: manifest.text.sha256 }
+      const preview = { metadata: manifest.metadata, title: manifest.metadata.title, sha256: manifest.text.sha256 }
       const verifiedPdf = { edition: manifest.edition, sha256: manifest.pdf.sha256, ticket: 'x'.repeat(43) }
       const stream = new ReadableStream({
         start(controller) {
@@ -108,11 +111,11 @@ async function offerPdf(page: Page, expired = false) {
   })
   await page.goto('/#US12500000B2')
   const toggle = page.getByRole('button', { name: 'PDF', exact: true })
-  await expect(toggle).toHaveAttribute('title', /Read the verified PDF/)
+  await expect(toggle).toHaveAttribute('title', 'Show the PDF pane')
   await toggle.press('Enter')
-  await expect(toggle).toHaveAttribute('title', /Hide the verified PDF/)
+  await expect(toggle).toHaveAttribute('title', 'Hide the PDF pane')
   await expect(page.locator('[data-early]')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Drawings', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Drawings', exact: true })).toHaveAttribute('aria-pressed', 'true')
   return requests
 }
 
@@ -125,10 +128,13 @@ test('verified PDF retains page, zoom and worker during publication', async ({ p
   await expect(input).toHaveValue('4')
   await page.locator('.pdfViewer').getByTitle('Zoom in').click()
   await expect(page.locator('.pdfViewer .percent')).toHaveText('125%')
+  const pane = page.getByRole('region', { name: 'PDF', exact: true })
+  const before = await pane.boundingBox()
   await page.evaluate(() => window.dispatchEvent(new Event('finish-open')))
   await expect(page.locator('.bar strong')).toHaveAttribute('title', 'US12500000B2')
   await expect(input).toHaveValue('4')
   await expect(page.locator('.pdfViewer .percent')).toHaveText('125%')
+  expect(await pane.boundingBox()).toEqual(before)
   expect(requests).toEqual(['/v1/opening-pdf'])
   expect(page.url()).not.toContain('xxx')
 })
@@ -148,3 +154,31 @@ test('a different final PDF discards the open viewer', async ({ page }) => {
   await expect(page.getByText(/Document processing was interrupted/)).toBeVisible()
   await expect(page.locator('.pdfViewer')).toHaveCount(0)
 })
+
+
+async function geometry(page: Page) {
+  return page.evaluate(() => {
+    return ['.bar', 'main', '.pane[aria-label="Text"]', '.tabs', '.reading', 'article h1',
+      '.bibliography', 'article section', 'article .copyRow', '.tabs .citedCopy', '.pane[aria-label="Drawings"]'].map((selector) => {
+      const { x, y, width, height } = document.querySelector(selector)!.getBoundingClientRect()
+      return [selector, x, y, width, height]
+    })
+  })
+}
+
+for (const edition of ['US12500000B2', 'US20040000001A1']) {
+  for (const width of [1440, 390]) {
+    test('stable opening geometry ' + edition + ' at ' + width, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await stage(page, 'same', edition)
+      await page.evaluate(() => document.fonts.ready)
+      const original = await page.locator('article').elementHandle()
+      const before = await geometry(page)
+      await page.evaluate(() => window.dispatchEvent(new Event('finish-open')))
+      await expect(page.locator('[data-early]')).toHaveCount(0)
+      await expect(page.locator('.bar strong')).toHaveAttribute('title', edition)
+      expect(await original!.evaluate((node) => node === document.querySelector('article'))).toBe(true)
+      expect(await geometry(page)).toEqual(before)
+    })
+  }
+}

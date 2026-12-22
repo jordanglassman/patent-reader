@@ -93,3 +93,5 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 - **Private opens waited for text before requesting the PDF.** Overlap both anonymous requests on a cold open. Check that text can arrive while the PDF is pending, each fetch uses its own allowance, and the shared cache stays empty. See [private tests](test_private.py).
 
 - **A rejected open could download a PDF with the last available retrieval.** Reserve both retrievals together. Verify immediate HTTP 429 with Retry-After, zero upstream calls, and continued cached access in [hosted tests](test_odp_hosted.py).
+
+- **Opening a new document used to replace a full-width preview with a split reader.** Keep one workspace, show verification beside the document number and fill the drawings pane in place. Compare the article, toolbar and pane positions before and after verification on desktop and mobile in the [progressive opening tests](web/tests/progressive.spec.ts).

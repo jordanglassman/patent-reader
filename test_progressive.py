@@ -40,6 +40,7 @@ def test_first_frame_precedes_pdf_and_cache_publication(reader):
         final = json.loads(await anext(frames))['manifest']
         assert final['complete']
         assert first['preview']['sha256'] == final['text']['sha256']
+        assert first['preview']['metadata'] == final['metadata']
         assert json.loads(reader.cache.read(final['text']['sha256'])) == first['tree']
         with pytest.raises(StopAsyncIteration):
             await anext(frames)

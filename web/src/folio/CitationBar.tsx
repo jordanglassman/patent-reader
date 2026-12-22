@@ -16,12 +16,13 @@ type Props = {
   revealText: () => void
   guide: boolean
   setGuide: (value: boolean) => void
-  doc: Manifest
+  doc?: Manifest
   pdf?: PDFDocumentProxy | null
   show: (marks: Mark[], openPdf?: boolean) => void
 }
 export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, revealText }: Props) {
   const link = useContext(ReaderLink)
+  const pendingTip = doc ? undefined : 'Citation tools will be available after verification'
   const [manual, setManual] = useState('')
   const [autoOpenPdf, setAutoOpenPdf] = useState(false)
   const [status, setStatus] = useState('Checking printed lines…')
@@ -68,7 +69,7 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
   })
   useEffect(() => {
     if (pdf === null && link?.pending()) link.pin('')
-    if (!pdf) return
+    if (!pdf || !doc) return
     const controller = new AbortController()
     loadIndex(doc, pdf, controller.signal)
       .then((data) => {
@@ -185,32 +186,33 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
           aria-label="Column and line"
           disabled={!index}
           placeholder="3:45–47 or col. 3, ll. 45–47"
-          title="Paste one range, e.g. col. 4, l. 12 through col. 5, l. 7 or 4:12–5:7"
+          title={pendingTip ?? 'Paste one range, e.g. col. 4, l. 12 through col. 5, l. 7 or 4:12–5:7'}
           onFocus={(e) => e.currentTarget.select()}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <button title="Select the passage at this column and line" type="submit" disabled={!index}>
+        <button title={pendingTip ?? 'Select the passage at this column and line'} type="submit" disabled={!index}>
           Go
         </button>
       </form>
       <label
         className="guideToggle"
-        title="Show approximate positions of mapped PDF columns and lines, e.g. 3:45"
+        title={pendingTip ?? 'Show approximate positions of mapped PDF columns and lines, e.g. 3:45'}
       >
         <input
           type="checkbox"
-          title="Show approximate printed line positions in the margin"
+          title={pendingTip ?? 'Show approximate printed line positions in the margin'}
           checked={guide}
           disabled={!index}
           onChange={(e) => setGuide(e.target.checked)}
         />
         Margin labels
       </label>
-      <label className="guideToggle" title="Open the PDF on successful citation lookups">
+      <label className="guideToggle" title={pendingTip ?? 'Open the PDF on successful citation lookups'}>
         <input
           type="checkbox"
-          title="Open the PDF on successful citation lookups"
+          title={pendingTip ?? 'Open the PDF on successful citation lookups'}
+          disabled={!doc}
           checked={autoOpenPdf}
           onChange={(e) => setAutoOpenPdf(e.target.checked)}
         />
@@ -277,7 +279,7 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
       )}
       <span aria-live="polite">{note}</span>
       <span className="coverage">
-        {coverage ? (
+        {!doc ? 'Waiting for verification…' : coverage ? (
           <>
             {coverage.count.toLocaleString()} matched
             {' · '}

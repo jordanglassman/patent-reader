@@ -22,7 +22,7 @@ import { IssueBanner, Offline } from './IssueBanner'
 import { documentIssue, safeIdentifier, type Issue } from './issues'
 import { RequestFailure, read, openDocument, type EarlyText, type Manifest, type DocumentTree } from './model'
 import { EditionTools, formattedNumber } from './EditionTools'
-import { TextPane, ReadingPreview, readingPosition } from './TextPane'
+import { TextPane, readingPosition } from './TextPane'
 import { FigureContext, useFigures, type Target } from './figures'
 import { Drawings } from './Drawings'
 import { Pages } from './Pages'
@@ -38,14 +38,18 @@ const DocumentPages = memo(Pages)
 const names = ['Text', 'Drawings', 'PDF']
 const icons = [FileText, Images, File]
 function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; early?: EarlyText }) {
-  const link = useMemo(() => privateMode || !doc ? null : readerLink(doc.edition), [doc?.edition])
-  const [showEarlyPdf, setShowEarlyPdf] = useState(false)
+  const edition = early?.tree.edition ?? doc!.edition
+  const pending = !!early
+  const layout = useMemo(
+    () => privateMode || (pending && linkedEdition() !== edition) ? null : readerLink(edition),
+    [edition, pending],
+  )
+  const link = early ? null : layout
   const [selection, setVisible] = useState<number[]>()
   const defaults = useMemo(() => {
-    if (!doc) return showEarlyPdf ? [0, 2] : [0]
-    if (showEarlyPdf) return doc.drawings?.sheets.length ? [0, 1, 2] : [0, 2]
-    if (link?.visible.length) return link.visible
-    if (link?.initial.page) return link.initial.drawing ? [0, 1, 2] : [0, 2]
+    if (layout?.visible.length) return layout.visible
+    if (layout?.initial.page) return layout.initial.drawing ? [0, 1, 2] : [0, 2]
+    if (!doc) return [0, 1]
     if (!tree && (doc.pdf || doc.preview)) return [2]
     if (
       doc.preview ||
@@ -54,7 +58,7 @@ function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; 
       return [0, 2]
     if (!doc.pdf && !doc.drawings?.sheets.length) return [0]
     return [0, 1]
-  }, [doc, link, showEarlyPdf, tree])
+  }, [doc, layout, tree])
   const visible = selection ?? defaults
   useEffect(() => link?.update({}, visible), [link, visible])
   const supportsCitations = tree && doc?.pdf && /^US\d+(?:A|B[12])$/.test(doc.edition)
@@ -98,16 +102,19 @@ function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; 
   }
   return (
     <ReaderLink.Provider value={link}>
-      {doc ? <div className="bar">
-        <EditionTools edition={doc.edition} />
-        <span className="short">{doc.metadata?.title}</span>
+      <div className="bar">
+        <EditionTools edition={edition} pending={pending} />
+        <span className="short">{early?.preview.title ?? doc?.metadata?.title}</span>
         <div className="toggles">
           {names.map((name, i) => {
             const Icon = icons[i]
+            const pendingPdf = i === 2 && early && !early.verifiedPdf
             return (
               <button
                 key={name}
-                title={visible.includes(i)
+                disabled={!!pendingPdf}
+                title={pendingPdf ? 'The PDF will be available after verification'
+                  : visible.includes(i)
                   ? visible.length === 1 ? 'Keep at least one pane open' : 'Hide the ' + name + ' pane'
                   : 'Show the ' + name + ' pane'}
                 aria-pressed={visible.includes(i)} onClick={() => toggle(i)}>
@@ -117,20 +124,12 @@ function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; 
             )
           })}
         </div>
-      </div> : early?.verifiedPdf ? (
-        <div className="bar">
-          <span className="short">Verified PDF · {early.tree.edition}</span>
-          <div className="toggles">
-            <button type="button" aria-pressed={showEarlyPdf}
-              title={showEarlyPdf ? 'Hide the verified PDF pane' : 'Read the verified PDF while drawings finish'}
-              onClick={() => setShowEarlyPdf(!showEarlyPdf)}><File />PDF</button>
-          </div>
-        </div>
-      ) : null}
+      </div>
       {link?.invalidCitation && <span className="previewLabel" role="alert">Invalid citation link. Check the column and line range.</span>}
       {link?.requested && !supportsCitations && <span className="previewLabel" role="alert">Printed citations are unavailable for this edition.</span>}
-      {doc && supportsCitations && (
+      {(supportsCitations || (early && /^US\d+(?:A|B[12])$/.test(edition))) && (
         <Citations
+          key={early ? 'pending' : 'ready'}
           doc={doc}
           pdf={pdf}
           show={show}
@@ -161,14 +160,19 @@ function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; 
                   <Icon />
                   {name}
                 </div>
-                {early && i === 0 ? <ReadingPreview {...early} /> : doc && i === 0 ? (
+                {i === 0 ? (
                   <FigureContext.Provider value={figureLinks}>
-                    <DocumentText doc={doc} tree={tree} index={index} guide={guide ? index : undefined} />
+                    <DocumentText doc={doc} tree={early?.tree ?? tree} early={early} index={index} guide={guide ? index : undefined} />
                   </FigureContext.Provider>
+                ) : early && (i === 1 || !early.verifiedPdf) ? (
+                  <div className="pendingPane" role="status">
+                    <Icon aria-hidden="true" />
+                    {i === 1 ? 'Preparing drawings…' : 'Checking PDF…'}
+                  </div>
                 ) : i === 1 ? (
                   doc && <Drawings doc={doc} figures={figures} request={request} />
                 ) : (
-                  i === 2 && (doc || early?.verifiedPdf) && <DocumentPages doc={doc} offer={early?.verifiedPdf} marks={marks} onReady={setPdf} />
+                  <DocumentPages doc={doc} offer={early?.verifiedPdf} marks={marks} onReady={setPdf} />
                 )}
               </div>
               {shown && visible.at(-1) !== i && (
@@ -525,11 +529,9 @@ function App() {
         <Appearance />
       </header>
       {storageWarning && <p role="alert">Browser storage unavailable. Previous reading history could not be cleared.</p>}
-      {busy && (
-        <div role="status" className="busy">
-          {early?.verifiedPdf ? 'Provisional text · PDF verified. Preparing drawings and checking text. Wait before citing.'
-            : early ? 'Provisional text · Checking the PDF and preparing drawings. Wait for verification before citing.'
-            : waiting ? 'Still opening the document. Processing may be queued…' : 'Opening document…'}
+      {busy && !early && (
+        <div role="status" className="openingStatus">
+          {waiting ? 'Still opening the document. Processing may be queued…' : 'Opening document…'}
         </div>
       )}
       {error && <IssueBanner issue={error} retry={retryOpen && !busy ? () => open(retryOpen.identifier, retryOpen.mode) : undefined} dismiss={() => setError(undefined)} />}

@@ -130,7 +130,7 @@ async function request(url: string, body?: object, signal?: AbortSignal, progres
 }
 
 export type VerifiedPdf = { edition: string; sha256: string; ticket: string }
-export type EarlyText = { verifiedPdf?: VerifiedPdf; tree: DocumentTree; preview: { title: string | null; sha256: string } }
+export type EarlyText = { verifiedPdf?: VerifiedPdf; tree: DocumentTree; preview: { title: string | null; sha256: string; metadata?: Manifest['metadata'] } }
 
 export async function openDocument(
   identifier: string,
