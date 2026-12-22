@@ -208,3 +208,30 @@ def test_saved_html_trigger_panel():
         total+=1
     assert total==100
     assert set(triggers)=={'US1A','US1000000A','US3000000A'}
+
+
+def test_drawing_upgrade_preserves_cached_xml_and_prior_revision(reader, monkeypatch):
+    from patent_reader import folio, reprocess, service
+
+    simulate(reader, failure(503))
+    with monkeypatch.context() as previous:
+        previous.setattr(service, 'DRAWING_VERSION', 'scanned-pages-1')
+        reader.open(ED)
+    old = reader.cache.find(ED)
+    assert 'xml' in old and 'html' not in old
+    reader.fetch = Mock(side_effect=AssertionError)
+    monkeypatch.setattr(reader.provider, 'resolve', Mock(side_effect=AssertionError))
+    monkeypatch.setattr(folio, 'scan_map', Mock())
+    assert reprocess.rebuild(reader, ED) == 'updated'
+    new = reader.cache.find(ED)
+    assert new['drawings']['version'].startswith(service.DRAWING_VERSION + ':')
+    assert new['drawings']['sheets'] == old['drawings']['sheets']
+    assert new['drawings']['warning'] == old['drawings']['warning']
+    for kind in ('metadata', 'xml', 'pdf', 'text'):
+        assert new[kind] == old[kind]
+    assert reader.cache.find(ED, old['revision']) == old
+    assert reader.intact(old) and reader.intact(new)
+    assert reader.open(ED, 'cached')['revision'] == new['revision']
+    assert reprocess.rebuild(reader, ED) == 'unchanged'
+    reader.fetch.assert_not_called()
+    reader.provider.resolve.assert_not_called()
