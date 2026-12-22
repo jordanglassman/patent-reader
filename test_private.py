@@ -122,3 +122,53 @@ def test_private_real_snapshot(tmp_path, monkeypatch):
     assert client.post(ROOT + '/end', headers=headers).status_code == 204
     assert snapshot(tmp_path) == before
     assert not list(scratch.iterdir())
+
+
+@pytest.mark.parametrize('is_private', [False, True])
+def test_cold_overlap_and_preview_order(reader, is_private):
+    from threading import Barrier, Event
+    from patent_reader import service
+    from test_api import synthetic
+
+    both_started = Barrier(2, timeout=5)
+    text_ready = Event()
+    events = []
+    charge = Mock()
+
+    def fetch(key, kind):
+        assert key == 'US1234567'
+        both_started.wait()
+        if kind == 'pdf':
+            assert text_ready.wait(5)
+        return synthetic(key, kind)
+
+    def show_text(metadata, payload):
+        events.append('text')
+        text_ready.set()
+
+    reader.fetch.side_effect = fetch
+    active = private.PrivateReader(reader) if is_private else reader
+    text = service.early_text.set(show_text)
+    pdf = service.early_pdf.set(lambda edition, digest, data: events.append(edition))
+    try:
+        doc = active.open('1234567', before_fetch=charge)
+    finally:
+        service.early_pdf.reset(pdf)
+        service.early_text.reset(text)
+    assert doc['complete'] and events == ['text', 'US1234567B2']
+    assert charge.call_count == reader.fetch.call_count == 2
+    if is_private:
+        assert not reader.cache.editions()
+    else:
+        assert active.open('1234567', before_fetch=charge) == doc
+        assert charge.call_count == reader.fetch.call_count == 2
+
+
+def test_concurrent_limit(reader):
+    from patent_reader.traffic import Limited, Window
+
+    limit = Window(60, 1)
+    with pytest.raises(Limited):
+        private.PrivateReader(reader).open('1234567', before_fetch=lambda: limit.take('browser'))
+    assert reader.fetch.call_count == 1
+    assert not reader.cache.editions()

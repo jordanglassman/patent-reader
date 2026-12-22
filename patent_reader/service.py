@@ -1,5 +1,6 @@
 """Resolve one edition, recover its artifacts independently and publish atomically."""
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from contextvars import ContextVar
 from copy import deepcopy
@@ -63,7 +64,8 @@ early_text: ContextVar[Callable[[dict, bytes], None] | None] = ContextVar('early
 
 class Reader:
     def __init__(self, cache: Cache, fetch: Callable = sources.download, offline: bool = False,
-                 *, allow_preview: bool = True):
+                 *, allow_preview: bool = True, parallel_fetch: bool = True):
+        self.parallel_fetch = parallel_fetch
         self.allow_preview = allow_preview
         self.cache = cache
         self.fetch = fetch
@@ -82,7 +84,7 @@ class Reader:
 
     def _open(self, key: str, mode: str, check_only: bool = False,
               before_fetch: Callable[[], None] | None = None) -> dict:
-        with self.cache.guard():
+        with self.cache.guard(), ExitStack() as downloads:
             old = self.cache.find(key)
             if not old and (self.offline or mode == 'cached'):
                 raise LookupError('Edition is not cached')
@@ -98,6 +100,14 @@ class Reader:
             provisional = None
             online = not self.offline and mode != 'cached'
             edition = record.get('edition')
+            # The public PDF URL depends only on the number. Check its edition
+            # against the resolved HTML on this thread before publishing anything.
+            pending_pdf = None
+            if online and not old and not check_only and self.parallel_fetch:
+                if before_fetch:
+                    before_fetch()
+                pool = downloads.enter_context(ThreadPoolExecutor(max_workers=1))
+                pending_pdf = pool.submit(self.fetch, key, 'pdf')
             for kind in ('html', 'pdf'):
                 ref = record.get(kind)
                 data = self.cache.read(ref['sha256']) if ref else None
@@ -109,11 +119,12 @@ class Reader:
                 if online and ((data is None and not preview_cached) or mode == 'refresh' or retry_text):
                     if check_only:
                         raise NeedsProcessing
-                    if before_fetch:
+                    pending = pending_pdf if kind == 'pdf' else None
+                    if before_fetch and pending is None:
                         before_fetch()
                     try:
                         contacted_source = True
-                        result = self.fetch(edition or key, kind)
+                        result = pending.result() if pending is not None else self.fetch(edition or key, kind)
                         if kind == 'html':
                             resolved, metadata = sources.inspect_html(result.data, edition or key)
                         else:

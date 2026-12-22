@@ -90,14 +90,22 @@ def test_input_boundaries(reader):
     reader.fetch.assert_not_called()
 
 
+def only_artifact(available, download):
+    def fetch(key, kind):
+        if kind != available:
+            raise OSError
+        return download
+    return fetch
+
+
 def test_unresolved_and_partial(reader):
     reader.fetch.side_effect = OSError
     api = LocalClient(reader)
     assert request(api, '1234567').status_code == 502
-    reader.fetch.side_effect = [synthetic('1234567', 'html'), OSError()]
+    reader.fetch.side_effect = only_artifact('html', synthetic('1234567', 'html'))
     # No matching HTML identity and no PDF.
     assert request(api, '1234567').status_code == 502
-    reader.fetch.side_effect = [synthetic('US1234567', 'html'), OSError()]
+    reader.fetch.side_effect = only_artifact('html', synthetic('US1234567', 'html'))
     result = request(api, '1234567').json()
     assert not result['complete'] and result['status']['pdf'] == 'missing'
     reader.fetch.side_effect = synthetic
@@ -106,7 +114,7 @@ def test_unresolved_and_partial(reader):
 
 
 def test_pdf_only(reader):
-    reader.fetch.side_effect = [OSError(), synthetic('US1234567', 'pdf')]
+    reader.fetch.side_effect = only_artifact('pdf', synthetic('US1234567', 'pdf'))
     result = reader.open('1234567')
     assert result['status']['pdf'] == 'ready' and result['status']['text'] == 'missing'
     assert 'text' not in result and not result['complete']

@@ -169,7 +169,7 @@ class FallbackReader(XmlReader):
             return received
 
         try:
-            errors = Reader(stage, fetch, allow_preview=old is None).open(key)['errors']
+            errors = Reader(stage, fetch, allow_preview=old is None, parallel_fetch=False).open(key)['errors']
         except Unresolved as exc:
             errors = exc.args[0]
         record = stage.find(key)
