@@ -239,6 +239,31 @@ class Controls:
                     self._before_fetch = None
 
 
+def _systemd_acl(fd: int, info: os.stat_result) -> bool:
+    """Accept only systemd's read-only root + named service user ACL on Linux."""
+    import stat
+    import struct
+    import sys
+
+    uid = os.geteuid()
+    if (sys.platform != 'linux' or uid == 0 or info.st_uid != 0
+            or stat.S_IMODE(info.st_mode) != 0o440
+            or not os.fstatvfs(fd).f_flag & os.ST_RDONLY):
+        return False
+    # Linux POSIX ACL v2. The group mode bits are the mask, not a group grant.
+    # Reject any additional named users/groups, other permissions or unknown ABI.
+    unset = 0xffffffff
+    entries = (
+        (0x01, 4, unset),  # owner
+        (0x02, 4, uid),    # named service account
+        (0x04, 0, unset),  # owning group
+        (0x10, 4, unset),  # mask
+        (0x20, 0, unset),  # other
+    )
+    expected = struct.pack('<I', 2) + b''.join(struct.pack('<HHI', *entry) for entry in entries)
+    return os.getxattr(fd, 'system.posix_acl_access') == expected
+
+
 def service_key() -> str | None:
     """Read only the named, private service credential. Never accept raw environment keys."""
     import stat
@@ -251,7 +276,7 @@ def service_key() -> str | None:
         with os.fdopen(fd, 'rb') as f:
             info = os.fstat(fd)
             if (not stat.S_ISREG(info.st_mode) or info.st_uid not in (0, os.geteuid())
-                    or info.st_mode & 0o077 or info.st_size > 258):
+                    or info.st_size > 258 or (info.st_mode & 0o077 and not _systemd_acl(fd, info))):
                 return None
             key = f.read(259).decode('ascii').removesuffix('\n')
             return key if 12 <= len(key) <= 256 and all('!' <= c <= '~' for c in key) else None

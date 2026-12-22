@@ -105,3 +105,30 @@ def test_credential_and_factory(tmp_path, monkeypatch):
     path.rename(tmp_path/'other')
     path.symlink_to(tmp_path/'other')
     assert service_key() is None
+
+
+def test_systemd_credential_acl(tmp_path, monkeypatch):
+    """Synthetic Linux xattrs matching the systemd 255 isolated boot."""
+    import os
+    import sys
+    import struct
+    from types import SimpleNamespace
+    from patent_reader.odp_controls import _systemd_acl
+
+    info = SimpleNamespace(st_uid=0, st_mode=0o100440)
+    monkeypatch.setattr(sys, 'platform', 'linux')
+    monkeypatch.setattr(os, 'geteuid', lambda: 996)
+    monkeypatch.setattr(os, 'fstatvfs', lambda fd: SimpleNamespace(f_flag=os.ST_RDONLY))
+    def acl(uid=996, group=0):
+        return struct.pack('<I', 2) + b''.join(struct.pack('<HHI', tag, perm, who)
+            for tag, perm, who in [(1, 4, 0xffffffff), (2, 4, uid), (4, group, 0xffffffff),
+                                   (16, 4, 0xffffffff), (32, 0, 0xffffffff)])
+    for invalid in (b'', acl(999), acl(group=4), acl()[:-1], acl()+b'extra'):
+        monkeypatch.setattr(os, 'getxattr', lambda fd, name: invalid, raising=False)
+        assert not _systemd_acl(17, info)
+    monkeypatch.setattr(os, 'getxattr', lambda fd, name: acl(), raising=False)
+    assert _systemd_acl(17, info)
+    assert not _systemd_acl(17, SimpleNamespace(st_uid=996, st_mode=0o100440))
+    assert not _systemd_acl(17, SimpleNamespace(st_uid=0, st_mode=0o100444))
+    monkeypatch.setattr(os, 'fstatvfs', lambda fd: SimpleNamespace(f_flag=0))
+    assert not _systemd_acl(17, info)
