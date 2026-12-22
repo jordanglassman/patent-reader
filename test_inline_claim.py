@@ -6,7 +6,7 @@ import pytest
 
 from patent_reader import google_html, reprocess
 from patent_reader.cache import Cache, digest
-from patent_reader.service import Reader
+from patent_reader.service import DRAWING_VERSION, Reader
 
 EDITION = 'US20260386463A1'
 REVISION = '37dd0afc50e6e10f0849c6435127fa478d47be1a039cee31c6e4932ee14a826d'
@@ -62,7 +62,11 @@ def test_saved_inline_claim(tmp_path: Path) -> None:
     new = cache.find(EDITION)
     assert new['text']['warnings'] == ['inline_claim_boundary']
     assert cache.read(new['text']['sha256']) == doc.serialize().encode()
-    assert all(new[k] == record[k] for k in ('metadata', 'html', 'pdf', 'drawings'))
+    assert all(new[k] == record[k] for k in ('metadata', 'html', 'pdf'))
+    # Only the processor prefix changes on this pinned drawing revision.
+    previous, signature = record['drawings']['version'].split(':', 1)
+    assert previous == 'scanned-pages-1'
+    assert new['drawings'] == dict(record['drawings'], version=f'{DRAWING_VERSION}:{signature}')
     assert cache.find(EDITION, REVISION) == record
     assert reprocess.rebuild(reader, EDITION) == 'unchanged'
     reader.fetch.assert_not_called()
