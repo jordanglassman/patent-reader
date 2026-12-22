@@ -1,5 +1,7 @@
 """Extract original bilevel page images from the M1 USPTO PDF collection."""
 import argparse
+from contextlib import ExitStack
+from dataclasses import dataclass
 import hashlib
 import json
 import subprocess
@@ -19,7 +21,16 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def extract(pdf, dest, *, verify_single=None, verify_absent=None):
+@dataclass
+class SharedScans:
+    """A single processing pass owns these temporary, page-numbered images."""
+    lifetime: ExitStack
+    sha256: str = ''
+    inventory: bytes = b''
+    paths: tuple[Path, ...] = ()
+
+
+def extract(pdf, dest, *, verify_single=None, verify_absent=None, shared: SharedScans | None = None):
     info = subprocess.check_output(['pdfinfo', str(pdf)], timeout=15).decode()
     fields = dict(line.split(':', 1) for line in info.splitlines() if ':' in line)
     count = int(fields['Pages'])
@@ -33,12 +44,20 @@ def extract(pdf, dest, *, verify_single=None, verify_absent=None):
         for i, r in enumerate(rows, 1)
     ):
         raise UnsupportedDrawingLayout('Expected one portrait bilevel scan per page')
-    with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run(['pdfimages', str(pdf), str(Path(tmp)/'scan')], check=True, timeout=120)
+    with ExitStack() as local:
+        tmp = local.enter_context(tempfile.TemporaryDirectory())
+        numbering = ['-p'] if shared else []
+        subprocess.run(['pdfimages', *numbering, str(pdf), str(Path(tmp)/'scan')], check=True, timeout=120)
         scans = sorted(Path(tmp).glob('scan-*.pbm'))
         if len(scans) != count:
             raise ValueError('Incomplete image extraction')
-        return inspect_scans(scans, pdf, dest, verify_single=verify_single, verify_absent=verify_absent)
+        result = inspect_scans(scans, pdf, dest, verify_single=verify_single, verify_absent=verify_absent)
+        if shared:
+            shared.lifetime.enter_context(local.pop_all())
+            shared.sha256 = result['pdf_sha256']
+            shared.inventory = listing
+            shared.paths = tuple(scans)
+        return result
 
 
 def batch_headers(bands):

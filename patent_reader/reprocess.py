@@ -94,12 +94,10 @@ def rebuild(reader: service.Reader, edition: str) -> str:
             if pdf is not None and previous_date and metadata.get('publication_date') != previous_date:
                 return 'review'
             record['metadata'] = metadata
-            reader._text(record, edition, html)
-        if pdf is not None:
-            errors = {}
-            reader._drawings(record, edition, pdf, 'cached', errors)
-            if errors:
-                return 'failed'
+        errors = {}
+        reader._process(record, edition, html, pdf, 'cached', errors)
+        if errors:
+            return 'failed'
         states = reader.status(record)
         if any(state in ('ready', 'confirmed_absent') and states[k] not in ('ready', 'confirmed_absent')
                for k, state in reader.status(old).items()):

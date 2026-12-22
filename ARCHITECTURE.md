@@ -237,3 +237,25 @@ The processor reuses the provisional normalization only if its edition and text 
 December 22 local replay on the drawing optimization used five saved HTML/PDF pairs supplied from memory. First server frames took 46–209 ms and the final manifests took 1.27–5.08 seconds. All five final text digests matched saved references. US20260100000A1 needed different final text. The pilot reader made zero ODP requests.
 
 Direct headless Chrome on loopback measured form submission through two animation frames after the first claim entered the DOM. US12500000B2 took 141 ms for provisional text and 2,810 ms for the final workspace. US20040000001A1 took 511 and 3,295 ms. US20260100000A1 took 266 and 10,819 ms. These are single runs excluding upstream latency, proxy buffering and subsequent PDF rendering. A separate run with Playwright request interception and a different harness took 4.60–8.36 seconds for provisional text. Timing is sensitive to the harness and machine load. Verify the first frame reaches a browser through the staging proxy while the PDF is delayed before deployment.
+
+### Reuse PDF scans within one open
+
+The reader and offline rebuild share a processing scope. For A1 and A9 applications with HTML, PDF and the digit font, the drawing extractor retains the page-numbered Poppler files and image inventory until text processing finishes. An exit stack removes them on success or exception. This extends the lifetime of temporary disk usage without adding persistent cache entries or keeping decoded pages in memory.
+
+Printed paragraph verification checks the PDF digest, dimensions, page order, rotation, boxes, resolution and complete label sequence independently. Missing or damaged scans allow standalone extraction. Unsupported geometry leaves labels provisional. A cache hit needs no shared files.
+
+During XML fallback, verify the PDF again against the exact edition and XML date. Only reuse matching, intact, warning-free drawing sheets from the same request. Skip empty results and HTML-dependent unnumbered sheets. Preserve publication gating and normal drawing version checks. Output formats and algorithm versions stay unchanged. The offline upgrade signature still detects the service code change.
+
+#### Local replay against 28034c8
+
+Two fresh-cache runs per checkout in opposite order used the progressive pilot reader, saved digest-checked HTML and full PDFs, an offline provider stub and one OpenMP/OpenBLAS thread. The first comparison overlapped other tests. Times are summed seconds to final manifest, excluding network and browser work.
+
+| Sample | Baseline first | Candidate second | Candidate first | Baseline second |
+| --- | ---: | ---: | ---: | ---: |
+| Eight applications needing printed checks | 86.734 | 75.086 | 73.683 | 77.211 |
+| Four controls | 19.106 | 23.112 | 19.577 | 15.989 |
+| All twelve | 105.840 | 98.198 | 93.260 | 93.200 |
+
+The eight 2026 US A1 publications (0100000, 0366358, 0370164, 0384463, 0383835, 0385981, 0380870, 0382349) used eight extraction processes instead of 26 and eight image inventories instead of 16 per run. Controls US12500000B2, US20010000001A1, US20040000001A1 and US20260380856A1 kept the same counts. All saved records, previews, final manifests and 146 sheet hashes matched. Warm reopens launched no pdfimages processes. Mean preview latency rose from 241 to 312 ms across both runs. The changes apply after preview emission. Treat slower control and preview timings as unresolved variance and recheck in isolated Linux staging before rollout.
+
+A separate offline Google failure with saved US12500000B2 XML and PDF reduced drawing extractions from two to one and elapsed time from 9.724 to 5.226 seconds. The final manifest matched. This single sample excludes provider latency.

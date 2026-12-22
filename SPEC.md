@@ -94,3 +94,7 @@ In an explicitly enabled online pilot, use Google first. Allow only the administ
 ### Persistent pilot authorization
 
 In the [automatic hosted mode](ODP-AUTOMATIC.md), persist the administrator choice and temporary provider cooldowns across worker and host restarts. Require an explicit initial conversion. Keep UTC and browser limits, discard pending fallback publications on emergency stop and protect private reads. A credential fault must leave Google usable. Require fresh operator action after credential rejection.
+
+### PDF processing on first open
+
+Reuse one extraction for drawings and printed paragraph checks when the same verified scan supports both. Preserve independent checks of page geometry, numbering and edition. Discard temporary pages after processing. Reuse of drawings across providers requires a fresh PDF identity and date check against the XML and the same PDF digest. Preserve the full PDF, warnings and revision semantics.

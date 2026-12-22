@@ -11,6 +11,8 @@ from tempfile import TemporaryDirectory
 import numpy as np
 from PIL import Image
 
+from drawings import SharedScans
+
 from .folio_headers import HEADER_FONT, _mask, digit
 from .model import Document
 
@@ -70,13 +72,13 @@ def page_labels(image: Image.Image) -> list[str]:
     return labels
 
 
-def scan(pdf: Path) -> list[tuple[int, str]]:
+def scan(pdf: Path, *, shared: SharedScans | None = None) -> list[tuple[int, str]]:
     """Use only one full-size, unrotated bilevel image per page."""
     def output(*args: str) -> str:
         return subprocess.run([*args, str(pdf)], capture_output=True, timeout=30,
                               check=True).stdout.decode(errors='replace')
     info = output('pdfinfo', '-box', '-f', '1', '-l', '999999')
-    inventory = output('pdfimages', '-list')
+    inventory = (shared.inventory.decode(errors='replace') if shared else output('pdfimages', '-list'))
     pages = [line.split() for line in inventory.splitlines()[2:] if line.strip()]
     count = re.search(r'^Pages:\s+(\d+)', info, re.M)
     if not count or not 2 <= len(pages) <= 500 or len(pages) != int(count[1]):
@@ -90,7 +92,22 @@ def scan(pdf: Path) -> list[tuple[int, str]]:
         for kind in ('MediaBox', 'CropBox'):
             if not re.search(rf'^Page\s+{page} {kind}:\s+0\.00\s+0\.00\s+{row[3]}\.00\s+{row[4]}\.00\s*$', info, re.M):
                 return []
-    readings = []
+    readings: list[tuple[int, str]] = []
+    if shared:
+        # Keep all page-box, rotation and resolution checks above. A sorted
+        # list alone is insufficient evidence of the printed page number.
+        if len(shared.paths) != len(pages):
+            raise ValueError('Incomplete shared PDF scans')
+        for page, (path, row) in enumerate(zip(shared.paths, pages, strict=True), 1):
+            match = re.fullmatch(r'scan-(\d+)-\d+\.pbm', path.name)
+            if not match or int(match[1]) != page:
+                raise ValueError('Shared PDF page order mismatch')
+            with Image.open(path) as image:
+                if image.mode != '1' or image.size != (int(row[3]), int(row[4])):
+                    raise ValueError('Shared PDF image layout mismatch')
+                if page > 1:
+                    readings.extend((page, label) for label in page_labels(image))
+        return readings
     with TemporaryDirectory() as folder:
         for start in range(2, len(pages)+1, 16):
             end = min(start+15, len(pages))

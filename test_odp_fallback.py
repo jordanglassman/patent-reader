@@ -159,7 +159,10 @@ def test_saved_grant_during_block(tmp_path):
             raise failure(403)
         return sources.Download(sample.pdf(),'https://example.invalid/','fixture')
     instance.fetch=Mock(side_effect=fetch)
-    record=instance.open('12,500,000')
+    from unittest.mock import patch
+    with patch.object(sources, 'sheets', wraps=sources.sheets) as extract:
+        record=instance.open('12,500,000')
+    extract.assert_called_once()
     assert record['complete'] and record['edition']==sample.edition
     assert record['pdf']['sha256']==sample.pdf_digest and record['xml']['sha256']==sample.xml_digest
     assert instance.cache.read(record['text']['sha256']).decode()==sample.document().serialize()
@@ -235,3 +238,36 @@ def test_drawing_upgrade_preserves_cached_xml_and_prior_revision(reader, monkeyp
     assert reprocess.rebuild(reader, ED) == 'unchanged'
     reader.fetch.assert_not_called()
     reader.provider.resolve.assert_not_called()
+
+
+def test_synthetic_xml_reuses_drawings_only_after_date_verification(reader, monkeypatch):
+    simulate(reader, failure(404))
+    verify = Mock(wraps=sources.verify_pdf)
+    extract = Mock(wraps=sources.sheets)
+    monkeypatch.setattr(sources, 'verify_pdf', verify)
+    monkeypatch.setattr(sources, 'sheets', extract)
+    doc = reader.open(ED)
+    assert 'xml' in doc and doc['complete']
+    assert verify.call_count == 2 and verify.call_args.args[-1] == '2020-01-02'
+    extract.assert_called_once()
+    assert reader.cache.read(doc['drawings']['sheets'][0]['sha256']) == b'x'
+
+
+def test_synthetic_rejected_pdf_cannot_reuse_primary_drawings(reader, monkeypatch):
+    simulate(reader, failure(404))
+    monkeypatch.setattr(sources, 'verify_pdf', Mock(side_effect=[ED, sources.ConflictingEdition()]))
+    doc = reader.open(ED)
+    assert 'xml' in doc and 'pdf' not in doc and 'drawings' not in doc
+    assert doc['errors']['pdf'] == 'ConflictingEdition'
+
+
+def test_synthetic_unnumbered_html_evidence_does_not_cross_to_xml(reader, monkeypatch):
+    simulate(reader, synthetic(ED, 'html').data.split(b'<section itemprop="claims"')[0])
+    extract = Mock(side_effect=[
+        ([dict(data=b'primary', page=2, printed=None)], '', False),
+        ([], 'Review', False),
+    ])
+    monkeypatch.setattr(sources, 'sheets', extract)
+    doc = reader.open(ED)
+    assert 'xml' in doc and not doc['drawings']['sheets']
+    assert extract.call_count == 2

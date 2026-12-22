@@ -1,5 +1,6 @@
 """Resolve one edition, recover its artifacts independently and publish atomically."""
 from collections.abc import Callable
+from contextlib import ExitStack
 from contextvars import ContextVar
 from copy import deepcopy
 import json
@@ -92,6 +93,7 @@ class Reader:
                 record.pop('pdf_issue', None)
             contacted_source = False
             html_data = None
+            pdf_data = None
             provisional = None
             online = not self.offline and mode != 'cached'
             edition = record.get('edition')
@@ -162,11 +164,10 @@ class Reader:
                             raise NeedsProcessing
                         _, record['metadata'] = sources.inspect_html(data, edition or key)
                 else:
-                    self._drawings(record, edition, data, mode, errors, check_only)
+                    pdf_data = data
             if not edition:
                 raise Unresolved(errors)
-            if html_data is not None:
-                self._text(record, edition, html_data, check_only, provisional)
+            self._process(record, edition, html_data, pdf_data, mode, errors, check_only, provisional)
             record.update(edition=edition, number=sources.number(edition))
             status = self.status(record)
             # Never displace a usable revision with a degraded refresh.
@@ -190,8 +191,21 @@ class Reader:
         refs.extend(record.get('drawings', {}).get('sheets', []))
         return all(self.cache.read(ref['sha256']) is not None for ref in refs)
 
+    def _process(self, record: dict, edition: str, html: bytes | None, pdf: bytes | None,
+                 mode: str, errors: dict, check_only: bool = False,
+                 provisional: Document | None = None) -> None:
+        with ExitStack() as stack:
+            shared = None
+            if (not check_only and html is not None and pdf is not None
+                    and edition.endswith(('A1', 'A9')) and paragraph_labels.HEADER_FONT.is_file()):
+                shared = sources.SharedScans(stack)
+            if pdf is not None:
+                self._drawings(record, edition, pdf, mode, errors, check_only, shared=shared)
+            if html is not None:
+                self._text(record, edition, html, check_only, provisional, shared=shared)
+
     def _text(self, record: dict, edition: str, data: bytes, check_only: bool = False,
-              provisional: Document | None = None) -> None:
+              provisional: Document | None = None, *, shared: sources.SharedScans | None = None) -> None:
         pdf_sha256 = record.get('pdf', {}).get('sha256')
         version = google_html.text_version(edition, record['html']['sha256'], pdf_sha256, data)
         old = record.get('text', {})
@@ -216,7 +230,14 @@ class Reader:
             # Reader.open has already digest-checked this edition's PDF.
             try:
                 with self.cache.pdf_path(pdf_sha256) as pdf:
-                    readings = paragraph_labels.scan(pdf)
+                    if shared and shared.sha256 == pdf_sha256:
+                        try:
+                            readings = paragraph_labels.scan(pdf, shared=shared)
+                        except FAILURES:
+                            # A damaged temporary scan cannot supply a partial label sequence.
+                            readings = paragraph_labels.scan(pdf)
+                    else:
+                        readings = paragraph_labels.scan(pdf)
             except FAILURES:
                 pass  # Retain the provisional labels and retry on the next open.
             else:
@@ -226,7 +247,7 @@ class Reader:
                               warnings=sorted({w.code for w in doc.diagnostics}))
 
     def _drawings(self, record: dict, edition: str, data: bytes, mode: str, errors: dict,
-                  check_only: bool = False) -> None:
+                  check_only: bool = False, *, shared: sources.SharedScans | None = None) -> None:
         version = f'{DRAWING_VERSION}:{digit_version(paragraph_labels.HEADER_FONT)}:{record["pdf"]["sha256"]}'
         reviewed_drawing = (edition == historical.EDITION and record['pdf']['sha256'] == historical.PDF)
         if reviewed_drawing:
@@ -269,7 +290,7 @@ class Reader:
                 verify_absent = partial(no_drawings.verify, edition=edition,
                                         source=self.cache.read(source) or b'')
             images, warning, absent = sources.sheets(
-                data, verify_single=verify_single, verify_absent=verify_absent)
+                data, verify_single=verify_single, verify_absent=verify_absent, shared=shared)
         except FAILURES as exc:
             errors['drawings'] = type(exc).__name__
             if not valid:

@@ -87,13 +87,14 @@ def source_refs() -> dict[str, dict]:
 class ReplayReader(Reader):
     """Read immutable fixtures without triggering the regular HTML upgrade path."""
 
-    def _text(self, record: dict, edition: str, data: bytes, check_only: bool = False) -> None:
+    def _text(self, record: dict, edition: str, data: bytes, check_only: bool = False,
+              provisional: Document | None = None, *, shared: sources.SharedScans | None = None) -> None:
         text = record.get('text', {})
         if text.get('version', '').startswith(redbook.VERSION + ':'):
             if self.cache.read(text['sha256']) is None:
                 raise OSError('Damaged XML replay')
             return
-        super()._text(record, edition, data, check_only)
+        super()._text(record, edition, data, check_only, provisional, shared=shared)
 
 
 def populate(cache: Cache, sample: Sample, doc: Document, refs: dict[str, dict]) -> None:

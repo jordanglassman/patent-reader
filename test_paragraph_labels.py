@@ -154,3 +154,101 @@ def test_recent_list_labels(edition, count):
     assert not doc.diagnostics
     assert [n.label for n in doc.walk('paragraph') if n.label] == [
         f'[{i:04d}]' for i in range(1, count+1)]
+
+
+@REQUIRES_SCAN
+def test_saved_open_extracts_once_and_discards_temporary_pages(tmp_path, monkeypatch):
+    from patent_reader import sources
+    from patent_reader.private import PrivateReader
+
+    folder = Path('runs/recent100/US20260373745A1')
+    if not (folder/'pdf').is_file():
+        pytest.skip('Requires saved application')
+    def fetch(key, kind):
+        return sources.Download((folder/kind).read_bytes(), 'https://example.invalid/', 'fixture')
+
+    run = Mock(wraps=labels.subprocess.run)
+    scan = Mock(wraps=labels.scan)
+    monkeypatch.setattr(labels.subprocess, 'run', run)
+    monkeypatch.setattr(labels, 'scan', scan)
+    regular = Reader(Cache(tmp_path), fetch)
+    reader = PrivateReader(regular)
+    result = reader.open(folder.name)
+    assert result['status']['text'] == 'ready'
+    assert regular.cache.find(folder.name) is None
+    operations = [call.args[0] for call in run.call_args_list if call.args[0][0] == 'pdfimages']
+    assert sum('-list' in op for op in operations) == 1
+    assert sum('-list' not in op for op in operations) == 1
+    scan.assert_called_once()
+    shared = scan.call_args.kwargs['shared']
+    assert shared.sha256 == result['pdf']['sha256']
+    assert shared.paths and not shared.paths[0].parent.exists()
+    tree = json.loads(reader.cache.read(result['text']['sha256']))
+    assert not tree['diagnostics']
+    assert tree == json.loads(_standalone_tree(folder, result['text']['version']))
+
+
+def _standalone_tree(folder: Path, version: str) -> str:
+    from patent_reader.cache import digest
+    doc = normalize((folder/'html').read_bytes(), folder.name, pdf_sha256=digest((folder/'pdf').read_bytes()))
+    assert labels.verify(doc, labels.scan(folder/'pdf'))
+    doc.revision = version
+    return doc.serialize()
+
+
+@pytest.mark.parametrize('fault', ['missing', 'reordered', 'wrong_size', 'rotated', 'cropped'])
+def test_synthetic_shared_page_checks(tmp_path, monkeypatch, fault):
+    from contextlib import ExitStack
+    from drawings import SharedScans
+
+    info = 'Pages: 2\n'
+    inventory = 'header\nheader\n'
+    files = []
+    for i in (1, 2):
+        info += (f'Page {i} rot: 0\nPage {i} MediaBox: 0.00 0.00 2560.00 3300.00\n'
+                 f'Page {i} CropBox: 0.00 0.00 2560.00 3300.00\n')
+        inventory += f'{i} 0 image 2560 3300 gray 1 1 ccitt no 1 0 72 72\n'
+        path = tmp_path/f'scan-{i:03}-{i-1:03}.pbm'
+        Image.new('1', (2560, 3300)).save(path)
+        files.append(path)
+    if fault == 'rotated':
+        info = info.replace('2 rot: 0', '2 rot: 90')
+    elif fault == 'cropped':
+        info = info.replace('2 CropBox: 0.00', '2 CropBox: 1.00')
+    elif fault == 'missing':
+        files.pop()
+    elif fault == 'reordered':
+        files.reverse()
+    else:
+        Image.new('1', (100, 100)).save(files[1])
+    monkeypatch.setattr(labels.subprocess, 'run', Mock(return_value=Mock(stdout=info.encode())))
+    monkeypatch.setattr(labels, 'page_labels', Mock(side_effect=AssertionError))
+    with ExitStack() as stack:
+        shared = SharedScans(stack, 'synthetic', inventory.encode(), tuple(files))
+        if fault in ('rotated', 'cropped'):
+            assert labels.scan(tmp_path/'test.pdf', shared=shared) == []
+        else:
+            with pytest.raises(ValueError):
+                labels.scan(tmp_path/'test.pdf', shared=shared)
+
+
+@pytest.mark.parametrize('fault', ['other_pdf', 'read_error'])
+def test_synthetic_standalone_labels_after_shared_scan_failure(tmp_path, monkeypatch, fault):
+    from contextlib import ExitStack
+    from drawings import SharedScans
+    from patent_reader import google_html
+
+    cache = Cache(tmp_path)
+    pdf = cache.put(b'synthetic PDF')
+    record = dict(pdf=dict(sha256=pdf), html=dict(sha256=cache.put(b'html')))
+    doc = synthetic()
+    monkeypatch.setattr(google_html, 'normalize', Mock(return_value=doc))
+    monkeypatch.setattr(labels, 'HEADER_FONT', Path(__file__))
+    scan = Mock(side_effect=[OSError(), READINGS] if fault == 'read_error' else [READINGS])
+    monkeypatch.setattr(labels, 'scan', scan)
+    with ExitStack() as stack:
+        shared = SharedScans(stack, pdf if fault == 'read_error' else 'other')
+        Reader(cache)._text(record, doc.edition, b'html', shared=shared)
+    assert [c.kwargs for c in scan.call_args_list] == (
+        [{'shared': shared}, {}] if fault == 'read_error' else [{}])
+    assert 'check_list_label' not in record['text']['warnings']

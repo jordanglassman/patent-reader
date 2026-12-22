@@ -33,7 +33,8 @@ class XmlReader(Reader):
         super().__init__(cache)
         self.provider = provider
 
-    def xml_record(self, source: Publication, pdf: Future[sources.Download], mode: str) -> tuple[dict, dict]:
+    def xml_record(self, source: Publication, pdf: Future[sources.Download], mode: str,
+                   primary: MemoryCache | None = None) -> tuple[dict, dict]:
         """Build an unpublished candidate using the independent full PDF."""
         doc = source.document
         edition = doc.edition
@@ -42,9 +43,10 @@ class XmlReader(Reader):
                       text=dict(version='local-odp-1:' + doc.revision,
                                 sha256=self.cache.put(doc.serialize().encode()),
                                 warnings=sorted({w.code for w in doc.diagnostics})))
-        return record, self.attach_pdf(record, pdf, mode)
+        return record, self.attach_pdf(record, pdf, mode, primary)
 
-    def attach_pdf(self, record: dict, pdf: Future[sources.Download], mode: str) -> dict:
+    def attach_pdf(self, record: dict, pdf: Future[sources.Download], mode: str,
+                   primary: MemoryCache | None = None) -> dict:
         edition = record['edition']
         errors = {}
         try:
@@ -55,8 +57,28 @@ class XmlReader(Reader):
             errors['pdf'] = type(exc).__name__
         else:
             record['pdf'] = dict(sha256=self.cache.put(asset.data), at=asset.at, url=asset.url)
+            if primary is not None:
+                self._reuse_sheets(record, primary)
             self._drawings(record, edition, asset.data, mode, errors)
         return errors
+
+    def _reuse_sheets(self, record: dict, primary: MemoryCache) -> None:
+        # Only after verification against the XML publication date. Empty and
+        # unnumbered results may depend on corroboration from the HTML.
+        previous = primary.find(record['edition'])
+        if not previous or previous.get('pdf', {}).get('sha256') != record['pdf']['sha256']:
+            return
+        drawings = previous.get('drawings')
+        if not drawings or drawings['warning'] or not drawings['sheets']:
+            return
+        if 'html' in previous and any(s['printed'] is None for s in drawings['sheets']):
+            return
+        for sheet in drawings['sheets']:
+            data = primary.read(sheet['sha256'])
+            if data is None or self.cache.put(data) != sheet['sha256']:
+                return
+        # The normal drawing cache check still validates version and sheet hashes.
+        record['drawings'] = drawings
 
 
 def cooldown(response: httpx.Response) -> float:
@@ -182,7 +204,7 @@ class FallbackReader(XmlReader):
                 assert generation is not None
                 with controls.staging():
                     pending = MemoryCache()
-                    candidate, issues = XmlReader(pending, controls).xml_record(source, pdf, mode)
+                    candidate, issues = XmlReader(pending, controls).xml_record(source, pdf, mode, stage)
                     candidate['text']['version'] += ':google-fallback'
                     return controls.publish(generation,
                         lambda: self.commit_candidate(old, candidate, issues, pending))
@@ -192,7 +214,7 @@ class FallbackReader(XmlReader):
             if not record or (old and old.get('text') and self.intact(old)):
                 return self.retain(old, errors)
             return self.commit_candidate(old, record, errors, stage)
-        candidate, issues = self.xml_record(source, pdf, mode)
+        candidate, issues = self.xml_record(source, pdf, mode, stage)
         candidate['text']['version'] += ':google-fallback'
         return self.commit_candidate(old, candidate, issues)
 
