@@ -1,9 +1,12 @@
 """Resolve one edition, recover its artifacts independently and publish atomically."""
 from collections.abc import Callable
+from contextvars import ContextVar
 from copy import deepcopy
+import json
 from functools import partial
 import subprocess
 from .resources import jobs
+from .model import Document
 
 import httpx
 from lxml import etree
@@ -34,8 +37,32 @@ class NeedsProcessing(Exception):
     pass
 
 
+def usable_text(tree: dict) -> bool:
+    """Minor formatting warnings alone never justify an authenticated request."""
+    if any(d['code'] in ('malformed_html', 'ambiguous_content', 'invalid_claim',
+                         'orphan_claim_text', 'claim_count_conflict', 'duplicate_section')
+           for d in tree['diagnostics']):
+        return False
+
+    def has_text(node: dict) -> bool:
+        return bool(node['text'].strip()) or any(map(has_text, node['children']))
+
+    def has_claim(node: dict) -> bool:
+        return (node['kind']=='claim' and has_text(node)) or any(map(has_claim, node['children']))
+
+    sections = {s['kind']: s for s in tree['sections']}
+    return ('description' in sections and has_text(sections['description'])
+            and 'claims' in sections and has_claim(sections['claims']))
+
+
+# Request-local, never attached to the shared reader or saved in the cache.
+early_text: ContextVar[Callable[[dict, bytes], None] | None] = ContextVar('early_text', default=None)
+
+
 class Reader:
-    def __init__(self, cache: Cache, fetch: Callable = sources.download, offline: bool = False):
+    def __init__(self, cache: Cache, fetch: Callable = sources.download, offline: bool = False,
+                 *, allow_preview: bool = True):
+        self.allow_preview = allow_preview
         self.cache = cache
         self.fetch = fetch
         self.offline = offline
@@ -65,6 +92,7 @@ class Reader:
                 record.pop('pdf_issue', None)
             contacted_source = False
             html_data = None
+            provisional = None
             online = not self.offline and mode != 'cached'
             edition = record.get('edition')
             for kind in ('html', 'pdf'):
@@ -110,6 +138,14 @@ class Reader:
                         record[kind] = dict(url=result.url, at=result.at, sha256=self.cache.put(data))
                         if kind == 'html':
                             record['metadata'] = metadata
+                            emit = early_text.get()
+                            if (emit and self.allow_preview and not old and mode == 'open'
+                                    and metadata.get('publication_date')):
+                                # No PDF evidence yet. Never save this tentative normalization.
+                                provisional = google_html.normalize(data, edition)
+                                payload = provisional.serialize().encode()
+                                if usable_text(json.loads(payload)):
+                                    emit(metadata, payload)
                 if data is None:
                     reason = record.get('pdf_issue') if kind == 'pdf' else None
                     errors.setdefault(kind, reason or 'missing_or_corrupt')
@@ -130,7 +166,7 @@ class Reader:
             if not edition:
                 raise Unresolved(errors)
             if html_data is not None:
-                self._text(record, edition, html_data, check_only)
+                self._text(record, edition, html_data, check_only, provisional)
             record.update(edition=edition, number=sources.number(edition))
             status = self.status(record)
             # Never displace a usable revision with a degraded refresh.
@@ -154,7 +190,8 @@ class Reader:
         refs.extend(record.get('drawings', {}).get('sheets', []))
         return all(self.cache.read(ref['sha256']) is not None for ref in refs)
 
-    def _text(self, record: dict, edition: str, data: bytes, check_only: bool = False) -> None:
+    def _text(self, record: dict, edition: str, data: bytes, check_only: bool = False,
+              provisional: Document | None = None) -> None:
         pdf_sha256 = record.get('pdf', {}).get('sha256')
         version = google_html.text_version(edition, record['html']['sha256'], pdf_sha256, data)
         old = record.get('text', {})
@@ -169,7 +206,10 @@ class Reader:
             return
         if check_only:
             raise NeedsProcessing
-        doc = google_html.normalize(data, edition, pdf_sha256=pdf_sha256)
+        if provisional and provisional.revision == version and provisional.edition == edition:
+            doc = provisional
+        else:
+            doc = google_html.normalize(data, edition, pdf_sha256=pdf_sha256)
         if can_check and (any(d.code in paragraph_labels.PENDING for d in doc.diagnostics)
                           or any(n.attributes.get('label_source') == 'trailing_item'
                                  for n in doc.walk('item'))):

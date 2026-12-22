@@ -85,3 +85,5 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 - **Restart and cooldown must respect the emergency stop.** Keep the [automatic policy tests](test_odp_automatic.py) and HTTPS dashboard checks. Never reset the budget or rerun initialization to resume fallback.
 
 - **First open waits for drawing extraction.** The local drawing performance experiment batches running headers and skips unnecessary density calculations. See [regressions](test_drawings.py). Production time to readable text still needs measurement.
+
+- **A successful HTTP status can precede a failed open.** Require a terminal same-edition manifest and treat a truncated stream as retryable. Provisional text must not expose final citation or sharing actions. Check proxy buffering and time to first readable text in staging.

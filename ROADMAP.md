@@ -41,6 +41,8 @@ Documentation review precedes engineering. Each milestone ends with reproducible
 - Open equivalent identifiers and verify one cached revision. Open a related grant and application and verify separate records. Restart offline and reopen all cached assets with zero upstream requests.
 - Simulate interrupted writes, corruption and a failed drawing request. Verify no broken revision appears complete, retries recover missing assets and processor version changes rebuild affected outputs.
 
+- [x] Local progressive opens · [Offline API checks](test_progressive.py) and [browser checks](web/tests/progressive.spec.ts) cover early reading, final verification, private isolation, refresh safety and interrupted streams. Verify delivery through the Linux proxy before rollout.
+
 ## M4 — Working reader (R3, R5, R7–R8)
 
 - [x] Verify [wraparound navigation](web/tests/wrap.spec.ts) for drawings and PDF pages using selected final numbers, clicks, Back, Next and arrow keys. Check shared sheets, position links and single-item controls.

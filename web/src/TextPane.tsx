@@ -16,7 +16,7 @@ import { useAnchor } from './anchor'
 import { ReaderLink } from './readerLink'
 import { useContext, useLayoutEffect, Fragment, createElement, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ExternalLink } from 'lucide-react'
-import type { Block, Manifest, DocumentTree } from './model'
+import type { Block, Manifest, DocumentTree, EarlyText } from './model'
 
 function Bibliography({ meta }: { meta: NonNullable<Manifest['metadata']> }) {
   const [expanded, setExpanded] = useState(false)
@@ -110,7 +110,7 @@ function referenceText(text: string, grouped = false): React.ReactNode {
 function render(n: Block): React.ReactNode {
   return renderBlock(n, 'plain')
 }
-function renderBlock(n: Block, mode: 'plain' | 'literal' | 'grouped'): React.ReactNode {
+function renderBlock(n: Block, mode: 'plain' | 'literal' | 'grouped' | 'preview'): React.ReactNode {
   if (n.attributes.missing_structure === 'true')
     return (
       <span
@@ -122,7 +122,7 @@ function renderBlock(n: Block, mode: 'plain' | 'literal' | 'grouped'): React.Rea
     )
   if (n.kind === 'math') return renderMath(n)
   if (n.kind === 'text')
-    return mode === 'literal' ? n.text : referenceText(n.text, mode === 'grouped')
+    return mode === 'literal' || mode === 'preview' ? n.text : referenceText(n.text, mode === 'grouped')
   if (n.kind === 'break') return <br key={n.id} />
   // A claim cross-reference is inline even if the provider nests a block inside it.
   if (n.kind === 'claim_reference')
@@ -133,7 +133,7 @@ function renderBlock(n: Block, mode: 'plain' | 'literal' | 'grouped'): React.Rea
         )}
       </span>
     )
-  if (n.kind === 'figure_link') {
+  if (n.kind === 'figure_link' && mode !== 'preview') {
     const text = headingText(n).trim()
     const single = /^fig(?:ure)?s?\.?\s*(\d{1,3}[a-z]?)$/i.exec(text)
     const group =
@@ -176,9 +176,9 @@ function renderBlock(n: Block, mode: 'plain' | 'literal' | 'grouped'): React.Rea
     const name = n.kind === 'claim' ? claimName(n) : n.label ? 'paragraph ' + n.label : 'paragraph'
     return (
       <div className="copyRow" key={n.id}>
-        <Reuse id={n.id} name={name} compact />
+        {mode !== 'preview' && <Reuse id={n.id} name={name} compact />}
         <div className={n.kind} id={n.id}>
-          {n.kind === 'paragraph' && n.label && <span className="label">{n.label} </span>}
+          {mode !== 'preview' && n.kind === 'paragraph' && n.label && <span className="label">{n.label} </span>}
           {children}
         </div>
       </div>
@@ -300,6 +300,50 @@ function JumpMenu({ section, jump }: { section: Block; jump: (id: string) => voi
       </select>
     </label>
   )
+}
+
+export function ReadingPreview({ tree, preview }: EarlyText) {
+  return (
+    <main>
+      <div className="pane" style={{ flex: 1 }}>
+        <nav className="tools tabs" aria-label="Provisional text sections">
+          {tree.sections.map((s) => (
+            <button key={s.id} type="button" title={'Read the provisional ' + s.kind}
+              onClick={() => document.getElementById(s.id)?.scrollIntoView({ block: 'start' })}>
+              {s.kind}
+            </button>
+          ))}
+        </nav>
+        <div className="scroll reading" data-early="" tabIndex={0} aria-label="Provisional text">
+          <article style={{ fontSize: 16 }}>
+            <div className="byline">{tree.edition} · Google Patents</div>
+            <h1>{preview.title || tree.edition}</h1>
+            {tree.diagnostics.length > 0 && (
+              <p role="note">Source warnings detected. Check the completed text before quoting.</p>
+            )}
+            {tree.sections.map((s) => (
+              <section key={s.id} id={s.id}>
+                <h2>{s.attributes.title || s.kind}</h2>
+                {s.children.map((child) => renderBlock(child, 'preview'))}
+              </section>
+            ))}
+          </article>
+        </div>
+      </div>
+    </main>
+  )
+}
+
+// Match a visible block across the change in pane width. Avoid guessing after a text correction.
+export function readingPosition() {
+  const pane = document.querySelector<HTMLElement>('[data-early]')
+  if (!pane?.scrollTop) return
+  const top = pane.getBoundingClientRect().top
+  for (const item of pane.querySelectorAll<HTMLElement>('.paragraph,.claim,h3[id],.table[id]')) {
+    const box = item.getBoundingClientRect()
+    if (box.bottom > top && box.height)
+      return { id: item.id, text: item.textContent, fraction: (top - box.top) / box.height }
+  }
 }
 
 export function TextPane({

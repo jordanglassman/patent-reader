@@ -1,4 +1,7 @@
 """Loopback and invitation-only API factories. GET routes never contact an upstream."""
+import asyncio
+from hashlib import sha256
+import json
 import os
 import sqlite3
 from collections.abc import Callable
@@ -10,7 +13,8 @@ import shutil
 from pathlib import Path
 from typing import Literal
 
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
+from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -29,7 +33,7 @@ from .pdf_pages import render_page
 from .contract import Manifest
 from .resources import Busy, jobs
 from .traffic import Limited
-from .service import Reader, Unresolved
+from .service import Reader, Unresolved, early_text
 from .sources import UnsupportedJurisdiction
 
 
@@ -45,6 +49,48 @@ READER_CSP = (
 class OpenRequest(BaseModel):
     identifier: str = Field(min_length=1, max_length=1024)
     mode: Literal['open', 'cached', 'retry', 'refresh'] = 'open'
+
+
+async def progressive_open(operation: Callable[[], dict]) -> dict | Response:
+    """One bounded open. Until text is ready the ordinary HTTP error contract applies."""
+    loop = asyncio.get_running_loop()
+    first = loop.create_future()
+
+    def emit(metadata: dict, payload: bytes) -> None:
+        header = json.dumps(dict(title=metadata.get('title'), sha256=sha256(payload).hexdigest()))
+        frame = b'{"preview":' + header.encode() + b',"tree":' + payload + b'}\n'
+        loop.call_soon_threadsafe(first.set_result, frame)
+
+    def run() -> dict:
+        token = early_text.set(emit)
+        try:
+            return operation()
+        finally:
+            early_text.reset(token)
+
+    task = asyncio.create_task(run_in_threadpool(run))
+    try:
+        await asyncio.wait((first, task), return_when=asyncio.FIRST_COMPLETED)
+    except asyncio.CancelledError:
+        task.cancel()
+        raise
+    if not first.done():
+        return task.result()
+
+    async def frames():
+        try:
+            yield first.result()
+            result = await task
+            manifest = Manifest.model_validate(result).model_dump_json(exclude_unset=True)
+            yield b'{"manifest":' + manifest.encode() + b'}\n'
+        except (HTTPException, Capacity, Busy) as exc:
+            status = exc.status_code if isinstance(exc, HTTPException) else 413 if isinstance(exc, Capacity) else 503
+            yield json.dumps(dict(error=status)).encode() + b'\n'
+        finally:
+            if not task.done():
+                task.cancel()
+
+    return StreamingResponse(frames(), media_type='application/x-ndjson')
 
 
 def configure_pdf_tools() -> None:
@@ -210,7 +256,13 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
     documents = APIRouter()
 
     @documents.post('/documents', response_model=Manifest, response_model_exclude_unset=True)
-    def open_document(request: Request, body: OpenRequest, active: Reader = Depends(active_reader)) -> dict:
+    async def open_document(request: Request, body: OpenRequest, active: Reader = Depends(active_reader)):
+        if (request.headers.get('accept') == 'application/x-ndjson' and body.mode == 'open'
+                and not active.offline):
+            return await progressive_open(lambda: resolve_document(request, body, active))
+        return await run_in_threadpool(resolve_document, request, body, active)
+
+    def resolve_document(request: Request, body: OpenRequest, active: Reader) -> dict:
         try:
             mode = body.mode
             if access and not reader.offline and mode in ('cached', 'refresh'):

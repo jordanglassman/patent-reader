@@ -17,7 +17,7 @@ from .odp_controls import Controls
 from .odp_local import Conflict, Missing, Publication, Unavailable
 from .private import MemoryCache
 from .resources import jobs
-from .service import FAILURES, Reader, Unresolved
+from .service import FAILURES, Reader, Unresolved, usable_text
 
 VERSION = 'local-odp-1:' + redbook.VERSION + ':'
 
@@ -57,24 +57,6 @@ class XmlReader(Reader):
             record['pdf'] = dict(sha256=self.cache.put(asset.data), at=asset.at, url=asset.url)
             self._drawings(record, edition, asset.data, mode, errors)
         return errors
-
-
-def usable_text(tree: dict) -> bool:
-    """Minor formatting warnings alone never justify an authenticated request."""
-    if any(d['code'] in ('malformed_html', 'ambiguous_content', 'invalid_claim',
-                         'orphan_claim_text', 'claim_count_conflict', 'duplicate_section')
-           for d in tree['diagnostics']):
-        return False
-
-    def has_text(node: dict) -> bool:
-        return bool(node['text'].strip()) or any(map(has_text, node['children']))
-
-    def has_claim(node: dict) -> bool:
-        return (node['kind']=='claim' and has_text(node)) or any(map(has_claim, node['children']))
-
-    sections = {s['kind']: s for s in tree['sections']}
-    return ('description' in sections and has_text(sections['description'])
-            and 'claims' in sections and has_claim(sections['claims']))
 
 
 def cooldown(response: httpx.Response) -> float:
@@ -165,7 +147,7 @@ class FallbackReader(XmlReader):
             return received
 
         try:
-            errors = Reader(stage, fetch).open(key)['errors']
+            errors = Reader(stage, fetch, allow_preview=old is None).open(key)['errors']
         except Unresolved as exc:
             errors = exc.args[0]
         record = stage.find(key)

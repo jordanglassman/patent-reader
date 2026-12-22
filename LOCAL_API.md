@@ -36,6 +36,10 @@ The default cache directory is runs/cache. Without PATENT_READER_OFFLINE=1 the s
 
 Metadata keeps the edition’s own `publication_date` for verification. The header uses `application_publication_date` and `grant_date` separately. For grants, the earlier publication must match a directly associated application publication in the event history. The filing date and application number come from the document record. Prefer explicit applicants. When `applicant_from_filing` is true, the names come from “Application filed by” on the filing date. Assignee fields alone cannot establish applicant identity. Optional missing fields have no effect on core metadata readiness. Opening a previously saved edition upgrades these fields locally from the original HTML.
 
+An online `open` can send `Accept: application/x-ndjson` on the regular or private documents POST. Clients must also accept the ordinary JSON response, including cache hits, offline opens, ineligible text and ODP fallback. HTTP errors before streaming retain their existing status and retry behavior.
+
+The optional v1 stream uses UTF-8 JSON with a newline after each record. First comes `{"preview":{"title":…,"sha256":…},"tree":…}` with a provisional schema-1 Google text tree. The digest identifies the serialized tree bytes. Next comes `{"manifest":…}` with the validated v1 response, or `{"error":429}` with a numeric error status after headers were sent. Discard an interrupted stream. Require the same edition in both frames. Reuse early text only when the final text digest matches. Otherwise load the final text URL if present. Only the final manifest supplies asset URLs and authoritative status. No separate preview endpoint, job identifier or polling is needed.
+
 POST /v1/documents accepts an identifier and an optional mode. See the [response model](patent_reader/contract.py) and the local /openapi.json schema.
 
 | Mode | Behavior |

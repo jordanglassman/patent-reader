@@ -39,7 +39,7 @@ export interface Manifest {
   html?: { url: string }
   pdf?: { sha256: string; href: string; url: string }
   preview?: { sha256: string; href: string; url: string }
-  text?: { version: string; href: string; warnings: string[] }
+  text?: { sha256: string; version: string; href: string; warnings: string[] }
   drawings?: { sheets: Sheet[]; warning: string }
 }
 export class RequestFailure extends Error {
@@ -53,7 +53,13 @@ export class RequestFailure extends Error {
   }
 }
 export async function read<T>(url: string, body?: object, signal?: AbortSignal): Promise<T> {
+  const response = await request(url, body, signal)
+  return response.json()
+}
+
+async function request(url: string, body?: object, signal?: AbortSignal, progressive = false) {
   const headers = sessionHeaders(url)
+  if (progressive) headers.Accept = 'application/x-ndjson'
   if (body) headers['Content-Type'] = 'application/json'
   const response = await fetch(url, {
     signal,
@@ -117,5 +123,57 @@ export async function read<T>(url: string, body?: object, signal?: AbortSignal):
       codes,
     )
   }
-  return response.json()
+  return response
+}
+
+export type EarlyText = { tree: DocumentTree; preview: { title: string | null; sha256: string } }
+
+export async function openDocument(
+  identifier: string,
+  mode: string,
+  signal: AbortSignal,
+  show: (early: EarlyText) => void,
+): Promise<Manifest> {
+  const url = privateMode ? '/v1/private/documents' : '/v1/documents'
+  const response = await request(url, { identifier, mode }, signal, mode === 'open')
+  if (!response.headers.get('content-type')?.startsWith('application/x-ndjson'))
+    return response.json()
+  const stream = response.body?.pipeThrough(new TextDecoderStream()).getReader()
+  const interrupted = new RequestFailure('Document processing was interrupted. Please retry.', 503, 'stream')
+  if (!stream) throw interrupted
+  let pending = ''
+  let edition = ''
+  try {
+    while (true) {
+      const { done, value } = await stream.read()
+      if (done) throw interrupted
+      pending += value
+      let end: number
+      while ((end = pending.indexOf('\n')) >= 0) {
+        const frame = JSON.parse(pending.slice(0, end))
+        pending = pending.slice(end + 1)
+        if (frame.error) {
+          const status = Number(frame.error)
+          throw new RequestFailure(
+            status === 429 ? 'Usage limit reached. Try again later.' :
+              status === 413 ? 'This document is too large for private mode.' : interrupted.message,
+            status, 'processing',
+          )
+        }
+        if (!edition && frame.preview && /^[a-f0-9]{64}$/.test(frame.preview.sha256)
+            && frame.tree?.schema === 1 && /^US\d+(?:A[19]?|B[12])$/.test(frame.tree.edition)
+            && Array.isArray(frame.tree.sections)) {
+          edition = frame.tree.edition
+          if (!signal.aborted) show(frame)
+        } else if (edition && frame.manifest?.edition === edition) {
+          return frame.manifest
+        } else throw interrupted
+      }
+    }
+  } catch (error) {
+    if (error instanceof RequestFailure) throw error
+    throw interrupted
+  } finally {
+    void stream.cancel().catch(() => {})
+  }
 }

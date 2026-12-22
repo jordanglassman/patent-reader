@@ -5,7 +5,7 @@ import { privateMode, beginPrivate, endPrivate } from './private'
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { Citations } from './folio/CitationBar'
 import type { Index, Mark } from './folio/reader'
-import { Fragment, useCallback, useMemo, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useLayoutEffect, useMemo, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   BookOpen,
@@ -20,9 +20,9 @@ import {
 } from 'lucide-react'
 import { IssueBanner, Offline } from './IssueBanner'
 import { documentIssue, safeIdentifier, type Issue } from './issues'
-import { RequestFailure, read, type Manifest, type DocumentTree } from './model'
+import { RequestFailure, read, openDocument, type EarlyText, type Manifest, type DocumentTree } from './model'
 import { EditionTools, formattedNumber } from './EditionTools'
-import { TextPane } from './TextPane'
+import { TextPane, ReadingPreview, readingPosition } from './TextPane'
 import { FigureContext, useFigures, type Target } from './figures'
 import { Drawings } from './Drawings'
 import { Pages } from './Pages'
@@ -222,6 +222,20 @@ function App() {
   const [tree, setTree] = useState<DocumentTree>()
   const [error, setError] = useState<Issue>()
   const warning = useMemo(() => (doc ? documentIssue(doc, tree) : undefined), [doc, tree])
+  const [early, setEarly] = useState<EarlyText>()
+  const restore = useRef<ReturnType<typeof readingPosition>>(undefined)
+  useLayoutEffect(() => {
+    const pos = restore.current
+    restore.current = undefined
+    if (!pos) return
+    const pane = document.querySelector<HTMLElement>('.scroll.reading')
+    const item = document.getElementById(pos.id)
+    if (pane?.clientWidth && item && pane.contains(item) && pos.text &&
+        item.textContent?.endsWith(pos.text)) {
+      const box = item.getBoundingClientRect()
+      pane.scrollTop += box.top - pane.getBoundingClientRect().top + pos.fraction * box.height
+    }
+  }, [doc])
   const [busy, setBusy] = useState(false)
   const [waiting, setWaiting] = useState(false)
   const [retryOpen, setRetryOpen] = useState<{ identifier: string; mode: string }>()
@@ -257,15 +271,19 @@ function App() {
     const controller = (pending.current = new AbortController())
     setError(undefined)
     setRetryOpen(undefined)
+    setEarly(undefined)
     setBusy(true)
     try {
-      const d = await read<Manifest>(
-        privateMode ? '/v1/private/documents' : '/v1/documents',
-        { identifier, mode },
-        controller.signal,
-      )
+      let shown: EarlyText | undefined
+      const d = await openDocument(identifier, mode, controller.signal, (preview) => {
+        shown = preview
+        setEarly(preview)
+      })
+      if (controller.signal.aborted) return
       let t: DocumentTree | undefined
-      if (d.text) {
+      if (shown && d.text?.sha256 === shown.preview.sha256) {
+        t = shown.tree
+      } else if (d.text) {
         try {
           const data = await read<DocumentTree>(d.text.href, undefined, controller.signal)
           if (data.schema !== 1 || data.edition !== d.edition) throw Error()
@@ -287,6 +305,8 @@ function App() {
         }
       }
       if (controller.signal.aborted) return
+      if (shown && t && (privateMode || linkedEdition() !== d.edition || !location.hash.includes('?')))
+        restore.current = readingPosition()
       if (!privateMode && linkedEdition() !== d.edition) {
         const path = '/#' + d.edition
         history.pushState(null, '', path)
@@ -323,13 +343,17 @@ function App() {
         })
       }
     } finally {
-      if (!controller.signal.aborted) setBusy(false)
+      if (!controller.signal.aborted) {
+        setBusy(false)
+        setEarly(undefined)
+      }
     }
   }
   useEffect(() => {
     if (privateMode) {
       void beginPrivate(() => {
         pending.current?.abort()
+        setEarly(undefined)
         setAvailable(false)
         setBusy(false)
         setDoc(undefined)
@@ -480,14 +504,15 @@ function App() {
       {storageWarning && <p role="alert">Browser storage unavailable. Previous reading history could not be cleared.</p>}
       {busy && (
         <div role="status" className="busy">
-          {waiting ? 'Still opening the document. Processing may be queued…' : 'Opening document…'}
+          {early ? 'Provisional text · Checking the PDF and preparing drawings. Wait for verification before citing.'
+            : waiting ? 'Still opening the document. Processing may be queued…' : 'Opening document…'}
         </div>
       )}
       {error && <IssueBanner issue={error} retry={retryOpen && !busy ? () => open(retryOpen.identifier, retryOpen.mode) : undefined} dismiss={() => setError(undefined)} />}
-      {warning && doc && (
+      {!early && warning && doc && (
         <IssueBanner issue={warning} retry={!busy ? () => open(doc.edition, 'retry') : undefined} />
       )}
-      {doc ? (
+      {early ? <ReadingPreview {...early} /> : doc ? (
         <Workspace key={doc.revision} doc={doc} tree={tree} />
       ) : (
         !busy && (
