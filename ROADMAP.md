@@ -125,7 +125,9 @@ The current fallback uses evidence about the file, with no publication date cuto
 
 - [x] Check representative fit on page-only links, explicit whole-sheet reloads and both directions on shared sheets and restore figure-specific links after asynchronous detection. Replayed US20250213434A1 from the saved HTML and PDF locally. [Browser tests](web/tests/drawings.spec.ts) cover cross-sheet order and a synthetic single-sheet case.
 
-- [x] Open at the representative drawing without duplicating it. [Cover tests](test_representative.py) check verified PDF examples, rotation, duplicate art and failure handling. [Browser tests](web/tests/drawings.spec.ts) check the badge, sheet order, shared figures and fallback. The initial 16-document development replay found 11 clear sheet matches and left five unmarked. Test additional layouts and near-duplicate drawings independently.
+- [x] [Display a verified sheet immediately](web/tests/firstDrawing.spec.ts) and follow a later representative match without overriding zoom, rotation, pan, text jumps or explicit links.
+
+- [x] Identify the representative drawing without duplicating it. [Cover tests](test_representative.py) check verified PDF examples, rotation, duplicate art and failure handling. [Browser tests](web/tests/drawings.spec.ts) check the badge, sheet order, shared figures and fallback. The initial 16-document development replay found 11 clear sheet matches and left five unmarked. Test additional layouts and near-duplicate drawings independently.
 
 - [x] Recognize printed figure labels, including lettered figures, and locate each figure on its drawing sheet. Verify that selecting FIG. 4A and FIG. 4B on a shared sheet centers and fits each figure separately. Preserve manual labels and fall back to the whole sheet when the figure bounds are uncertain. [Browser checks](web/tests/drawings.spec.ts) cover synthetic 4A/4B and [local drawing checks](test_figures.py) cover US8429346B1 and sideways labels in US20230008565A1.
 - [ ] Measure missed labels, wrong labels and clipped bounds on unseen sheets, including mixed orientations, handwritten labels and irregular layouts.

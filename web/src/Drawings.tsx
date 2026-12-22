@@ -20,12 +20,6 @@ export function Drawings({ doc, figures, request }: Props) {
           : 'No verified sheets available. Check the PDF.'}
       </div>
     )
-  if (cover === undefined && !request)
-    return (
-      <div className="notice" role="status">
-        Matching the cover drawing…
-      </div>
-    )
   return (
     <Gallery cover={cover ?? null} doc={doc} sheets={sheets} figures={figures} request={request} />
   )
@@ -44,14 +38,16 @@ function Gallery({
   const linkedSheet = sheets.findIndex((s) => s.page === link?.initial.drawing)
   const requestedFigure = linkedSheet >= 0 ? link?.initial.figure : ''
   const [wholeSheet, setWholeSheet] = useState(linkedSheet >= 0 && !!link?.initial.wholeSheet)
-  const [focus, setFocus] = useState(!wholeSheet && (!!requestedFigure || !!cover))
-  const [index, setIndex] = useState(() =>
-    Math.max(0, linkedSheet >= 0 ? linkedSheet : sheets.findIndex((s) => s.page === cover?.page)),
-  )
+  // The first verified sheet is usable while the optional cover search runs.
+  // A link or user choice takes precedence even if the match arrives later.
+  const [chosen, setChosen] = useState<number>()
+  const coverIndex = sheets.findIndex((s) => s.page === cover?.page)
+  const index = chosen ?? (linkedSheet >= 0 ? linkedSheet : Math.max(0, coverIndex))
+  const [focused, setFocus] = useState<boolean>()
   const [label, setLabel] = useState<number>()
   const [zoom, setZoom] = useState(100)
   const [sourceAspect, setAspect] = useState(8.5 / 11)
-  const [failed, setFailed] = useState(false)
+  const [failedSheet, setFailedSheet] = useState<string>()
   const [editing, setEditing] = useState(false)
   const [saveError, setSaveError] = useState(false)
   const stage = useRef<HTMLDivElement>(null)
@@ -75,7 +71,7 @@ function Gallery({
   }
   const pending = label === undefined ? requestedFigure : ''
   const linked = pending ? publicFigure(pending) : undefined
-  const defaultFigure = representative?.i === index ? representative : undefined
+  const defaultFigure = chosen === undefined && representative?.i === index ? representative : undefined
   const selected = label ?? linked?.j ?? defaultFigure?.j ?? 0
   const active = shared[selected] ?? shared[0]
   const current = active.id
@@ -92,6 +88,13 @@ function Gallery({
     })
   }, [link, sheet.page, figure, missing, pending, figures.scanning, wholeSheet])
 
+  function keepPosition() {
+    // Protect zoom, pan, rotation and editing as well as sheet navigation.
+    if (chosen !== undefined) return
+    setChosen(index)
+    if (defaultFigure && !pending) setLabel(selected)
+    if (!box) setFocus(false)
+  }
   function step(delta: -1 | 1) {
     if (entries.length < 2) return
     const target = entries[adjacentIndex(position, delta, entries.length)]
@@ -100,11 +103,11 @@ function Gallery({
   function go(i: number, j?: number) {
     if (i < 0 || i >= sheets.length) return
     setWholeSheet(false)
-    setIndex(i)
+    setChosen(i)
     setLabel(j ?? 0)
     if (j === undefined || !entries.find((item) => item.i === i && item.j === j)?.box) reset()
     if (j !== undefined) setFocus(true)
-    setFailed(false)
+    setFailedSheet(undefined)
     setEditing(false)
     setSaveError(false)
   }
@@ -112,6 +115,7 @@ function Gallery({
     if (request) go(request.item.i, request.item.j)
   }, [request])
   const onCover = cover?.page === sheet.page
+  const focus = focused ?? (!wholeSheet && (!!requestedFigure || onCover))
   const showBadge = onCover && (!representative || representative.id === current)
   const box = selectedFigure && !missing ? active.box : null
   // Mask adjacent figures only during Fit. Pan, zoom and Sheet retain the original image.
@@ -182,6 +186,10 @@ function Gallery({
   return (
     <figure
       className="gallery"
+      onPointerDownCapture={keepPosition}
+      onClickCapture={keepPosition}
+      onKeyDownCapture={keepPosition}
+      onWheelCapture={keepPosition}
       onKeyDown={(e) => {
         if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) return
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -295,7 +303,7 @@ function Gallery({
         </form>
       )}
       <div className="drawingStage" ref={stage}>
-        {failed ? (
+        {failedSheet === sheet.href ? (
           <IssueBanner
             issue={{
               doc,
@@ -311,7 +319,7 @@ function Gallery({
               expected: 'Display the drawing sheet.',
               details: ['GET ' + sheet.href + ' failed'],
             }}
-            retry={() => setFailed(false)}
+            retry={() => setFailedSheet(undefined)}
           />
         ) : (
           <button
@@ -361,11 +369,12 @@ function Gallery({
             <span className="rotatedContent" style={{ rotate: turn * 90 + 'deg', clipPath }}>
               <ReaderImage
                 key={sheet.href}
+                fetchPriority="high"
                 src={sheet.href}
                 alt={'Drawing from page ' + sheet.page}
                 onLoad={({ currentTarget: img }) => setAspect(img.naturalWidth / img.naturalHeight)}
                 draggable={false}
-                onError={() => setFailed(true)}
+                onError={() => setFailedSheet(sheet.href)}
               />
             </span>
           </button>

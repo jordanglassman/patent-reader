@@ -5,7 +5,7 @@ import { privateMode, beginPrivate, endPrivate } from './private'
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { Citations } from './folio/CitationBar'
 import type { Index, Mark } from './folio/reader'
-import { Fragment, useCallback, useLayoutEffect, useMemo, useEffect, useRef, useState } from 'react'
+import { Fragment, memo, useCallback, useLayoutEffect, useMemo, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   BookOpen,
@@ -31,6 +31,10 @@ import testEditions from './randomEditions.json'
 import '@fontsource-variable/inter/index.css'
 import './style.css'
 
+// Per-sheet recognition updates the gallery repeatedly. Keep unrelated
+// document trees mounted and only refresh figure links that consume context.
+const DocumentText = memo(TextPane)
+const DocumentPages = memo(Pages)
 const names = ['Text', 'Drawings', 'PDF']
 const icons = [FileText, Images, File]
 function Workspace({ doc, tree }: { doc: Manifest; tree?: DocumentTree }) {
@@ -54,10 +58,11 @@ function Workspace({ doc, tree }: { doc: Manifest; tree?: DocumentTree }) {
   }, [supportsCitations, link])
   const figures = useFigures(doc)
   const [request, setRequest] = useState<{ item: Target }>()
-  function jump(item: Target) {
+  const jump = useCallback((item: Target) => {
     setVisible((v) => (v.includes(1) ? v : [...v, 1].sort()))
     setRequest({ item })
-  }
+  }, [])
+  const figureLinks = useMemo(() => ({ links: figures.links, jump }), [figures.links, jump])
   // The visible flex weights 42:28 give a 60:40 split with PDF hidden.
   const [widths, setWidths] = useState([42, 28, 30])
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>()
@@ -143,13 +148,13 @@ function Workspace({ doc, tree }: { doc: Manifest; tree?: DocumentTree }) {
                   {name}
                 </div>
                 {i === 0 ? (
-                  <FigureContext.Provider value={{ links: figures.links, jump }}>
-                    <TextPane doc={doc} tree={tree} index={index} guide={guide ? index : undefined} />
+                  <FigureContext.Provider value={figureLinks}>
+                    <DocumentText doc={doc} tree={tree} index={index} guide={guide ? index : undefined} />
                   </FigureContext.Provider>
                 ) : i === 1 ? (
                   <Drawings doc={doc} figures={figures} request={request} />
                 ) : (
-                  <Pages doc={doc} marks={marks} onReady={setPdf} />
+                  <DocumentPages doc={doc} marks={marks} onReady={setPdf} />
                 )}
               </div>
               {shown && visible.at(-1) !== i && (

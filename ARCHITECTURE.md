@@ -116,7 +116,24 @@ Whitespace between printed labels can separate a row or column of drawings. Fit 
 
 Use the matching published PDF cover as evidence. The [cover matcher](patent_reader/representative.py) isolates artwork below the front matter by whitespace and compares it to cached drawing PNGs at several scales and orientations using normalized cross-correlation. For short front matter ending between 30% and 37% down the page, a separator must span over 10% of page height and reach below 45% before it qualifies. It uses existing Poppler, Pillow, NumPy and SciPy dependencies, without OCR or additional downloads. A peak below 0.87 or a lead below 0.10 over the second sheet leaves the choice unresolved. These are heuristic thresholds on the development sample. Cache positive and negative results by immutable document revision and matcher version. Discard late results after five seconds so a slow comparison cannot move the reader after navigation begins.
 
-The viewer opens the original sheet at its natural index. A shared sheet needs a unique detected region covering over 80% of the matched artwork to mark a specific figure. Otherwise identify the sheet only. A direct text jump takes priority over pending cover matching.
+The [drawing pane](web/src/Drawings.tsx) renders the linked or first verified sheet as soon as the final document is available. Cover matching runs independently. A pointer, wheel or keyboard interaction pins the current position. A text jump or linked drawing has priority. Late matches can still mark the appropriate entry without moving the view. If the match is on a different sheet, an untouched pane can load a second image. A failed request is scoped to its sheet.
+
+The first drawing has high fetch priority. Private image requests start during the layout effect with the existing session header. The image consumes the blob URL directly, with cancellation and revocation when replaced. Memoized text and PDF panes avoid rebuilding unrelated content on each recognition update. Context still delivers figure link changes to text references.
+
+The viewer keeps the original sheet at its natural index. A shared sheet needs a unique detected region covering over 80% of the matched artwork to mark a specific figure. Otherwise identify the sheet only. A direct text jump takes priority over pending cover matching.
+
+#### First drawing timing · offline Chrome
+
+On 2026-12-22, compared production build 1be5ca8 with the local change in fresh private tabs, alternating build order. Each tab used the same offline API with saved inputs. Measured from observing the final toolbar in the DOM until two animation frames after the first drawing image loaded. This approximates a paint opportunity and excludes upstream retrieval, initial processing and physical display latency.
+
+| Edition | Baseline (ms) | Candidate (ms) | Initial → final PDF page on candidate |
+| --- | ---: | ---: | --- |
+| US10927914B2 | 1209 | 37 | 3 → 3 |
+| US20260366358A1 | 1035 | 32 | 2 → 5 |
+| US20260370164A1 | 1443 | 36 | 2 → 3 |
+| US20260383835A1 | 2196 | 43 | 2 → 2 |
+
+All final pages matched the baseline. Median delay fell from 1326 to 36.5 ms. With an immediate synthetic no-match response for both builds, medians were 58 and 35.5 ms. Most of the improvement came from removing the cover wait. The control measures the combined client changes, without isolating the effect of memoization alone. These small loopback samples do not predict hosted latency. See [delayed response tests](web/tests/firstDrawing.spec.ts).
 
 ## Hosted mode
 

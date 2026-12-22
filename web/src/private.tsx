@@ -1,4 +1,4 @@
-import { useEffect, useState, type ImgHTMLAttributes } from 'react'
+import { useLayoutEffect, useRef, type ImgHTMLAttributes } from 'react'
 
 export const privateMode =
   typeof location !== 'undefined' && new URLSearchParams(location.search).get('private') === '1'
@@ -48,12 +48,20 @@ export function ReaderImage({
   src,
   ...props
 }: ImgHTMLAttributes<HTMLImageElement> & { src: string }) {
-  const [url, setUrl] = useState<string>()
-  useEffect(() => {
-    if (!privateMode) return
+  const image = useRef<HTMLImageElement>(null)
+  useLayoutEffect(() => {
+    const target = image.current
+    if (!privateMode || !target) return
+    // Start during commit. The private blob can decode without waiting for
+    // another React render of the newly opened document.
     const controller = new AbortController()
     let objectUrl: string | undefined
-    fetch(src, { headers: sessionHeaders(src), signal: controller.signal, redirect: 'error' })
+    fetch(src, {
+      headers: sessionHeaders(src),
+      signal: controller.signal,
+      redirect: 'error',
+      priority: props.fetchPriority,
+    })
       .then((response) => {
         if (!response.ok) throw Error()
         return response.blob()
@@ -61,16 +69,17 @@ export function ReaderImage({
       .then((blob) => {
         if (!controller.signal.aborted) {
           objectUrl = URL.createObjectURL(blob)
-          setUrl(objectUrl)
+          target.src = objectUrl
         }
       })
       .catch(() => {
-        if (!controller.signal.aborted) setUrl('data:,')
+        if (!controller.signal.aborted) target.src = 'data:,'
       })
     return () => {
       controller.abort()
+      target.removeAttribute('src')
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [src])
-  return <img {...props} src={privateMode ? url : src} />
+  }, [src, props.fetchPriority])
+  return <img {...props} ref={image} src={privateMode ? undefined : src} />
 }

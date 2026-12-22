@@ -17,7 +17,7 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 
 6. **Shared drawing sheets make a specific figure hard to find.** Link unambiguous figure references to the drawing, fit separable figures individually and keep a whole-sheet view for verification (R7).
 
-7. **The cover drawing appears twice in the drawing sequence.** Start on the matching figure in its original position, mark it as representative and retain the published sheet order (R7).
+7. **The cover drawing appears twice in the drawing sequence.** Show the first verified sheet during cover matching. If the pane is untouched and no drawing link takes precedence, move to the matching figure in its original position, mark it as representative and retain the published sheet order (R7).
 
 8. **Reading comfort varies with lighting and source material.** Offer appearance presets and separate PDF and drawing filters. Keep Original available for visual verification (R16). See [browser checks](web/tests/appearance.spec.ts).
 
