@@ -1,5 +1,7 @@
 # Cloud deployment and anonymous admission
 
+See the [controlled deployment plan](CONTROLLED-DEPLOYMENT.md) for the Stage D approval gates, cutover, rollback and proposed pilot limits.
+
 ## Rollout decision
 
 Start with personal use on a dedicated HTTPS origin, with a possible invitation-only pilot later. Keep local mode independent. The last recorded Lightsail policy for https://citedref.com was unrestricted entry (Level 0, December 19, 2026). Obtain separate authorization before checking production, including its policy, logs, snapshots or endpoints. Source code stays open. No employer services, ODP access, external identity provider, analytics, browser fingerprinting or reputation service.
