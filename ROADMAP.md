@@ -178,4 +178,5 @@ The current fallback uses evidence about the file, with no publication date cuto
 ### Hosted fallback validation
 
 - [x] Exercise simulated primary failures, privacy boundaries, operator authorization, disablement, cached reads, request limits and credential rejection in [hosted tests](test_odp_hosted.py).
-- [ ] Confirm live retrieval in the isolated local pilot using one public grant and one application. Review Linux staging and XML rollback before a separately approved deployment.
+- [x] On December 22, 2026 the [isolated local pilot](check_hosted_odp.py) verified live ODP fallback for US12500000B2 and US20260000001A1 during a simulated Google outage. Both used saved PDFs and reopened without additional provider requests. Six API requests and two anonymous redirects were counted. The admin disabled fallback successfully.
+- [ ] Review Linux staging and XML rollback before a separately approved deployment.
