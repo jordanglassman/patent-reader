@@ -87,3 +87,25 @@ test('Random splits evenly by kind and favors recent applications regardless of 
     expect(pickEdition([id])).toBe(id)
   }
 })
+
+test('hosted Random submits one public sample without displaying the shared cache', async ({ page }) => {
+  await page.route('**/v1/library', route =>
+    route.fulfill({ json: { privateLibrary: true, offline: false, editions: [] } }),
+  )
+  const opens: string[] = []
+  await page.route('**/v1/documents', route => {
+    const body = route.request().postDataJSON()
+    expect(body.mode).toBe('open')
+    opens.push(body.identifier)
+    return route.fulfill({ status: 502, json: { detail: { html: 'Unavailable' } } })
+  })
+  await page.goto('/')
+  const button = page.getByRole('button', { name: 'Random', exact: true })
+  await expect(button).toHaveAttribute('title', /Open a random US/)
+  await expect(page.getByRole('combobox', { name: /^(Cache|Library)$/ })).toHaveCount(0)
+  await button.click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  expect(opens).toHaveLength(1)
+  expect(editions).toContain(opens[0])
+  await expect(page.getByLabel('Patent number or URL')).toHaveValue(opens[0])
+})

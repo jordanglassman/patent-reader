@@ -237,11 +237,12 @@ function App() {
   const pending = useRef<AbortController | null>(null)
   const previousRandom = useRef('')
   const candidates = useMemo(() => {
+    if (hosted) return testEditions.filter((id) => id !== doc?.edition)
     if (offline) return saved.filter((id) => id !== doc?.edition)
     const cached = new Set(saved)
     const fresh = testEditions.filter((id) => !cached.has(id))
     return fresh.length ? fresh : testEditions.filter((id) => id !== doc?.edition)
-  }, [offline, saved, doc?.edition])
+  }, [hosted, offline, saved, doc?.edition])
   function openRandom() {
     if (busy || !candidates.length) return
     const choices =
@@ -419,7 +420,7 @@ function App() {
           <button title="Open the requested document" disabled={busy || !available}>
             Open <ArrowRight />
           </button>
-          {!privateMode && hosted === false && (
+          {!privateMode && available && (!hosted || !offline) && (
             <button
               type="button"
               className="randomOpen"
@@ -427,7 +428,7 @@ function App() {
               title={
                 offline
                   ? 'Open another random saved document'
-                  : 'Random grant or published application (50/50). Applications favor the newest sample.'
+                  : 'Open a random US grant or published application (50/50). Applications favor the newest sample.'
               }
               disabled={busy || !candidates.length}
               onClick={openRandom}
