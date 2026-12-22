@@ -79,3 +79,5 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 - **A correct archive digest does not detect files left from an earlier deployment.** Extract into an empty release directory and verify the packaged manifest before serving requests.
 - **Caddy can wrap a request size error as an upstream failure.** Check declared and streamed bodies at the exact byte boundary and compare them with a stopped upstream. Never include the internal error text in a response.
 - **Random was hidden in hosted reading.** Enable the public sample in ordinary online tabs and keep the shared cache private. See [browser tests](web/tests/random.spec.ts).
+
+- **The personal fallback previously bypassed hosted accounting.** The local pilot now charges anonymous fetches and each ODP hop through the hosted browser and server quotas. Verify with [synthetic transport tests](test_odp_hosted.py).

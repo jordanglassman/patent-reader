@@ -11,7 +11,7 @@ from fastapi import Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 from starlette.concurrency import run_in_threadpool
 
-from odp_controls import Controls
+from patent_reader.odp_controls import Controls
 
 PATH = '/admin/odp'
 PAIR_SECONDS = 600

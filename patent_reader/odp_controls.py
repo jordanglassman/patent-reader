@@ -1,4 +1,4 @@
-"""Single-process controls for the personal fallback reader only."""
+"""Single-worker ODP budgets and operator controls."""
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
@@ -10,7 +10,7 @@ import time
 
 import httpx
 
-from odp_local import Conflict, MAX_REQUESTS, Missing, Provider, Publication, Unavailable
+from patent_reader.odp_local import Conflict, MAX_REQUESTS, Missing, Provider, Publication, Unavailable
 
 
 class Denied(Unavailable):
@@ -81,6 +81,7 @@ class Controls:
         self._deadline = float('inf')
         self._staging = 0
         self._active = None
+        self._before_fetch: Callable[[], None] | None = None
         self._enabled = False
         self._fault = False
         self._counts: Counter[str] = Counter()
@@ -90,6 +91,10 @@ class Controls:
             self._budget = None
             self._fault = True
         self._provider = Provider(key, transport=transport, reserve=self._reserve) if key else None
+
+    def authorized(self, epoch: int) -> bool:
+        with self._state:
+            return self._valid(epoch)
 
     def generation(self) -> int:
         with self._state:
@@ -127,6 +132,8 @@ class Controls:
             if self._budget is None or not self._valid(self._active):
                 raise Denied()
             try:
+                if self._before_fetch:
+                    self._before_fetch()
                 self._budget.read(charge=True)
             except sqlite3.Error:
                 self._fault = True
@@ -187,7 +194,8 @@ class Controls:
                         status=pause or 'Ready', canEnable=bool(provider and not provider.pause_reason
                         and not self._fault and not self._enabled), counts=dict(self._counts))
 
-    def resolve(self, identifier: str, *, expected: int | None = None) -> Publication:
+    def resolve(self, identifier: str, *, expected: int | None = None,
+                before_fetch: Callable[[], None] | None = None) -> Publication:
         with self._state:
             epoch = self._epoch if expected is None else expected
             self._counts['attempts'] += 1
@@ -204,6 +212,7 @@ class Controls:
                     self._counts['interrupted'] += 1
                     raise Denied()
                 self._active = epoch
+                self._before_fetch = before_fetch
             outcome = 'errors'
             try:
                 result = provider.resolve(identifier)
@@ -227,3 +236,24 @@ class Controls:
                         self._counts['interrupted'] += 1
                     self._counts[outcome] += 1
                     self._active = None
+                    self._before_fetch = None
+
+
+def service_key() -> str | None:
+    """Read only the named, private service credential. Never accept raw environment keys."""
+    import stat
+
+    directory = os.environ.get('CREDENTIALS_DIRECTORY')
+    if not directory or not Path(directory).is_absolute():
+        return None
+    try:
+        fd = os.open(Path(directory) / 'odp-key', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, 'rb') as f:
+            info = os.fstat(fd)
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid not in (0, os.geteuid())
+                    or info.st_mode & 0o077 or info.st_size > 258):
+                return None
+            key = f.read(259).decode('ascii').removesuffix('\n')
+            return key if 12 <= len(key) <= 256 and all('!' <= c <= '~' for c in key) else None
+    except (OSError, UnicodeError):
+        return None

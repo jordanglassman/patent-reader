@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import httpx
 import pytest
 
-import odp_local as odp
+from patent_reader import odp_local as odp
 from odp_fallback import FallbackReader, cooldown
 from patent_reader import sources
 from patent_reader.cache import Cache

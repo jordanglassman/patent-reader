@@ -7,7 +7,7 @@ import httpx
 import pytest
 from lxml import etree
 
-import odp_local as odp
+from patent_reader import odp_local as odp
 from odp_preview import LocalReader, ORIGIN, local_app
 from patent_reader import sources
 from patent_reader.cache import Cache

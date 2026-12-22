@@ -85,3 +85,7 @@ Bound hosted requests, opens and external artifact retrievals globally and per b
 
 - Provide concise hover tooltips on all reader, admission and admin controls. Keep them accurate as actions change and retain accessible names independently.
 - **R16** Display Cited References with the smaller tagline “a better patent reader”. Link the brand to the empty home screen. Use “Cited References” as the tab title at home and in private mode, and “CR · ” followed by the formatted edition in regular document tabs. Offer six reader themes and a live System option. Let readers choose PDF and drawing appearance separately. Preserve reading position, citation geometry, source files and copied content. Keep choices browser-local and out of shared links. Private tabs may read saved preferences without writing them.
+
+### Hosted pilot ODP candidate
+
+In an explicitly enabled online pilot, use Google first. Allow only the administrator to enable or immediately disable fallback. Expose aggregate status and budgets. Count every provider request, including anonymous redirects, against both budgets and hosted traffic limits. Preserve verified XML cache hits after disablement. Private tabs, offline work and non-pilot hosted instances must never make authenticated requests.

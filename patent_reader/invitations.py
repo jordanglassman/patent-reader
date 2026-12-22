@@ -37,6 +37,7 @@ class Invitations:
                 or origin != 'https://' + url.hostname + (f':{url.port}' if url.port else '')):
             raise ValueError('Configure an exact HTTPS origin without a trailing slash')
         self.pilot = pilot
+        self.odp = None
         self.traffic = Traffic()
         self.origin = origin
         self.host = url.hostname

@@ -63,7 +63,14 @@ def configure_pdf_tools() -> None:
 
 def create_hosted_app() -> FastAPI:
     configure_pdf_tools()
-    return create_app(access=Invitations.configured())
+    access = Invitations.configured()
+    if not access.pilot or os.environ.get('PATENT_READER_OFFLINE') == '1':
+        return create_app(access=access)
+    from .odp_controls import Controls, service_key
+    from .odp_reader import PilotReader
+    cache = Cache(Path(os.environ['PATENT_READER_CACHE']))
+    controls = Controls(access.path.with_name('odp-limits.sqlite3'), service_key())
+    return create_app(PilotReader(cache, controls), access=access)
 
 
 def create_app(reader: Reader | None = None, *, access: Invitations | None = None,
@@ -76,6 +83,14 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         root = Path(os.environ.get('PATENT_READER_CACHE', 'runs/cache'))
         reader = Reader(Cache(root), offline=os.environ.get('PATENT_READER_OFFLINE') == '1')
 
+    if access is not None:
+        from .odp_reader import PilotReader
+        if isinstance(reader, PilotReader):
+            if not access.pilot or reader.offline:
+                raise RuntimeError('ODP requires an online invitation-only pilot')
+            access.odp = reader.provider
+        elif getattr(reader, 'requires_pairing', False):
+            raise RuntimeError('Personal fallback cannot serve hosted requests')
     sessions = Sessions(reader)
 
     @asynccontextmanager

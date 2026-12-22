@@ -664,6 +664,13 @@
         </form>
         <p id="levelHint" aria-live="polite"></p>
       </section>
+      <section id="odpPanel" hidden>
+        <h2>USPTO fallback</h2>
+        <p>When Google text fails, regular readers may send publication numbers to the configured USPTO account. Private tabs never use it.</p>
+        <p id="odpStatus" role="status"></p>
+        <button id="odpEnable" title="Allow automatic USPTO fallback for regular readers for one hour">Enable for one hour</button>
+        <button id="odpStop" title="Block new USPTO requests and discard pending fallback results immediately">Disable fallback</button>
+      </section>
       <section id="inviteTools">
         <h2>Reader invitations</h2>
         <form id="inviteForm">
@@ -1312,6 +1319,18 @@
       const filter = el('filter').value || 'All'
       const endpoint = filter === 'All' && currentPage === 1 ? 'status' : 'status/' + filter + '/' + currentPage
       const s = (snapshot = await api(endpoint))
+      el('odpPanel').hidden = !s.odp
+      if (s.odp) {
+        const { status, counts, limits, active, canEnable } = s.odp
+        el('odpStatus').textContent = [
+          status, active ? 'Work in progress' : 'Idle',
+          limits ? limits.hourly + '/' + limits.hourLimit + ' this hour · ' +
+            limits.daily + '/' + limits.dayLimit + ' today (UTC)' : 'Budget unavailable',
+          (counts.published || 0) + ' published · ' + (counts.errors || 0) + ' errors · ' +
+            (counts.denied || 0) + ' denied since restart',
+        ].join(' · ')
+        el('odpEnable').disabled = !canEnable
+      }
       currentPage = s.page
       el('pageCount').textContent = 'Page ' + s.page + ' of ' + s.pages
       if (latest && !s.entries.some((e) => e.id === latest && e.state === 'Pending')) dismiss()
@@ -1401,6 +1420,20 @@
       const level = Number(el('level').value)
       if (!el('applyLevel').disabled)
         changeLevel(level, level === 3 ? el('delay').valueAsNumber : snapshot.admission.delay)
+    }
+    el('odpEnable').onclick = async () => {
+      const revision = snapshot.odp.revision
+      if (await ask('Enable USPTO fallback?', 'Regular readers may send publication numbers to the configured account for one hour.', 'Enable fallback'))
+        run(() => api('odp', { action: 'enable', revision }))
+    }
+    el('odpStop').onclick = async () => {
+      try {
+        await api('odp', { action: 'disable', revision: snapshot.odp.revision })
+        notice('Fallback disabled.')
+        await refresh()
+      } catch {
+        notice('Could not confirm the fallback state. Refresh and check again.', true)
+      }
     }
     el('pause').onclick = () => {
       changeLevel(snapshot.paused ? snapshot.admission.resume : 7, snapshot.admission.delay)

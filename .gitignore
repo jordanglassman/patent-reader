@@ -1,6 +1,6 @@
 runs/
 __pycache__/
-.venv/
+.venv
 
 web/node_modules/
 web/dist/

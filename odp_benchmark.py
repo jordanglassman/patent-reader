@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent
 if __name__ == '__main__':
     sys.path.insert(0, str(ROOT))
 
-from odp_local import Provider
+from patent_reader.odp_local import Provider
 from odp_preview import LocalReader, VERSION
 from patent_reader import sources
 from patent_reader.cache import Cache

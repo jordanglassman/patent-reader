@@ -9,7 +9,7 @@ import httpx
 import uvicorn
 
 from odp_admin import Operator, PATH
-from odp_controls import Controls
+from patent_reader.odp_controls import Controls
 from odp_fallback import FallbackReader
 from odp_preview import Cache, local_app
 

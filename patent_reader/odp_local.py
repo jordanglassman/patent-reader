@@ -1,4 +1,4 @@
-"""Personal loopback experiment only. This module is outside the hosted package."""
+"""Restricted ODP transport and verified XML publications."""
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timezone

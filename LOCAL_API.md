@@ -160,3 +160,7 @@ The [offline tests](test_odp_fallback.py) use saved sources, synthetic examples 
 PATENT_READER_OFFLINE=1 .venv/bin/python -B -m pytest -q test_odp_controls.py test_odp_fallback.py test_odp_local.py test_odp_benchmark.py test_private.py test_package.py test_admin.py
 .venv/bin/python -B check_odp_admin.py
 ```
+
+### Local hosted ODP smoke test
+
+Run `Check hosted ODP.command` from a trusted personal Terminal after authorizing live local testing. It takes a hidden key once, with core dumps disabled and a clean environment. This test needs the saved study inputs. It uses in-process HTTPS test clients, disposable local admissions, saved full PDFs and a simulated Google outage. Only US12500000B2 and US20260000001A1 can reach the live ODP adapter. The test permits at most eight requests, checks identity, text, date, PDF digest and warm reuse, disables the fallback and discards its temporary store. The local result file contains aggregate counters and status only. Archive a prior result locally before repeating.

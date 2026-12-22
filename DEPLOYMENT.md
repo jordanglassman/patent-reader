@@ -2,6 +2,14 @@
 
 See the [controlled deployment plan](CONTROLLED-DEPLOYMENT.md) for the Stage D approval gates, cutover, rollback and proposed pilot limits.
 
+## Local hosted ODP candidate
+
+Production remains on its existing release. Do not install a key or change a unit without separate approval. This candidate includes three runtime modules under patent_reader. The personal launchers, test clients, private inputs and budget database stay outside the archive.
+
+The online single-worker pilot accepts an optional service credential named `odp-key` under `CREDENTIALS_DIRECTORY`. The service reads a private regular file once at startup. Never put the key in an environment variable, command line, web form, archive or repository. Missing or invalid credentials keep fallback unavailable. A restart resets enablement. The adjacent private `odp-limits.sqlite3` ledger persists UTC counters across restarts. Preserve it when restoring or rolling back. Verify XML cache compatibility before a rollback to an HTML-only reader.
+
+The administrator must explicitly enable a one-hour window. The default ledger caps are 60 requests per UTC hour and 200 per UTC day, with a 300-request process ceiling. A single lookup can consume four requests. The emergency stop blocks additional requests and prevents publication of pending XML. It cannot recall traffic already sent. Cached verified text remains accessible. Review account terms, privacy disclosure, credential provisioning and Linux staging before proposing production use.
+
 ## Rollout decision
 
 Start with personal use on a dedicated HTTPS origin, with a possible invitation-only pilot later. Keep local mode independent. The last recorded Lightsail policy for https://citedref.com was unrestricted entry (Level 0, December 19, 2026). Obtain separate authorization before checking production, including its policy, logs, snapshots or endpoints. Source code stays open. No employer services, ODP access, external identity provider, analytics, browser fingerprinting or reputation service.

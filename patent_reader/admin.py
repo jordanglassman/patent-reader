@@ -79,7 +79,8 @@ def summary(store: Invitations, cache: Cache, state: str = 'All', page_number: i
         for item in files:
             if re.fullmatch('[a-f0-9]{64}', item.name):
                 size += item.stat(follow_symlinks=False).st_size
-    return dict(resources=overview(), pilot=store.pilot, paused=admission['level'] == 7, admission=admission, entries=entries, now=now, editions=editions, cacheBytes=size,
+    return dict(odp=store.odp.snapshot() if store.odp else None,
+                resources=overview(), pilot=store.pilot, paused=admission['level'] == 7, admission=admission, entries=entries, now=now, editions=editions, cacheBytes=size,
                 free=disk.free, total=disk.total,
                 activeDay=active, admitted=admitted, pending=pending, version=version,
                 page=page_number, pages=pages)
@@ -97,6 +98,12 @@ class ResetAccess(BaseModel):
     version: int = Field(ge=0)
     revision: int = Field(ge=0)
     confirm: bool
+
+
+class OdpAction(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    action: str
+    revision: int = Field(ge=0)
 
 
 class Invite(BaseModel):
@@ -140,6 +147,17 @@ def dispatch(store: Invitations, cache: Cache, method: str, path: str, cookie: s
             return JSONResponse(summary(store, cache))
     if method != 'POST':
         return Response(status_code=405)
+    if path == '/admin/odp' and store.odp and store.pilot:
+        try:
+            command = OdpAction.model_validate_json(body)
+            if command.action not in ('enable', 'disable'):
+                return Response(status_code=422)
+            store.odp.change(command.action, command.revision, deadline=time.monotonic() + 3600)
+        except ValidationError:
+            return Response(status_code=422)
+        except (ValueError, sqlite3.Error):
+            return Response(status_code=409)
+        return Response(status_code=204)
     if path == '/admin/cache/updates':
         reprocess.queue(cache)
         return Response(status_code=202, content='{}', media_type='application/json')

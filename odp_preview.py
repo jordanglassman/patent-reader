@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent
 if __name__ == '__main__':
     sys.path.insert(0, str(ROOT))
 
-from odp_local import Conflict, Missing, Provider, Publication, Unavailable
+from patent_reader.odp_local import Conflict, Missing, Provider, Publication, Unavailable
 from patent_reader import redbook, sources
 from patent_reader.api import create_app
 from patent_reader.cache import Cache
@@ -30,24 +30,16 @@ if TYPE_CHECKING:
     from odp_admin import Operator
 
 
-class Resolver(Protocol):
-    def resolve(self, identifier: str) -> Publication: ...
+from patent_reader.odp_reader import XmlReader, VERSION, Resolver
 
 
 PORT = 18682
 ORIGIN = f'http://127.0.0.1:{PORT}'
 HOME = ROOT/'runs/odp-level-2b'
 DIST = HOME/'web'
-VERSION = 'local-odp-1:' + redbook.VERSION + ':'
 
 
-class LocalReader(Reader):
-    """PrivateReader inherits only the ordinary anonymous fetch function."""
-
-    def __init__(self, cache: Cache, provider: Resolver):
-        super().__init__(cache)
-        self.provider = provider
-
+class LocalReader(XmlReader):
     def open(self, value: str, mode: str = 'open') -> dict:
         key = sources.identifier(value)
         with jobs.job(('open', sources.number(key))), self.cache.guard():
@@ -101,31 +93,6 @@ class LocalReader(Reader):
                 record['revision'] = self.cache.publish(record)
                 self.cache.record_open(edition, False)
                 return self.describe(record, errors)
-
-    def xml_record(self, source: Publication, pdf: Future[sources.Download], mode: str) -> tuple[dict, dict]:
-        """Build an unpublished candidate using the independent full PDF."""
-        doc = source.document
-        edition = doc.edition
-        record = dict(edition=edition, number=sources.number(edition), metadata=source.metadata,
-                      xml=dict(sha256=self.cache.put(source.raw), at=source.at),
-                      text=dict(version='local-odp-1:' + doc.revision,
-                                sha256=self.cache.put(doc.serialize().encode()),
-                                warnings=sorted({w.code for w in doc.diagnostics})))
-        return record, self.attach_pdf(record, pdf, mode)
-
-    def attach_pdf(self, record: dict, pdf: Future[sources.Download], mode: str) -> dict:
-        edition = record['edition']
-        errors = {}
-        try:
-            asset = pdf.result()
-            if sources.verify_pdf(asset.data, edition, record['metadata']['publication_date']) != edition:
-                raise sources.ConflictingEdition()
-        except FAILURES as exc:
-            errors['pdf'] = type(exc).__name__
-        else:
-            record['pdf'] = dict(sha256=self.cache.put(asset.data), at=asset.at, url=asset.url)
-            self._drawings(record, edition, asset.data, mode, errors)
-        return errors
 
 
 def local_app(reader: LocalReader, *, dist: Path | None = None,

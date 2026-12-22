@@ -7,17 +7,17 @@ from threading import Event
 import httpx
 import pytest
 
-import odp_controls as oc
+from patent_reader import odp_controls as oc
 from odp_admin import Operator
 from odp_fallback import FallbackReader
-from odp_local import Conflict, Missing, Unavailable
+from patent_reader.odp_local import Conflict, Missing, Unavailable
 from odp_preview import Cache, PORT, local_app
 from test_odp_local import ED, KEY, transport
 
 
 @pytest.fixture
 def make(tmp_path, monkeypatch):
-    monkeypatch.setattr('odp_local.time.sleep', lambda _: None)
+    monkeypatch.setattr('patent_reader.odp_local.time.sleep', lambda _: None)
 
     def create(handler=transport, key=KEY):
         return oc.Controls(tmp_path/'limits.sqlite3', key, transport=httpx.MockTransport(handler))
@@ -231,7 +231,7 @@ def test_off_by_default_launcher_without_key(tmp_path, monkeypatch, capsys):
 
 @pytest.mark.parametrize('action', ['disable', 'forget', 'limits', 'expire', 'publish'])
 def test_final_commit_barrier(make, tmp_path, monkeypatch, action):
-    from odp_preview import LocalReader
+    from patent_reader.odp_reader import XmlReader as LocalReader
     from test_odp_local import XML
     from patent_reader.cache import digest
     from patent_reader.service import Unresolved

@@ -158,7 +158,7 @@ The [Level 2A replay](redbook_replay.py) is a separate loopback entry point. It 
 
 ### Level 2B local experiment
 
-The [preview](odp_preview.py) and [provider](odp_local.py) live outside the release package. The preview binds IPv4 loopback, checks host and origin, disables proxy headers and automatic cache upgrades, and uses separate static files and storage. It requests the full anonymous PDF concurrently with ODP number resolution. XML supplies text and bibliography after application, edition and date checks. Missing or unavailable XML permits anonymous HTML fallback. Conflicts withhold the new text. A failed refresh preserves the intact previous edition.
+The [preview](odp_preview.py) stays local. The pilot now shares the [provider](patent_reader/odp_local.py). The preview binds IPv4 loopback, checks host and origin, disables proxy headers and automatic cache upgrades, and uses separate static files and storage. It requests the full anonymous PDF concurrently with ODP number resolution. XML supplies text and bibliography after application, edition and date checks. Missing or unavailable XML permits anonymous HTML fallback. Conflicts withhold the new text. A failed refresh preserves the intact previous edition.
 
 Only HTTPS API calls to api.uspto.gov/api/ carry the in-memory key. Allow one anonymous XML redirect to data.uspto.gov or bulkdata.uspto.gov. Serialize lookups, space authenticated requests by at least one second and cap provider requests at 300 per session including redirects. Suspend on HTTP 401, 403, 429 or server errors. These are local safeguards. No key or temporary locator belongs in manifests or timing logs.
 
@@ -178,7 +178,7 @@ The [Level 2E comparison](LEVEL_2E.md) uses explicit cells for table word measur
 
 ### Automatic fallback in the personal local reader
 
-[FallbackReader](odp_fallback.py) lives outside the hosted archive. It uses the regular reader to process Google HTML in a temporary memory cache with the existing 192 MiB limit. A parallel full PDF request serves both paths. Publish only the chosen edition. A usable cached edition needs no provider request. Private opens use the anonymous fetch function without the fallback provider.
+The [fallback engine](patent_reader/odp_reader.py) is shared with the hosted pilot. The paired launcher stays local. It uses the regular reader to process Google HTML in a temporary memory cache with the existing 192 MiB limit. A parallel full PDF request serves both paths. Publish only the chosen edition. A usable cached edition needs no provider request. Private opens use the anonymous fetch function without the fallback provider.
 
 Try ODP for transport failures, block pages without a publication identifier, missing or empty description or claims, and selected structural errors. Keep usable HTML on minor formatting warnings. Reject stated conflicting publication identities and dates. Pin the XML request to an independently resolved edition when available. Verify PDF identity separately. Keep partial assets or the previous usable revision if both sources fail. The reader labels XML fallback even on cached opens. Refresh tests Google again after any cooldown.
 
@@ -205,3 +205,7 @@ Idle expiration is opt-in and uses the existing UTC day per edition. Daily clean
 Pilot mode binds a dedicated SQLite store to the exact HTTPS origin at first use. A policy switch alone would leave previously recognized browsers active. The server refuses incompatible stores before pruning them, rejects open admission and exposes the restriction to operators. Existing non-pilot deployments retain their policy. This boundary assumes a trusted operator and protected filesystem.
 
 The package carries SHA-256 hashes for its runtime files. After independent archive verification, the service checks the extracted tree before startup to detect drift, including extra assets from previous builds. The manifest cannot authenticate an archive by itself. Proxy-generated errors and canonical redirects use a separate restrictive header policy so the reader and admin can retain their tailored script policies.
+
+### Hosted pilot fallback integration
+
+The pilot factory connects the shared Google-first reader and controls to the existing operator session and same-origin admission middleware. No client can submit a credential. The separate private reader receives only the anonymous fetch function. The normal cache stores the verified source, normalized text and the existing full PDF. The public manifest exposes the text version and excludes raw XML, locators and account data. An operator stop invalidates queued and staged lookups by generation. The pilot uses the existing single-worker process and one-hour activation windows. See [deployment notes](DEPLOYMENT.md#local-hosted-odp-candidate).

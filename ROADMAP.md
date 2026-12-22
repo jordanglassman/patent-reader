@@ -174,3 +174,8 @@ The current fallback uses evidence about the file, with no publication date cuto
 ## Reader appearance (R16)
 
 - [x] Implement the Cited References name and tagline, six themes, System mode and independent PDF and drawing filters locally. Check narrow layouts, reading position, private overrides, clearing history and inverted citation overlays in [Chrome](web/tests/appearance.spec.ts) and [loopback HTTPS](web/tests/admin.mjs).
+
+### Hosted fallback validation
+
+- [x] Exercise simulated primary failures, privacy boundaries, operator authorization, disablement, cached reads, request limits and credential rejection in [hosted tests](test_odp_hosted.py).
+- [ ] Confirm live retrieval in the isolated local pilot using one public grant and one application. Review Linux staging and XML rollback before a separately approved deployment.
