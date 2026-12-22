@@ -1,6 +1,7 @@
 """Shared Google-first reader for the paired preview and opt-in pilot."""
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
+from functools import partial
 from email.utils import parsedate_to_datetime
 import json
 import shutil
@@ -114,12 +115,12 @@ class FallbackReader(XmlReader):
             raise
 
     def open(self, value: str, mode: str = 'open', *,
-             before_fetch: Callable[[], None] | None = None) -> dict:
+             before_fetch: Callable[[int], None] | None = None) -> dict:
         generation = self.provider.generation() if isinstance(self.provider, Controls) else None
         return self._fallback(sources.identifier(value), mode, generation, before_fetch)
 
     def _fallback(self, key: str, mode: str, generation: int | None,
-                  before_fetch: Callable[[], None] | None) -> dict:
+                  before_fetch: Callable[[int], None] | None) -> dict:
         with jobs.job(('open', sources.number(key))), self.cache.guard():
             old = self.cache.find(key)
             if old:
@@ -135,18 +136,20 @@ class FallbackReader(XmlReader):
                     return Reader(self.cache, offline=True).open(key, 'cached')
             if shutil.disk_usage(self.cache.blobs).free < 2 * 1024**3:
                 raise OSError('Local storage reserve reached')
+            pdf_only = False
+            if mode == 'retry' and old and self.intact(old):
+                state = self.status(old)
+                pdf_only = (state['text'] == state['metadata'] == 'ready'
+                            and (state['pdf'] == 'missing' or state['drawings'] in ('missing', 'review')))
+            if before_fetch:
+                before_fetch(1 if pdf_only else 2)
             with ThreadPoolExecutor(max_workers=1) as pool:
-                if before_fetch:
-                    before_fetch()
                 pdf = pool.submit(self.fetch, key, 'pdf')
-                if mode == 'retry' and old and self.intact(old):
-                    state = self.status(old)
-                    if (state['text'] == state['metadata'] == 'ready'
-                            and (state['pdf'] == 'missing' or state['drawings'] in ('missing', 'review'))):
-                        candidate = {k:v for k,v in old.items() if k not in (
-                            'revision', 'preview', 'pdf_issue', 'pdf', 'drawings')}
-                        errors = self.attach_pdf(candidate, pdf, mode)
-                        return self.commit_candidate(old, candidate, errors)
+                if pdf_only and old:
+                    candidate = {k:v for k,v in old.items() if k not in (
+                        'revision', 'preview', 'pdf_issue', 'pdf', 'drawings')}
+                    errors = self.attach_pdf(candidate, pdf, mode)
+                    return self.commit_candidate(old, candidate, errors)
                 return self.resolve(key, mode, old, pdf, generation, before_fetch)
 
     def intact(self, record: dict) -> bool:
@@ -154,7 +157,7 @@ class FallbackReader(XmlReader):
             'xml' not in record or self.cache.read(record['xml']['sha256']) is not None)
 
     def resolve(self, key: str, mode: str, old: dict | None, pdf: Future[sources.Download],
-                generation: int | None, before_fetch: Callable[[], None] | None = None) -> dict:
+                generation: int | None, before_fetch: Callable[[int], None] | None = None) -> dict:
         # Stage the primary result so a partial response cannot overwrite a good XML revision.
         stage = MemoryCache()
         received = None
@@ -163,8 +166,6 @@ class FallbackReader(XmlReader):
             nonlocal received
             if kind == 'pdf':
                 return pdf.result()
-            if before_fetch:
-                before_fetch()
             received = self.google(identifier)
             return received
 
@@ -195,7 +196,8 @@ class FallbackReader(XmlReader):
         target = record['edition'] if record else key
         try:
             controls = self.provider if isinstance(self.provider, Controls) else None
-            source = (controls.resolve(target, expected=generation, before_fetch=before_fetch) if controls
+            charge_odp = partial(before_fetch, 1) if before_fetch else None
+            source = (controls.resolve(target, expected=generation, before_fetch=charge_odp) if controls
                       else self.provider.resolve(target))
             if (target not in (source.document.edition, sources.number(source.document.edition))
                     or (published or date) and source.metadata['publication_date'] != (published or date)):
@@ -247,7 +249,7 @@ class PilotReader(FallbackReader):
         self.provider: Controls = provider
 
     def open(self, value: str, mode: str = 'open', *,
-             before_fetch: Callable[[], None] | None = None) -> dict:
+             before_fetch: Callable[[int], None] | None = None) -> dict:
         from .service import NeedsProcessing
 
         key = sources.identifier(value)

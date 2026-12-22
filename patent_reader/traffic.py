@@ -30,17 +30,34 @@ class Window:
         with self.lock:
             self._expire(monotonic())
 
-    def take(self, owner: str = '') -> None:
+    def take(self, owner: str = '', count: int = 1) -> None:
+        """Reserve the entire batch or leave both rolling allowances untouched."""
+        if count < 1:
+            raise ValueError('Expected a positive reservation')
         with self.lock:
             now = monotonic()
             self._expire(now)
-            if self.per_browser and owner and self.counts[owner] >= self.per_browser:
-                until = next(t for t, key in self.events if key == owner)
+            if count > self.total or (owner and self.per_browser and count > self.per_browser):
+                raise Limited(self.seconds)
+            # Wait for enough events to expire in both windows, even when
+            # the oldest event belongs to another browser.
+            until = now
+            needed = len(self.events) + count - self.total
+            if needed > 0:
+                until = self.events[needed - 1][0]
+            if owner and self.per_browser:
+                needed = self.counts[owner] + count - self.per_browser
+                if needed > 0:
+                    for expiry, key in self.events:
+                        if key == owner:
+                            needed -= 1
+                            if needed == 0:
+                                until = max(until, expiry)
+                                break
+            if until > now:
                 raise Limited(ceil(until - now))
-            if len(self.events) >= self.total:
-                raise Limited(ceil(self.events[0][0] - now))
-            self.events.append((now + self.seconds, owner))
-            self.counts[owner] += 1
+            self.events.extend([(now + self.seconds, owner)] * count)
+            self.counts[owner] += count
 
 
 class Traffic:

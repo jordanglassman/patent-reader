@@ -71,7 +71,7 @@ class Reader:
         self.fetch = fetch
         self.offline = offline
 
-    def open(self, value: str, mode: str = 'open', *, before_fetch: Callable[[], None] | None = None) -> dict:
+    def open(self, value: str, mode: str = 'open', *, before_fetch: Callable[[int], None] | None = None) -> dict:
         key = sources.identifier(value)
         if mode in ('open', 'cached'):
             try:
@@ -83,7 +83,7 @@ class Reader:
             return self._open(key, mode, before_fetch=before_fetch)
 
     def _open(self, key: str, mode: str, check_only: bool = False,
-              before_fetch: Callable[[], None] | None = None) -> dict:
+              before_fetch: Callable[[int], None] | None = None) -> dict:
         with self.cache.guard(), ExitStack() as downloads:
             old = self.cache.find(key)
             if not old and (self.offline or mode == 'cached'):
@@ -105,7 +105,7 @@ class Reader:
             pending_pdf = None
             if online and not old and not check_only and self.parallel_fetch:
                 if before_fetch:
-                    before_fetch()
+                    before_fetch(2)
                 pool = downloads.enter_context(ThreadPoolExecutor(max_workers=1))
                 pending_pdf = pool.submit(self.fetch, key, 'pdf')
             for kind in ('html', 'pdf'):
@@ -120,8 +120,8 @@ class Reader:
                     if check_only:
                         raise NeedsProcessing
                     pending = pending_pdf if kind == 'pdf' else None
-                    if before_fetch and pending is None:
-                        before_fetch()
+                    if before_fetch and pending_pdf is None:
+                        before_fetch(1)
                     try:
                         contacted_source = True
                         result = pending.result() if pending is not None else self.fetch(edition or key, kind)

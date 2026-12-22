@@ -244,3 +244,38 @@ def test_rolling_budget_is_atomic(monkeypatch):
     now += 60
     limit.expire()
     assert not limit.events and not limit.counts and attempt('c')
+
+
+def test_pair_reservations_compete_for_last_three_slots():
+    from patent_reader.traffic import Window, Limited
+
+    limit = Window(60, 3, 3)
+
+    def reserve(owner):
+        try:
+            limit.take(owner, 2)
+            return True
+        except Limited:
+            return False
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        assert sum(pool.map(reserve, map(str, range(20)))) == 1
+    assert len(limit.events) == 2
+    limit.take('last')
+    assert len(limit.events) == 3
+
+
+def test_retry_after_covers_both_slots_and_both_windows(monkeypatch):
+    from patent_reader import traffic
+
+    limit = traffic.Window(60, 4, 2)
+    monkeypatch.setattr(traffic, 'monotonic', lambda: now)
+    for now, owner in enumerate(('b', 'a', 'b', 'a')):
+        limit.take(owner)
+    for now, owner, delay in [(4, 'a', 59), (4, 'c', 57), (62, 'a', 1)]:
+        with pytest.raises(traffic.Limited) as denied:
+            limit.take(owner, 2)
+        assert denied.value.seconds == delay
+    now = 63
+    limit.take('a', 2)
+    assert limit.counts == {'a': 2}

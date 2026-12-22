@@ -181,7 +181,9 @@ def test_only_pdf_retry_does_not_repeat_text_lookup(reader, blocked):
     assert 'pdf' not in first and 'text' in first
     calls=reader.provider.calls
     reader.fetch=Mock(side_effect=synthetic)
-    result=reader.open(ED,'retry')
+    charge = Mock()
+    result = reader.open(ED, 'retry', before_fetch=charge)
+    charge.assert_called_once_with(1)
     assert result['complete'] and result['text']['sha256']==first['text']['sha256']
     reader.fetch.assert_called_once_with(ED,'pdf')
     assert reader.provider.calls==calls

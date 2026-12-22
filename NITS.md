@@ -91,3 +91,5 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 
 - **Opening some applications extracts the same PDF twice.** Share temporary pages with [printed paragraph checks](test_paragraph_labels.py) and reuse eligible drawings during [XML fallback](test_odp_fallback.py). Compare final readiness separately from time to first readable text.
 - **Private opens waited for text before requesting the PDF.** Overlap both anonymous requests on a cold open. Check that text can arrive while the PDF is pending, each fetch uses its own allowance, and the shared cache stays empty. See [private tests](test_private.py).
+
+- **A rejected open could download a PDF with the last available retrieval.** Reserve both retrievals together. Verify immediate HTTP 429 with Retry-After, zero upstream calls, and continued cached access in [hosted tests](test_odp_hosted.py).

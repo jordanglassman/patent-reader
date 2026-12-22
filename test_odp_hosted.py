@@ -132,3 +132,27 @@ def test_systemd_credential_acl(tmp_path, monkeypatch):
     assert not _systemd_acl(17, SimpleNamespace(st_uid=0, st_mode=0o100444))
     monkeypatch.setattr(os, 'fstatvfs', lambda fd: SimpleNamespace(f_flag=0))
     assert not _systemd_acl(17, info)
+
+
+@pytest.mark.parametrize('enabled', [True, False])
+@pytest.mark.parametrize('total,per_browser', [(3, 10), (10, 3)])
+def test_hosted_cold_open_needs_both_allowances(pilot, enabled, total, per_browser):
+    from patent_reader.traffic import Window
+
+    reader, operator, browser, store = pilot
+    if enabled:
+        assert operator.post('/admin/odp', json=dict(action='enable', revision=0)).is_success
+    limit = store.traffic.fetches = Window(3600, total, per_browser)
+    reader.fetch.side_effect = synthetic
+    assert browser.post('/v1/documents', json=dict(identifier=ED)).is_success
+    assert len(limit.events) == reader.fetch.call_count == 2
+    session = browser.post('/v1/private').json()['token']
+    for prefix in ['/v1/private', '/v1']:
+        headers = {'Accept': 'application/x-ndjson', 'X-Reader-PDF': '1'}
+        if prefix.endswith('private'):
+            headers['X-Reader-Session'] = session
+        response = browser.post(prefix+'/documents', headers=headers, json=dict(identifier='US20010000000A1'))
+        assert response.status_code == 429 and int(response.headers['retry-after']) > 0
+    assert browser.post('/v1/documents', json=dict(identifier=ED)).is_success
+    assert len(limit.events) == reader.fetch.call_count == 2
+    assert reader.provider.snapshot()['counts'] == {}

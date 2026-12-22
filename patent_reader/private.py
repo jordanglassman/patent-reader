@@ -86,7 +86,7 @@ class PrivateReader(Reader):
         super().__init__(MemoryCache(), fetch=regular.fetch, offline=regular.offline)
         self.regular = regular
 
-    def open(self, value: str, mode: str = 'open', *, before_fetch: Callable[[], None] | None = None) -> dict:
+    def open(self, value: str, mode: str = 'open', *, before_fetch: Callable[[int], None] | None = None) -> dict:
         # Swap only after success. An in-flight asset can finish using the old snapshot.
         with jobs.job(self):
             cache = MemoryCache()

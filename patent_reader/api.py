@@ -311,7 +311,7 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
                 if access:
                     key = owner(request)
                     access.traffic.opens.take(key)
-                    return active.open(body.identifier, mode, before_fetch=lambda: access.traffic.fetches.take(key))
+                    return active.open(body.identifier, mode, before_fetch=lambda count: access.traffic.fetches.take(key, count))
                 return active.open(body.identifier, mode)
         except Limited as exc:
             raise HTTPException(429, 'Usage limit reached', headers={'Retry-After': str(exc.seconds)}) from exc

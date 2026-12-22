@@ -156,19 +156,24 @@ def test_cold_overlap_and_preview_order(reader, is_private):
         service.early_pdf.reset(pdf)
         service.early_text.reset(text)
     assert doc['complete'] and events == ['text', 'US1234567B2']
-    assert charge.call_count == reader.fetch.call_count == 2
+    charge.assert_called_once_with(2)
+    assert reader.fetch.call_count == 2
     if is_private:
         assert not reader.cache.editions()
     else:
         assert active.open('1234567', before_fetch=charge) == doc
-        assert charge.call_count == reader.fetch.call_count == 2
+        charge.assert_called_once_with(2)
+        assert reader.fetch.call_count == 2
 
 
 def test_concurrent_limit(reader):
     from patent_reader.traffic import Limited, Window
 
-    limit = Window(60, 1)
+    limit = Window(60, 3)
+    limit.take('other', 2)
     with pytest.raises(Limited):
-        private.PrivateReader(reader).open('1234567', before_fetch=lambda: limit.take('browser'))
-    assert reader.fetch.call_count == 1
+        private.PrivateReader(reader).open('1234567', before_fetch=lambda count: limit.take('browser', count))
+    reader.fetch.assert_not_called()
+    assert len(limit.events) == 2
+    limit.take('browser')
     assert not reader.cache.editions()
