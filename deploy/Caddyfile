@@ -32,6 +32,9 @@ citedref.com {
 	reverse_proxy 127.0.0.1:8000
 	handle_errors {
 		import private_response
+		# Caddy 2.6 can wrap the body reader's 413 inside a proxy 502.
+		@oversize expression `{err.status_code} == 413 || ({err.status_code} == 502 && {err.message}.endsWith('HTTP 413: http: request body too large'))`
+		respond @oversize "Request too large" 413
 		respond "Request unavailable" {err.status_code}
 	}
 }

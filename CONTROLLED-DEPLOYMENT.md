@@ -4,7 +4,7 @@
 
 ## 1. Identify the candidate
 
-Use the Stage D runtime at `587b844ef3fcee84cc0b609546387e0a18fd4210`, based on Stages A–C. Last observed production was `a09252c`, archive prefix `2f0e42c595b0`, with Level 0 entry. Treat those observations as historical. Confirm the full live digest at the approved preflight. Do not infer release identity from a branch name.
+Use the Stage D runtime at `587b844ef3fcee84cc0b609546387e0a18fd4210`, based on Stages A–C, with the **revised proxy template** identified below. The original proxy from that commit is superseded. Last observed production was `a09252c`, archive prefix `2f0e42c595b0`, with Level 0 entry. Treat those observations as historical. Confirm the full live digest at the approved preflight. Do not infer release identity from a branch name.
 
 | Component | Change to verify |
 | --- | --- |
@@ -20,7 +20,7 @@ Local reference hashes for the last tested build follow. The archive is ignored 
 | --- | --- |
 | Local application archive | `7f8d012a3e64e76518875e5a9ed2e2205b65c19fb590e37eb85b3b9b3848c9b9` |
 | [Unit](deploy/patent-reader.service) | `9daae14ddf7d9f97efddcf3a8cc9c0737b23901aec986d7cc44b70808fd94907` |
-| [Proxy](deploy/Caddyfile) | `32364b3d4b263a39938e375f81d88b17a7bc92414d30a13e80154e309b2c83c9` |
+| [Proxy](deploy/Caddyfile) | `237ca2d7ec563c8e10a167a3a014fa221a682838491e2ee89de0703c6af44522` |
 | [Constraints](deploy/requirements.lock) | `55c7a9eae0d15f65bf0ac25c7937f0b920500cd856cccc633aab165cb5593271` |
 
 ## 2. Gates before scheduling
@@ -93,8 +93,8 @@ Record only aggregate outcomes in a private operator record. Leave unperformed s
 | Decision | Current status |
 | --- | --- |
 | Stage D local checks | 71 Python checks, three tooltip checks, both loopback HTTPS suites and packaged startup verification passed |
-| Linux staging and maintenance-only rollback | [Rehearsed locally](STAGING-2026-12-21.md). Hold for oversized-request classification and host-specific checks. |
-| Dependency review | npm audit clear. Resolve the [Pillow advisory decision](STAGING-2026-12-21.md#dependency-review) before scheduling. |
+| Linux staging and maintenance-only rollback | [Proxy retest and rollback passed](STAGING-2026-12-21.md#proxy-retest). Target-host checks remain pending. |
+| Dependency review | npm audit clear. [Pillow assessment complete](STAGING-2026-12-21.md#pillow-risk-decision). Owner acceptance or patched retest pending before scheduling. |
 | Production preflight, deployment and smoke authorization | Pending |
 | Recovery drill | Deferred by owner |
 | Owner observation, external invitations and expansion | Pending separate decisions |

@@ -28,6 +28,10 @@ These changes are local. The regular service retains its configured policy. Do n
 2. For a separately approved pilot, stop the service and preserve the old database offline. Set `PATENT_READER_PILOT=1` and use a fresh private path such as `PATENT_READER_ACCESS_DB=/var/lib/patent-reader/private/pilot.sqlite3` in the service **and** operator environment. Verify the origin and file permissions. Keep the same protected cache. Create fresh operator access and check that old reader and operator credentials fail, that the dashboard reports pilot mode and Level 6, and that pause resumes only to Level 6. A backup of an existing pilot store still contains historical credentials and must remain quarantined during recovery.
 3. In isolated staging, validate the unit and Caddyfile as described above. Test the www redirect and a simulated unavailable upstream for no-store, no-referrer, HSTS and restrictive CSP. Expect a generic error with the original status and no exception details. Confirm ordinary responses preserve their application CSP. Check proxy and service journals using disposable identifiers. Do not send invitations until the readiness review is complete.
 
+### Proxy regression
+
+Run `python3 -B test_proxy.py` on isolated Linux with the intended Caddy installed. Confirm that the test runs without a skip. It starts temporary loopback listeners and a synthetic body consumer. Repeat HTTPS checks with the real staged application for both declared-length and chunked requests. Verify 413 above 16,000 bytes and 502 for a stopped upstream. Confirm privacy headers and generic messages in both cases. Recheck after any proxy change because the wrapped error wording depends on the Caddy version. See the [staging evidence](STAGING-2026-12-21.md#proxy-retest).
+
 ## Backup and recovery
 
 These are operating targets, not proof of a completed cloud backup. Target one day of data loss and two hours to restore. Measure both in a recovery exercise. Keep source, reviewed corrections, tests and sanitized deployment templates on GitHub. Keep server secrets, actual databases and snapshots outside Git.

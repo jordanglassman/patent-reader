@@ -77,3 +77,4 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 
 - **A successful loopback connection can belong to an older test server.** Verify the fresh per-run TLS certificate before issuing any disposable links and check each link against the exact test origin.
 - **A correct archive digest does not detect files left from an earlier deployment.** Extract into an empty release directory and verify the packaged manifest before serving requests.
+- **Caddy can wrap a request size error as an upstream failure.** Check declared and streamed bodies at the exact byte boundary and compare them with a stopped upstream. Never include the internal error text in a response.
