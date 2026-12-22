@@ -74,3 +74,6 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 34. **A stale local PDF bundle can survive a lockfile change.** Verify the packaged worker against installed bytes and the viewer against the lock. Exercise PDF rendering under the hosted content policy. [Packaging](test_package.py) and [HTTPS checks](web/tests/invitations.mjs).
 
 35. **An empty access logger can still print a warning to stderr.** Drop access events before handler selection. Test the actual service logging configuration with synthetic requests and exception details in [readiness checks](test_readiness.py).
+
+- **A successful loopback connection can belong to an older test server.** Verify the fresh per-run TLS certificate before issuing any disposable links and check each link against the exact test origin.
+- **A correct archive digest does not detect files left from an earlier deployment.** Extract into an empty release directory and verify the packaged manifest before serving requests.

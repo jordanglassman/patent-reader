@@ -1330,6 +1330,13 @@
       el('policy').textContent = 'Live · Level ' + level + ' · ' + descriptions[level] +
         (level === 3 ? ' Delay of ' + delay + ' seconds.' : '') +
         (s.paused ? ' Resume restores level ' + resume + '.' : '')
+      for (const option of el('level').options) {
+        option.disabled = Boolean(s.pilot) && Number(option.value) < 6
+      }
+      el('level').title = s.pilot
+        ? 'Choose invitation only or suspend admissions during the pilot'
+        : 'Choose how new browsers gain access'
+      if (s.pilot) el('policy').textContent += ' Pilot mode restricts entry to invitations.'
       el('level').value = String(level)
       el('delay').value = delay
       el('inviteTools').hidden = level !== 6

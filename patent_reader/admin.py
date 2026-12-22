@@ -79,7 +79,7 @@ def summary(store: Invitations, cache: Cache, state: str = 'All', page_number: i
         for item in files:
             if re.fullmatch('[a-f0-9]{64}', item.name):
                 size += item.stat(follow_symlinks=False).st_size
-    return dict(resources=overview(), paused=admission['level'] == 7, admission=admission, entries=entries, now=now, editions=editions, cacheBytes=size,
+    return dict(resources=overview(), pilot=store.pilot, paused=admission['level'] == 7, admission=admission, entries=entries, now=now, editions=editions, cacheBytes=size,
                 free=disk.free, total=disk.total,
                 activeDay=active, admitted=admitted, pending=pending, version=version,
                 page=page_number, pages=pages)
@@ -195,6 +195,8 @@ def dispatch(store: Invitations, cache: Cache, method: str, path: str, cookie: s
             return Response(status_code=422)
         if settings.level not in LEVELS:
             return Response(status_code=422)
+        if store.pilot and settings.level not in (6, 7):
+            return Response(status_code=403)
         changed = store.configure(settings.level, settings.delay, settings.revision)
         return Response(status_code=204 if changed else 409)
     if path == '/admin/invitations':

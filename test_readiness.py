@@ -53,3 +53,16 @@ logging.getLogger('patent_reader.eviction').warning('synthetic publication')
     assert not result.stdout
     assert result.stderr.splitlines() == ['ERROR uvicorn service exception',
                                          'WARNING patent_reader cache maintenance']
+
+
+def test_proxy_errors_and_redirects_have_separate_privacy_policy():
+    proxy = Path('deploy/Caddyfile').read_text()
+    assert 'www.citedref.com {\n\timport private_response' in proxy
+    assert 'handle_errors {\n\t\timport private_response' in proxy
+    assert 'respond "Request unavailable" {err.status_code}' in proxy
+    assert '{err.message}' not in proxy
+    for header in ('Cache-Control "no-store"', 'Referrer-Policy "no-referrer"',
+                   'Strict-Transport-Security "max-age=31536000"', "default-src 'none'"):
+        assert header in proxy
+    unit = Path('deploy/patent-reader.service').read_text()
+    assert 'ExecStartPre=/opt/patent-reader/.venv/bin/python -IB /opt/patent-reader/deploy/verify_release.py' in unit

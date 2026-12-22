@@ -234,3 +234,42 @@ def test_separate_admin_and_activation_budgets(site):
     activate(store, operator)
     assert guest.post('/admin/activate', headers=HEADERS, content='x'*43).status_code == 429
     assert operator.get('/admin/status').is_success
+
+
+def test_pilot_store_is_separate_and_restricts_operator_changes(tmp_path, monkeypatch):
+    previous = Invitations(tmp_path/'old', ORIGIN)
+    previous.configure(0, 5, 0)
+    pair = previous.admit(0, 1)
+    old_operator = admin.issue(previous).split('#')[1]
+    before = previous.path.read_bytes()
+    monkeypatch.setenv('PATENT_READER_ACCESS_DB', str(previous.path))
+    monkeypatch.setenv('PATENT_READER_ORIGIN', ORIGIN)
+    monkeypatch.setenv('PATENT_READER_PILOT', 'yes')
+    with pytest.raises(RuntimeError, match='Invalid pilot'):
+        Invitations.configured()
+    monkeypatch.setenv('PATENT_READER_PILOT', '1')
+    with pytest.raises(RuntimeError, match='pilot mode'):
+        Invitations.configured()
+    assert previous.path.read_bytes() == before
+
+    monkeypatch.setenv('PATENT_READER_ACCESS_DB', str(tmp_path/'pilot'))
+    store = Invitations.configured()
+    assert pair and not store.recognize(*pair)
+    app = create_app(Reader(Cache(tmp_path/'cache'), offline=True), access=store)
+    client = TestClient(app, base_url=ORIGIN)
+    assert client.post('/admin/activate', headers=HEADERS, content=old_operator).status_code == 403
+    activate(store, client)
+    assert client.get('/admin/status').json()['pilot'] is True
+    for level in (0, 1, 2, 3):
+        assert not store.configure(level, 5, 0)
+        assert client.post('/admin/admission', headers=HEADERS,
+                           json=dict(level=level, delay=5, revision=0)).status_code == 403
+    assert store.configure(7, 5, 0)
+    reopened = Invitations.configured()
+    assert reopened.entrance()['level'] == 7
+    reopened.pause(False)
+    assert reopened.entrance()['level'] == 6
+    assert reopened.redeem(reopened.issue().split('#')[1])
+    for origin in (ORIGIN, 'https://other.example'):
+        with pytest.raises(RuntimeError, match='pilot mode'):
+            Invitations(store.path, origin, pilot=origin != ORIGIN)

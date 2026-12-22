@@ -5,6 +5,7 @@ import tarfile
 import pytest
 
 from deploy.package import main
+from deploy.verify_release import verify
 
 
 def test_pdf_worker_is_required_and_packaged(tmp_path, monkeypatch):
@@ -12,7 +13,7 @@ def test_pdf_worker_is_required_and_packaged(tmp_path, monkeypatch):
     worker = Path('web/dist/assets/pdf.worker.min-test.mjs')
     for name in ('requirements.txt', 'requirements-probe.txt', 'probe.py', 'detect.py',
                  'drawings.py', 'patent_reader/admin.html', 'patent_reader/admin_access.html',
-                 'patent_reader/admission.html', 'deploy/check_reader.py', 'deploy/logging.json', 'deploy/requirements.lock',
+                 'patent_reader/admission.html', 'deploy/check_reader.py', 'deploy/logging.json', 'deploy/requirements.lock', 'deploy/verify_release.py', 'patent_reader/api.py',
                  'web/dist/index.html', 'web/dist/assets/index-test.js'):
         path = Path(name)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -31,3 +32,21 @@ def test_pdf_worker_is_required_and_packaged(tmp_path, monkeypatch):
     main()
     with tarfile.open('runs/patent-reader.tar.gz') as archive:
         assert archive.extractfile(str(worker)).read() == worker.read_bytes()
+        root = tmp_path/'release'
+        archive.extractall(root, filter='data')
+    verify(root)
+    extra = root/'web/dist/assets/old.js'
+    extra.write_text('synthetic stale bundle')
+    with pytest.raises(ValueError, match='Unexpected release'):
+        verify(root)
+    extra.unlink()
+    extra.symlink_to(root/worker)
+    with pytest.raises(ValueError, match='Unexpected release'):
+        verify(root)
+    extra.unlink()
+    (root/worker).write_bytes(b'changed')
+    with pytest.raises(ValueError, match='file mismatch'):
+        verify(root)
+    (root/worker).unlink()
+    with pytest.raises(ValueError, match='file mismatch'):
+        verify(root)

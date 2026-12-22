@@ -18,6 +18,14 @@ These changes are local. The application archive, service unit and proxy configu
 
 The hosted reader limits scripts to local code, WebAssembly and the hashed theme bootstrap. Updating that bootstrap requires updating its hash and rerunning browser checks. Admission and administration retain their separate nonce policies. The service disables core dumps and request logging. Its formatter keeps severity and event categories while dropping messages, parameters and exception details. The proxy template excludes request-bearing log categories. Validate actual journal, proxy and infrastructure sinks separately.
 
+## Stage D pilot safeguards
+
+These changes are local. The regular service retains its configured policy. Do not activate a pilot by pointing it at an existing access database.
+
+1. Build in a clean checkout with an empty Vite output directory. Independently compare the archive SHA-256 to the trusted build record before extraction. Use a new empty release directory, owned by the deployment account and read-only to the service. Keep mutable data outside it. Use Python with `-B` for operator commands to avoid stale bytecode. Run `.venv/bin/python -IB deploy/verify_release.py` there as the service user. The new unit repeats this check before every start. Retain each rollback with its matching unit and environment. Never overlay static directories or mix a legacy unit with a pilot store.
+2. For a separately approved pilot, stop the service and preserve the old database offline. Set `PATENT_READER_PILOT=1` and use a fresh private path such as `PATENT_READER_ACCESS_DB=/var/lib/patent-reader/private/pilot.sqlite3` in the service **and** operator environment. Verify the origin and file permissions. Keep the same protected cache. Create fresh operator access and check that old reader and operator credentials fail, that the dashboard reports pilot mode and Level 6, and that pause resumes only to Level 6. A backup of an existing pilot store still contains historical credentials and must remain quarantined during recovery.
+3. In isolated staging, validate the unit and Caddyfile as described above. Test the www redirect and a simulated unavailable upstream for no-store, no-referrer, HSTS and restrictive CSP. Expect a generic error with the original status and no exception details. Confirm ordinary responses preserve their application CSP. Check proxy and service journals using disposable identifiers. Do not send invitations until the readiness review is complete.
+
 ## Backup and recovery
 
 These are operating targets, not proof of a completed cloud backup. Target one day of data loss and two hours to restore. Measure both in a recovery exercise. Keep source, reviewed corrections, tests and sanitized deployment templates on GitHub. Keep server secrets, actual databases and snapshots outside Git.

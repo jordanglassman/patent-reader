@@ -1,7 +1,7 @@
 import { chromium, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 const url = readFileSync(0, 'utf8').trim()
-if (!/^https:\/\/127\.0\.0\.1:18678\/admin#[\w-]{43}$/.test(url))
+if (!/^https:\/\/127\.0\.0\.1:\d+\/admin#[\w-]{43}$/.test(url) || new URL(url).origin !== process.env.PATENT_READER_ORIGIN)
   throw Error('Use isolated local HTTPS')
 const origin = new URL(url).origin
 const browser = await chromium.launch({ channel: 'chrome' })
@@ -26,13 +26,14 @@ try {
   await expect(p.locator('#memoryUsed')).not.toHaveText('—')
   // Synthetic status variants, including a preview running the older backend.
   const statusUrl = origin + '/admin/status'
+  let pilot = true
   let metrics = {
     cpuPercent: 0, memoryUsed: 1024, memoryTotal: 2048, active: 1, slots: 2,
     queued: 0, queueLimit: 10, rejected: 1, opens: 2, meanMs: 3, maxMs: 5,
   }
   await p.route(statusUrl, async route => {
     const response = await route.fetch()
-    await route.fulfill({ response, json: { ...await response.json(), resources: metrics } })
+    await route.fulfill({ response, json: { ...await response.json(), pilot, resources: metrics } })
   })
   const refresh = async () => {
     await click('Refresh')
@@ -41,6 +42,11 @@ try {
     await expect(p.locator('#policy')).toContainText('Level 6')
   }
   await refresh()
+  await expect(p.locator('#level')).toHaveAttribute('title', /invitation only or suspend/)
+  await expect(p.locator('#level option:disabled')).toHaveCount(4)
+  pilot = false
+  await refresh()
+  await expect(p.locator('#level option:disabled')).toHaveCount(0)
   await expect(p.locator('#cpuUsage')).toHaveText('0%')
   await expect(p.locator('#memoryTotal')).toHaveText('of 2 KiB total')
   await expect(p.locator('#openStats')).toContainText('max 5 ms')

@@ -151,6 +151,9 @@ The current fallback uses evidence about the file, with no publication date cuto
 ## Cloud rollout (R13)
 
 - [x] Stage C local checks cover the patched PDF reader, security headers, log redaction, isolated dependencies, opt-in idle retention, storage reserve and [archive recovery](deploy/rehearse.py).
+- [x] Stage D local safeguards cover pilot database separation, invitation-only admission, release verification, proxy error templates and dedicated HTTPS test ports.
+- [ ] Before pilot activation, verify the fresh access database and operator setup, test proxy errors and validate the installed release in isolated staging. Cloud recovery drill deferred.
+
 - [ ] Validate Linux service and proxy templates in staging. Obtain separate authorization before production checks. Verify deployment identity, actual logs, access policy, backup age and isolated cloud recovery before inviting readers.
 
 - [ ] After initial Lightsail setup, replace the temporary Ubuntu SSH authorization with limited deployment access. Verify the replacement and independent operator access before removing the temporary key.

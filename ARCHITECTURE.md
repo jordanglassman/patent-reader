@@ -199,3 +199,9 @@ The fallback reader captures the policy generation before waiting for a processi
 [Stage C](DEPLOYMENT.md#stage-c-release-checks) pins the viewer and records the isolated Python runtime versions. The full-PDF path stays in use. The reader policy permits inline styles for pane geometry and WebAssembly for the PDF decoders. A hash permits just the existing theme bootstrap to run inline. Admin and admission HTML retain per-response nonces. The journal formatter sacrifices detailed server exception messages for privacy. Reproduce failures with synthetic local data.
 
 Idle expiration is opt-in and uses the existing UTC day per edition. Daily cleanup counts shared object references, including XML, and discards identifiable dependent records alongside idle editions. A pre-write reserve check avoids starting a new blob that already exceeds the available budget. Concurrent writers and external disk use still require headroom. Release rehearsal verifies a disposable archive against its build and tests restored cache behavior with fresh admissions. Real cloud recovery remains a separate exercise.
+
+### Pilot isolation and release integrity
+
+Pilot mode binds a dedicated SQLite store to the exact HTTPS origin at first use. A policy switch alone would leave previously recognized browsers active. The server refuses incompatible stores before pruning them, rejects open admission and exposes the restriction to operators. Existing non-pilot deployments retain their policy. This boundary assumes a trusted operator and protected filesystem.
+
+The package carries SHA-256 hashes for its runtime files. After independent archive verification, the service checks the extracted tree before startup to detect drift, including extra assets from previous builds. The manifest cannot authenticate an archive by itself. Proxy-generated errors and canonical redirects use a separate restrictive header policy so the reader and admin can retain their tailored script policies.

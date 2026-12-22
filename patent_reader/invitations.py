@@ -31,17 +31,32 @@ def fingerprint(value: str) -> str:
 
 
 class Invitations:
-    def __init__(self, path: Path, origin: str):
+    def __init__(self, path: Path, origin: str, *, pilot: bool = False):
         url = urlsplit(origin)
         if (not url.hostname or not re.fullmatch(r'[a-z0-9.-]+', url.hostname)
                 or origin != 'https://' + url.hostname + (f':{url.port}' if url.port else '')):
             raise ValueError('Configure an exact HTTPS origin without a trailing slash')
+        self.pilot = pilot
         self.traffic = Traffic()
         self.origin = origin
         self.host = url.hostname
         self.path = path
         path.parent.mkdir(parents=True, exist_ok=True)
         with self.connection() as db:
+            # Bind a fresh store to one admission mode before creating credentials.
+            # Never migrate, prune or re-enable readers from a pre-pilot store.
+            db.execute('BEGIN IMMEDIATE')
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone():
+                # Claim even a non-pilot store before executescript commits the lock.
+                db.execute('CREATE TABLE policy (id INTEGER PRIMARY KEY, paused INTEGER NOT NULL)')
+                if pilot:
+                    db.execute('CREATE TABLE pilot_store (origin TEXT NOT NULL)')
+                    db.execute('INSERT INTO pilot_store VALUES (?)', (origin,))
+            else:
+                marked = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pilot_store'").fetchone()
+                if bool(marked) != pilot or (pilot and db.execute(
+                        'SELECT origin FROM pilot_store').fetchall() != [(origin,)]):
+                    raise RuntimeError('Admission store does not match pilot mode or origin')
             db.executescript('''
                 CREATE TABLE IF NOT EXISTS policy (id INTEGER PRIMARY KEY, paused INTEGER NOT NULL);
                 INSERT OR IGNORE INTO policy VALUES (1, 0);
@@ -68,6 +83,8 @@ class Invitations:
                 CREATE TRIGGER IF NOT EXISTS redeemed AFTER UPDATE OF visitor ON admissions
                     BEGIN UPDATE roster SET version=version+1; END;
             ''')
+            if pilot and self.policy(db)['resume'] != 6:
+                raise RuntimeError('Pilot requires invitation-only admission')
         self.prune()
 
     def prune(self) -> None:
@@ -91,7 +108,11 @@ class Invitations:
 
     @classmethod
     def configured(cls) -> 'Invitations':
-        return cls(Path(os.environ['PATENT_READER_ACCESS_DB']), os.environ['PATENT_READER_ORIGIN'])
+        mode = os.environ.get('PATENT_READER_PILOT', '0')
+        if mode not in ('0', '1'):
+            raise RuntimeError('Invalid pilot setting')
+        return cls(Path(os.environ['PATENT_READER_ACCESS_DB']), os.environ['PATENT_READER_ORIGIN'],
+                   pilot=mode == '1')
 
     @contextmanager
     def connection(self) -> Iterator[sqlite3.Connection]:
@@ -123,6 +144,8 @@ class Invitations:
         return dict(level=7 if paused else level, resume=level, delay=delay, revision=revision)
 
     def configure(self, level: int, delay: int, revision: int) -> bool:
+        if self.pilot and level not in (6, 7):
+            return False
         if level not in LEVELS or not 1 <= delay <= 300:
             raise ValueError('Invalid admission policy')
         with self.connection() as db:
@@ -160,7 +183,7 @@ class Invitations:
         with self.connection() as db:
             db.execute('BEGIN IMMEDIATE')
             policy = self.policy(db)
-            if level not in (0, 1, 2, 3) or level != policy['level'] or revision != policy['revision']:
+            if self.pilot or level not in (0, 1, 2, 3) or level != policy['level'] or revision != policy['revision']:
                 return None
             now = time.time()
             if level in (2, 3):

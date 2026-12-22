@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 
 const [first, second] = readFileSync(0, 'utf8').trim().split('\n')
 for (const url of [first, second]) {
-  if (!/^https:\/\/127\.0\.0\.1:\d+\/invite#[\w-]{43}$/.test(url)) throw Error('Expected local link')
+  if (!/^https:\/\/127\.0\.0\.1:\d+\/invite#[\w-]{43}$/.test(url) || new URL(url).origin !== process.env.PATENT_READER_ORIGIN) throw Error('Expected local link')
 }
 const browser = await chromium.launch({ channel: 'chrome' })
 try {

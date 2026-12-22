@@ -1,5 +1,6 @@
 """Build a runtime-only archive from the project root after npm run build."""
 from hashlib import sha256
+from io import BytesIO
 import json
 from pathlib import Path
 import re
@@ -25,7 +26,7 @@ def build(target: Path) -> str:
         'requirements.txt', 'requirements-probe.txt', 'probe.py', 'detect.py', 'drawings.py',
         'patent_reader/admin.html', 'patent_reader/admin_access.html',
         'patent_reader/admission.html', 'deploy/check_reader.py', 'deploy/logging.json',
-        'deploy/requirements.lock', 'web/dist/index.html')]
+        'deploy/requirements.lock', 'deploy/verify_release.py', 'web/dist/index.html')]
     files.extend(Path('patent_reader').glob('*.py'))
     for directory in ('assets', 'wasm'):
         files.extend(p for p in Path('web/dist', directory).glob('*')
@@ -36,8 +37,17 @@ def build(target: Path) -> str:
     check_pdf(files)
     target.parent.mkdir(exist_ok=True)
     with tarfile.open(target, 'w:gz') as archive:
+        hashes = {}
         for path in sorted(files):
-            archive.add(path, recursive=False)
+            data = path.read_bytes()
+            hashes[path.as_posix()] = sha256(data).hexdigest()
+            entry = tarfile.TarInfo(path.as_posix())
+            entry.size = len(data)
+            archive.addfile(entry, BytesIO(data))
+        content = json.dumps(hashes, sort_keys=True).encode()
+        entry = tarfile.TarInfo('deploy/release.json')
+        entry.size = len(content)
+        archive.addfile(entry, BytesIO(content))
     return sha256(target.read_bytes()).hexdigest()
 
 
