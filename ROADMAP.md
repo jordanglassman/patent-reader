@@ -185,4 +185,4 @@ The current fallback uses evidence about the file, with no publication date cuto
 - [ ] Obtain separate approval for production checks and changes.
 
 - [x] Implement [automatic hosted fallback](ODP-AUTOMATIC.md), persistent stop, renewable budgets and encrypted credential provisioning locally.
-- [ ] Rehearse isolated systemd cold boot, credential failure, rotation and rollback before a separately authorized deployment.
+- [x] [Rehearse isolated systemd cold boot, credential failure, rotation and rollback](ODP-REBOOT-2026-12-22.md). Production deployment requires separate approval.
