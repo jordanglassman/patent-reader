@@ -3,6 +3,7 @@ import asyncio
 from hashlib import sha256
 import json
 import os
+import secrets
 import sqlite3
 from collections.abc import Callable
 from contextlib import asynccontextmanager
@@ -33,7 +34,7 @@ from .pdf_pages import render_page
 from .contract import Manifest
 from .resources import Busy, jobs
 from .traffic import Limited
-from .service import Reader, Unresolved, early_text
+from .service import Reader, Unresolved, early_pdf, early_text
 from .sources import UnsupportedJurisdiction
 
 
@@ -51,10 +52,23 @@ class OpenRequest(BaseModel):
     mode: Literal['open', 'cached', 'retry', 'refresh'] = 'open'
 
 
-async def progressive_open(operation: Callable[[], dict]) -> dict | Response:
+async def progressive_open(operation: Callable[[], dict], *,
+                           pending: dict[str, tuple[str, Reader, bytes]] | None = None,
+                           owner_id: str = '', active: Reader | None = None) -> dict | Response:
     """One bounded open. Until text is ready the ordinary HTTP error contract applies."""
     loop = asyncio.get_running_loop()
     first = loop.create_future()
+    verified = loop.create_future()
+    ticket = secrets.token_urlsafe(32) if pending is not None else ''
+
+    def register(edition: str, digest: str, data: bytes) -> None:
+        if pending is None or active is None or not first.done() or task.done() or verified.done():
+            return
+        pending[ticket] = (owner_id, active, data)
+        verified.set_result((edition, digest))
+
+    def offer(edition: str, digest: str, data: bytes) -> None:
+        loop.call_soon_threadsafe(register, edition, digest, data)
 
     def emit(metadata: dict, payload: bytes) -> None:
         header = json.dumps(dict(title=metadata.get('title'), sha256=sha256(payload).hexdigest()))
@@ -63,12 +77,17 @@ async def progressive_open(operation: Callable[[], dict]) -> dict | Response:
 
     def run() -> dict:
         token = early_text.set(emit)
+        pdf_token = early_pdf.set(offer if pending is not None else None)
         try:
             return operation()
         finally:
+            early_pdf.reset(pdf_token)
             early_text.reset(token)
 
     task = asyncio.create_task(run_in_threadpool(run))
+    if pending is not None:
+        # A stalled stream must not retain the PDF after processing.
+        task.add_done_callback(lambda _: pending.pop(ticket, None))
     try:
         await asyncio.wait((first, task), return_when=asyncio.FIRST_COMPLETED)
     except asyncio.CancelledError:
@@ -80,6 +99,12 @@ async def progressive_open(operation: Callable[[], dict]) -> dict | Response:
     async def frames():
         try:
             yield first.result()
+            if pending is not None and active is not None:
+                await asyncio.wait((verified, task), return_when=asyncio.FIRST_COMPLETED)
+                if verified.done() and not task.done():
+                    edition, digest = verified.result()
+                    yield (json.dumps(dict(verifiedPdf=dict(
+                        edition=edition, sha256=digest, ticket=ticket))) + '\n').encode()
             result = await task
             manifest = Manifest.model_validate(result).model_dump_json(exclude_unset=True)
             yield b'{"manifest":' + manifest.encode() + b'}\n'
@@ -254,12 +279,27 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         return JSONResponse({'detail': 'Document exceeds private memory limit'}, status_code=413)
 
     documents = APIRouter()
+    # Event-loop only. At most one single-use offer per running open.
+    pending_pdfs: dict[str, tuple[str, Reader, bytes]] = {}
+
+    @documents.get('/opening-pdf')
+    async def opening_pdf(request: Request, active: Reader = Depends(active_reader)):
+        ticket = request.headers.get('x-reader-pdf', '')
+        entry = pending_pdfs.get(ticket)
+        if not entry or entry[0] != owner(request) or entry[1] is not active:
+            raise HTTPException(404, 'PDF offer unavailable')
+        del pending_pdfs[ticket]
+        return Response(entry[2], media_type='application/pdf',
+                        headers={'Content-Disposition': 'attachment'})
 
     @documents.post('/documents', response_model=Manifest, response_model_exclude_unset=True)
     async def open_document(request: Request, body: OpenRequest, active: Reader = Depends(active_reader)):
         if (request.headers.get('accept') == 'application/x-ndjson' and body.mode == 'open'
                 and not active.offline):
-            return await progressive_open(lambda: resolve_document(request, body, active))
+            return await progressive_open(
+                lambda: resolve_document(request, body, active),
+                pending=pending_pdfs if request.headers.get('x-reader-pdf') == '1' else None,
+                owner_id=owner(request), active=active)
         return await run_in_threadpool(resolve_document, request, body, active)
 
     def resolve_document(request: Request, body: OpenRequest, active: Reader) -> dict:

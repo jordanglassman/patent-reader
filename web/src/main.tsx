@@ -37,9 +37,13 @@ const DocumentText = memo(TextPane)
 const DocumentPages = memo(Pages)
 const names = ['Text', 'Drawings', 'PDF']
 const icons = [FileText, Images, File]
-function Workspace({ doc, tree }: { doc: Manifest; tree?: DocumentTree }) {
-  const [link] = useState(() => privateMode ? null : readerLink(doc.edition))
-  const [visible, setVisible] = useState(() => {
+function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; early?: EarlyText }) {
+  const link = useMemo(() => privateMode || !doc ? null : readerLink(doc.edition), [doc?.edition])
+  const [showEarlyPdf, setShowEarlyPdf] = useState(false)
+  const [selection, setVisible] = useState<number[]>()
+  const defaults = useMemo(() => {
+    if (!doc) return showEarlyPdf ? [0, 2] : [0]
+    if (showEarlyPdf) return doc.drawings?.sheets.length ? [0, 1, 2] : [0, 2]
     if (link?.visible.length) return link.visible
     if (link?.initial.page) return link.initial.drawing ? [0, 1, 2] : [0, 2]
     if (!tree && (doc.pdf || doc.preview)) return [2]
@@ -50,18 +54,19 @@ function Workspace({ doc, tree }: { doc: Manifest; tree?: DocumentTree }) {
       return [0, 2]
     if (!doc.pdf && !doc.drawings?.sheets.length) return [0]
     return [0, 1]
-  })
+  }, [doc, link, showEarlyPdf, tree])
+  const visible = selection ?? defaults
   useEffect(() => link?.update({}, visible), [link, visible])
-  const supportsCitations = tree && doc.pdf && /^US\d+(?:A|B[12])$/.test(doc.edition)
+  const supportsCitations = tree && doc?.pdf && /^US\d+(?:A|B[12])$/.test(doc.edition)
   useEffect(() => {
     if (!supportsCitations && link?.pending()) link.pin('')
   }, [supportsCitations, link])
   const figures = useFigures(doc)
   const [request, setRequest] = useState<{ item: Target }>()
   const jump = useCallback((item: Target) => {
-    setVisible((v) => (v.includes(1) ? v : [...v, 1].sort()))
+    setVisible((v = defaults) => (v.includes(1) ? v : [...v, 1].sort()))
     setRequest({ item })
-  }, [])
+  }, [defaults])
   const figureLinks = useMemo(() => ({ links: figures.links, jump }), [figures.links, jump])
   // The visible flex weights 42:28 give a 60:40 split with PDF hidden.
   const [widths, setWidths] = useState([42, 28, 30])
@@ -72,14 +77,14 @@ function Workspace({ doc, tree }: { doc: Manifest; tree?: DocumentTree }) {
   const show = useCallback((next: Mark[], openPdf = false) => {
     setMarks((prev) => (!prev.length && !next.length ? prev : next))
     if (next.length) {
-      setVisible((v) => {
+      setVisible((v = defaults) => {
         if (openPdf) return v.includes(1) ? [0, 1, 2] : [0, 2]
         return v.includes(0) ? v : [0, ...v]
       })
     }
-  }, [])
+  }, [defaults])
   function toggle(i: number) {
-    setVisible((v) =>
+    setVisible((v = defaults) =>
       v.includes(i) ? (v.length > 1 ? v.filter((j) => j !== i) : v) : [...v, i].sort(),
     )
   }
@@ -93,7 +98,7 @@ function Workspace({ doc, tree }: { doc: Manifest; tree?: DocumentTree }) {
   }
   return (
     <ReaderLink.Provider value={link}>
-      <div className="bar">
+      {doc ? <div className="bar">
         <EditionTools edition={doc.edition} />
         <span className="short">{doc.metadata?.title}</span>
         <div className="toggles">
@@ -112,10 +117,19 @@ function Workspace({ doc, tree }: { doc: Manifest; tree?: DocumentTree }) {
             )
           })}
         </div>
-      </div>
+      </div> : early?.verifiedPdf ? (
+        <div className="bar">
+          <span className="short">Verified PDF · {early.tree.edition}</span>
+          <div className="toggles">
+            <button type="button" aria-pressed={showEarlyPdf}
+              title={showEarlyPdf ? 'Hide the verified PDF pane' : 'Read the verified PDF while drawings finish'}
+              onClick={() => setShowEarlyPdf(!showEarlyPdf)}><File />PDF</button>
+          </div>
+        </div>
+      ) : null}
       {link?.invalidCitation && <span className="previewLabel" role="alert">Invalid citation link. Check the column and line range.</span>}
       {link?.requested && !supportsCitations && <span className="previewLabel" role="alert">Printed citations are unavailable for this edition.</span>}
-      {supportsCitations && (
+      {doc && supportsCitations && (
         <Citations
           doc={doc}
           pdf={pdf}
@@ -126,7 +140,7 @@ function Workspace({ doc, tree }: { doc: Manifest; tree?: DocumentTree }) {
           setGuide={setGuide}
           revealText={() => {
             setGuide(true)
-            setVisible((v) => (v.includes(0) ? v : [0, ...v]))
+            setVisible((v = defaults) => (v.includes(0) ? v : [0, ...v]))
           }}
         />
       )}
@@ -147,14 +161,14 @@ function Workspace({ doc, tree }: { doc: Manifest; tree?: DocumentTree }) {
                   <Icon />
                   {name}
                 </div>
-                {i === 0 ? (
+                {early && i === 0 ? <ReadingPreview {...early} /> : doc && i === 0 ? (
                   <FigureContext.Provider value={figureLinks}>
                     <DocumentText doc={doc} tree={tree} index={index} guide={guide ? index : undefined} />
                   </FigureContext.Provider>
                 ) : i === 1 ? (
-                  <Drawings doc={doc} figures={figures} request={request} />
+                  doc && <Drawings doc={doc} figures={figures} request={request} />
                 ) : (
-                  <DocumentPages doc={doc} marks={marks} onReady={setPdf} />
+                  i === 2 && (doc || early?.verifiedPdf) && <DocumentPages doc={doc} offer={early?.verifiedPdf} marks={marks} onReady={setPdf} />
                 )}
               </div>
               {shown && visible.at(-1) !== i && (
@@ -228,6 +242,7 @@ function App() {
   const [error, setError] = useState<Issue>()
   const warning = useMemo(() => (doc ? documentIssue(doc, tree) : undefined), [doc, tree])
   const [early, setEarly] = useState<EarlyText>()
+  const [workspaceKey, setWorkspaceKey] = useState(0)
   const restore = useRef<ReturnType<typeof readingPosition>>(undefined)
   useLayoutEffect(() => {
     const pos = restore.current
@@ -278,9 +293,10 @@ function App() {
     setRetryOpen(undefined)
     setEarly(undefined)
     setBusy(true)
+    let shown: EarlyText | undefined
     try {
-      let shown: EarlyText | undefined
       const d = await openDocument(identifier, mode, controller.signal, (preview) => {
+        if (!shown) setWorkspaceKey((key) => key + 1)
         shown = preview
         setEarly(preview)
       })
@@ -316,6 +332,7 @@ function App() {
         const path = '/#' + d.edition
         history.pushState(null, '', path)
       }
+      if (!shown && d.revision !== doc?.revision) setWorkspaceKey((key) => key + 1)
       setDoc(d)
       setTree(t)
       setQuery('')
@@ -324,6 +341,7 @@ function App() {
       if (localInventory) setSaved((ids) => ids.includes(d.edition) ? ids : [...ids, d.edition])
     } catch (e) {
       if (!controller.signal.aborted) {
+        if (shown) setWorkspaceKey((key) => key + 1)
         if (e instanceof RequestFailure && (e.status === 429 || e.status === 503))
           setRetryOpen({ identifier, mode })
         setError({
@@ -509,7 +527,8 @@ function App() {
       {storageWarning && <p role="alert">Browser storage unavailable. Previous reading history could not be cleared.</p>}
       {busy && (
         <div role="status" className="busy">
-          {early ? 'Provisional text · Checking the PDF and preparing drawings. Wait for verification before citing.'
+          {early?.verifiedPdf ? 'Provisional text · PDF verified. Preparing drawings and checking text. Wait before citing.'
+            : early ? 'Provisional text · Checking the PDF and preparing drawings. Wait for verification before citing.'
             : waiting ? 'Still opening the document. Processing may be queued…' : 'Opening document…'}
         </div>
       )}
@@ -517,8 +536,8 @@ function App() {
       {!early && warning && doc && (
         <IssueBanner issue={warning} retry={!busy ? () => open(doc.edition, 'retry') : undefined} />
       )}
-      {early ? <ReadingPreview {...early} /> : doc ? (
-        <Workspace key={doc.revision} doc={doc} tree={tree} />
+      {early || doc ? (
+        <Workspace key={workspaceKey} early={early} doc={early ? undefined : doc} tree={early ? undefined : tree} />
       ) : (
         !busy && (
           <div className="empty">

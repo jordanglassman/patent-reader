@@ -42,6 +42,7 @@ Documentation review precedes engineering. Each milestone ends with reproducible
 - Simulate interrupted writes, corruption and a failed drawing request. Verify no broken revision appears complete, retries recover missing assets and processor version changes rebuild affected outputs.
 
 - [x] Local PDF scan reuse · Verify one extraction for eligible opens, independent [label validation](test_paragraph_labels.py) and [fallback identity checks](test_odp_fallback.py).
+- [x] Local progressive PDF · Exercise one-use access, failed and mismatched offers, retained viewport and private isolation in [API](test_progressive.py) and [browser](web/tests/progressive.spec.ts) checks. Validate through the staging proxy before rollout.
 - [x] Local progressive opens · [Offline API checks](test_progressive.py) and [browser checks](web/tests/progressive.spec.ts) cover early reading, final verification, private isolation, refresh safety and interrupted streams. Verify delivery through the Linux proxy before rollout.
 
 ## M4 — Working reader (R3, R5, R7–R8)

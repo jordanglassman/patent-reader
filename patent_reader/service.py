@@ -57,6 +57,7 @@ def usable_text(tree: dict) -> bool:
 
 
 # Request-local, never attached to the shared reader or saved in the cache.
+early_pdf: ContextVar[Callable[[str, str, bytes], None] | None] = ContextVar('early_pdf', default=None)
 early_text: ContextVar[Callable[[dict, bytes], None] | None] = ContextVar('early_text', default=None)
 
 
@@ -167,6 +168,10 @@ class Reader:
                     pdf_data = data
             if not edition:
                 raise Unresolved(errors)
+            # Only an independently verified, matching PDF can accompany streamed text.
+            offer = early_pdf.get()
+            if offer and provisional and provisional.edition == edition and pdf_data is not None:
+                offer(edition, record['pdf']['sha256'], pdf_data)
             self._process(record, edition, html_data, pdf_data, mode, errors, check_only, provisional)
             record.update(edition=edition, number=sources.number(edition))
             status = self.status(record)

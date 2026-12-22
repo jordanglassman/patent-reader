@@ -133,3 +133,159 @@ def test_admitted_stream_uses_one_open_and_two_fetches(pilot):
     assert len(store.traffic.opens.events) == 1 and len(store.traffic.fetches.events) == 2
     assert reader.provider.snapshot()['counts'] == {}
     assert reader.fetch.call_count == 2
+
+
+def capture_offer(app, offered):
+    # HTTPX buffers until the final response. Observe the intermediate ASGI frame.
+    async def intercept(scope, receive, send):
+        async def capture(message):
+            body = message.get('body', b'')
+            if message['type'] == 'http.response.body' and b'"verifiedPdf"' in body:
+                offered.set_result(json.loads(body)['verifiedPdf'])
+            await send(message)
+        await app(scope, receive, capture)
+    return intercept
+
+
+@pytest.mark.parametrize('private,consume', [(False, True), (True, True), (True, False)])
+def test_verified_pdf_while_processing(reader, monkeypatch, private, consume):
+    from hashlib import sha256
+    from patent_reader import sources
+
+    api = LocalClient(reader)
+    prefix = '/v1/private' if private else '/v1'
+    session = {'X-Reader-Session': api.post('/v1/private').json()['token']} if private else {}
+    other = {'X-Reader-Session': api.post('/v1/private').json()['token']}
+    release = Event()
+    sheets = sources.sheets
+
+    def gated(*args, **kwargs):
+        assert release.wait(8)
+        return sheets(*args, **kwargs)
+
+    monkeypatch.setattr(sources, 'sheets', gated)
+
+    async def check():
+        offered = asyncio.get_running_loop().create_future()
+        app = api.transport.app
+
+        api.transport.app = capture_offer(app, offered)
+        task = asyncio.create_task(api.send('POST', prefix + '/documents', json=dict(identifier=ED),
+                                  headers={**ACCEPT, **session, 'X-Reader-PDF': '1'}))
+        try:
+            offer = await asyncio.wait_for(offered, 5)
+            assert not task.done() and not reader.cache.find(ED)
+            assert offer['edition'] == ED and offer['sha256'] == sha256(ED.encode()).hexdigest()
+            key = {'X-Reader-PDF': offer['ticket']}
+            path = prefix + '/opening-pdf'
+            assert (await api.send('GET', path, headers=session)).status_code == 404
+            assert (await api.send('GET', '/v1/private/opening-pdf', headers={**other, **key})).status_code == 404
+            if private:
+                assert (await api.send('GET', '/v1/opening-pdf', headers=key)).status_code == 404
+                assert (await api.send('GET', path, headers=key)).status_code == 410
+            if consume:
+                response = await api.send('GET', path, headers={**session, **key})
+                assert response.content == ED.encode()
+                assert 'no-store' in response.headers['cache-control']
+                assert (await api.send('GET', path, headers={**session, **key})).status_code == 404
+        finally:
+            release.set()
+        first, mid, final = map(json.loads, (await task).iter_lines())
+        assert first['tree']['edition'] == final['manifest']['edition'] == ED
+        assert mid['verifiedPdf']['sha256'] == final['manifest']['pdf']['sha256']
+        assert 'ticket' not in str(final)
+        assert (await api.send('GET', path, headers={**session, **key})).status_code == 404
+
+    asyncio.run(check())
+    assert reader.fetch.call_count == 2
+    assert bool(reader.cache.find(ED)) == (not private)
+
+
+@pytest.mark.parametrize('error', ['InvalidPdf', 'UnrecognizedHeader', 'ConflictingEdition'])
+def test_rejected_pdfs_never_offered(reader, monkeypatch, error):
+    from patent_reader import sources
+
+    monkeypatch.setattr(sources, 'verify_pdf', Mock(side_effect=getattr(sources, error)))
+    response = LocalClient(reader).post('/v1/documents', json=dict(identifier=ED),
+                                        headers={**ACCEPT, 'X-Reader-PDF': '1'})
+    first, last = map(json.loads, response.iter_lines())
+    assert first['tree']['edition'] == ED
+    assert 'pdf' not in last['manifest']
+
+
+def test_hosted_offer_rechecks_browser_and_keeps_odp_idle(pilot, monkeypatch):
+    import httpx
+    from patent_reader import sources
+    from test_admin import ORIGIN, HEADERS
+
+    reader, operator, browser, store = pilot
+    assert operator.post('/admin/odp', json=dict(action='enable', revision=0)).status_code == 204
+    reader.fetch = Mock(side_effect=synthetic)
+    release = Event()
+    sheets = sources.sheets
+
+    def gated(*args, **kwargs):
+        assert release.wait(8)
+        return sheets(*args, **kwargs)
+
+    monkeypatch.setattr(sources, 'sheets', gated)
+
+    async def check():
+        offered = asyncio.get_running_loop().create_future()
+
+        transport = httpx.ASGITransport(app=capture_offer(browser.app, offered))
+        async with (httpx.AsyncClient(transport=transport, base_url=ORIGIN, headers=HEADERS) as guest,
+                    httpx.AsyncClient(transport=transport, base_url=ORIGIN, headers=HEADERS,
+                                      cookies=browser.cookies) as admitted):
+            task = asyncio.create_task(admitted.post('/v1/documents', json=dict(identifier=ED),
+                                                     headers={**ACCEPT, 'X-Reader-PDF': '1'}))
+            try:
+                ticket = (await asyncio.wait_for(offered, 5))['ticket']
+                path = '/v1/opening-pdf'
+                headers = {'X-Reader-PDF': ticket}
+                assert (await guest.get(path, headers=headers)).status_code == 401
+                store.pause(False)
+                code = store.issue().split('#')[1]
+                assert (await guest.post('/access/redeem', content=code)).status_code == 204
+                store.pause(True)
+                assert (await guest.get(path, headers=headers)).status_code == 404
+                assert (await admitted.get(path, headers=headers)).content == ED.encode()
+            finally:
+                release.set()
+            assert json.loads((await task).text.splitlines()[-1])['manifest']['complete']
+
+    asyncio.run(check())
+    assert reader.provider.snapshot()['counts'] == {}
+    assert len(store.traffic.opens.events) == 1 and len(store.traffic.fetches.events) == 2
+
+
+def test_disconnect_with_unclaimed_pdf(reader, monkeypatch):
+    from patent_reader import sources
+
+    release = Event()
+    sheets = sources.sheets
+
+    def gated(*args, **kwargs):
+        assert release.wait(5)
+        return sheets(*args, **kwargs)
+
+    monkeypatch.setattr(sources, 'sheets', gated)
+
+    async def check():
+        pending = {}
+        response = await progressive_open(lambda: reader.open(ED), pending=pending, active=reader)
+        frames = response.body_iterator
+        try:
+            assert 'preview' in json.loads(await anext(frames))
+            ticket = json.loads(await anext(frames))['verifiedPdf']['ticket']
+            assert ticket in pending
+            await frames.aclose()
+            for _ in range(10):
+                if not pending:
+                    break
+                await asyncio.sleep(0)
+            assert not pending
+        finally:
+            release.set()
+
+    asyncio.run(check())

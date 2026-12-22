@@ -304,8 +304,7 @@ function JumpMenu({ section, jump }: { section: Block; jump: (id: string) => voi
 
 export function ReadingPreview({ tree, preview }: EarlyText) {
   return (
-    <main>
-      <div className="pane" style={{ flex: 1 }}>
+      <>
         <nav className="tools tabs" aria-label="Provisional text sections">
           {tree.sections.map((s) => (
             <button key={s.id} type="button" title={'Read the provisional ' + s.kind}
@@ -329,8 +328,7 @@ export function ReadingPreview({ tree, preview }: EarlyText) {
             ))}
           </article>
         </div>
-      </div>
-    </main>
+      </>
   )
 }
 

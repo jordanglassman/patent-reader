@@ -14,12 +14,12 @@ import {
   type PDFDocumentProxy,
 } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import worker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
-import type { Manifest } from './model'
+import type { Manifest, VerifiedPdf } from './model'
 
 GlobalWorkerOptions.workerSrc = worker
 
-function PdfPage({ pdf, page, doc }: { pdf: PDFDocumentProxy; page: number; doc: Manifest }) {
-  const href = (doc.pdf ?? doc.preview)!.href
+function PdfPage({ pdf, page, doc }: { pdf: PDFDocumentProxy; page: number; doc?: Manifest }) {
+  const href = (doc?.pdf ?? doc?.preview)?.href
   const reason = useRef('render failure')
   const canvas = useRef<HTMLCanvasElement>(null)
   const [fallback, setFallback] = useState(false)
@@ -77,6 +77,7 @@ function PdfPage({ pdf, page, doc }: { pdf: PDFDocumentProxy; page: number; doc:
       observer.disconnect()
     }
   }, [pdf, page, fallback])
+  if (fallback && !href) return <div className="notice">Waiting for the final page renderer…</div>
   if (fallback)
     return error ? (
       <div className="pageFailure">
@@ -92,7 +93,7 @@ function PdfPage({ pdf, page, doc }: { pdf: PDFDocumentProxy; page: number; doc:
             details: ['PDF.js: ' + reason.current, 'GET ' + href + '/pages/' + page + ' failed'],
           }}
         />
-        {!privateMode && doc.pdf && (
+        {!privateMode && doc?.pdf && (
           <a title="Open this PDF page in a new tab" target="_blank" rel="noreferrer" href={href + '#page=' + page}>
             Open original PDF
           </a>
@@ -118,10 +119,12 @@ function PdfPage({ pdf, page, doc }: { pdf: PDFDocumentProxy; page: number; doc:
 
 export function Pages({
   doc,
+  offer,
   marks,
   onReady,
 }: {
-  doc: Manifest
+  doc?: Manifest
+  offer?: VerifiedPdf
   marks: Mark[]
   onReady: (pdf: PDFDocumentProxy | null) => void
 }) {
@@ -143,12 +146,20 @@ export function Pages({
     id: String(i + 1),
     number: String(i + 1),
   }))
+  // Keep the same PDF.js worker and viewport when the final digest matches.
+  // A late or failed one-shot fetch retries only from the published revision.
+  const [missed, setMissed] = useState(false)
+  const source = doc?.pdf ?? doc?.preview
+  const digest = source?.sha256 ?? (missed ? undefined : offer?.sha256)
   useEffect(() => {
-    const source = doc.pdf ?? doc.preview
-    if (!source) return
+    if (!digest) return
+    const url = source?.href ?? (privateMode ? '/v1/private/opening-pdf' : '/v1/opening-pdf')
+    const headers = sessionHeaders(url)
+    if (offer) headers['X-Reader-PDF'] = offer.ticket
     const task = getDocument({
-      url: source.href,
-      httpHeaders: sessionHeaders(source.href),
+      url,
+      httpHeaders: headers,
+      disableRange: !!offer,
       isOffscreenCanvasSupported: false,
       isImageDecoderSupported: false,
       stopAtErrors: true,
@@ -159,18 +170,22 @@ export function Pages({
       (value) => {
         if (active) {
           setPdf(value)
-          if (doc.pdf) onReady(value)
+          if (doc?.pdf || offer) onReady(value)
         }
       },
       (cause) => {
         if (!active) return
-        if (doc.pdf) onReady(null)
+        if (offer) {
+          setMissed(true)
+          return
+        }
+        if (doc?.pdf) onReady(null)
         setError({
           doc,
           stage: 'PDF initialization',
           action: 'Open the PDF pane.',
           messages: [
-            doc.pdf
+            doc?.pdf
               ? privateMode
                 ? 'The PDF could not be opened in the reader.'
                 : 'The PDF could not be opened in the reader. Use the arrow above to open the original file.'
@@ -178,7 +193,7 @@ export function Pages({
           ],
           expected: 'Show the PDF pages.',
           details: [
-            'GET ' + source.href,
+            'GET ' + url,
             cause instanceof Error ? cause.name : 'PDF.js load failure',
           ],
         })
@@ -188,7 +203,7 @@ export function Pages({
       active = false
       void task.destroy()
     }
-  }, [doc, onReady])
+  }, [digest, missed, onReady])
   return (
     <div
       className="pdfViewer"
@@ -203,7 +218,7 @@ export function Pages({
       {link?.initial.page && count > 0 && link.initial.page > count && (
         <span className="previewLabel" role="alert">Linked PDF page {link.initial.page} is unavailable.</span>
       )}
-      {doc.preview && (
+      {doc?.preview && (
         <strong className="previewLabel">
           Unverified PDF preview · Check the patent number before use
         </strong>
@@ -251,7 +266,7 @@ export function Pages({
           <span>Fit</span>
         </button>
         <span className="grow" />
-        {!privateMode && doc.pdf && (
+        {!privateMode && doc?.pdf && (
           <a
             title="Open published PDF"
             href={doc.pdf.href + '#page=' + current}
@@ -296,7 +311,7 @@ export function Pages({
         ))}
         {!count && !error && (
           <div className="notice">
-            {doc.pdf || doc.preview ? 'Loading PDF…' : 'PDF unavailable.'}
+            {offer && missed ? 'Waiting for the final PDF…' : offer || source ? 'Loading PDF…' : 'PDF unavailable.'}
           </div>
         )}
       </div>

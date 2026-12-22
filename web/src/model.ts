@@ -59,7 +59,10 @@ export async function read<T>(url: string, body?: object, signal?: AbortSignal):
 
 async function request(url: string, body?: object, signal?: AbortSignal, progressive = false) {
   const headers = sessionHeaders(url)
-  if (progressive) headers.Accept = 'application/x-ndjson'
+  if (progressive) {
+    headers.Accept = 'application/x-ndjson'
+    headers['X-Reader-PDF'] = '1'
+  }
   if (body) headers['Content-Type'] = 'application/json'
   const response = await fetch(url, {
     signal,
@@ -126,7 +129,8 @@ async function request(url: string, body?: object, signal?: AbortSignal, progres
   return response
 }
 
-export type EarlyText = { tree: DocumentTree; preview: { title: string | null; sha256: string } }
+export type VerifiedPdf = { edition: string; sha256: string; ticket: string }
+export type EarlyText = { verifiedPdf?: VerifiedPdf; tree: DocumentTree; preview: { title: string | null; sha256: string } }
 
 export async function openDocument(
   identifier: string,
@@ -142,7 +146,7 @@ export async function openDocument(
   const interrupted = new RequestFailure('Document processing was interrupted. Please retry.', 503, 'stream')
   if (!stream) throw interrupted
   let pending = ''
-  let edition = ''
+  let early: EarlyText | undefined
   try {
     while (true) {
       const { done, value } = await stream.read()
@@ -160,12 +164,21 @@ export async function openDocument(
             status, 'processing',
           )
         }
-        if (!edition && frame.preview && /^[a-f0-9]{64}$/.test(frame.preview.sha256)
+        if (!early && frame.preview && /^[a-f0-9]{64}$/.test(frame.preview.sha256)
             && frame.tree?.schema === 1 && /^US\d+(?:A[19]?|B[12])$/.test(frame.tree.edition)
             && Array.isArray(frame.tree.sections)) {
-          edition = frame.tree.edition
-          if (!signal.aborted) show(frame)
-        } else if (edition && frame.manifest?.edition === edition) {
+          early = { tree: frame.tree, preview: frame.preview }
+          if (!signal.aborted) show(early)
+        } else if (early && !early.verifiedPdf && frame.verifiedPdf) {
+          const pdf = frame.verifiedPdf
+          if (pdf.edition !== early.tree.edition || typeof pdf.sha256 !== 'string'
+              || !/^[a-f0-9]{64}$/.test(pdf.sha256) || typeof pdf.ticket !== 'string'
+              || !/^[A-Za-z0-9_-]{43}$/.test(pdf.ticket)) throw interrupted
+          early = { ...early, verifiedPdf: pdf }
+          if (!signal.aborted) show(early)
+        } else if (early && frame.manifest?.edition === early.tree.edition) {
+          if (early.verifiedPdf && frame.manifest.pdf?.sha256 !== early.verifiedPdf.sha256)
+            throw interrupted
           return frame.manifest
         } else throw interrupted
       }

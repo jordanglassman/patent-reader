@@ -86,6 +86,7 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 
 - **First open waits for drawing extraction.** The local drawing performance experiment batches running headers and skips unnecessary density calculations. See [regressions](test_drawings.py). Production time to readable text still needs measurement.
 
+- **A verified PDF can precede the final document.** Recheck admission and private session on retrieval. A single-use offer expires at completion. Keep the viewer mounted across a matching final digest, retry missed offers from the final asset and discard an interrupted or conflicting stream. Check that the proxy delivers the intermediate record promptly.
 - **A successful HTTP status can precede a failed open.** Require a terminal same-edition manifest and treat a truncated stream as retryable. Provisional text must not expose final citation or sharing actions. Check proxy buffering and time to first readable text in staging.
 
 - **Opening some applications extracts the same PDF twice.** Share temporary pages with [printed paragraph checks](test_paragraph_labels.py) and reuse eligible drawings during [XML fallback](test_odp_fallback.py). Compare final readiness separately from time to first readable text.

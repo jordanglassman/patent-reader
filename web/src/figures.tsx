@@ -91,19 +91,21 @@ function personalLabels(key: string) {
   }
 }
 const empty: Sheet[] = []
-export function useFigures(doc: Manifest) {
-  const sheets = doc.drawings?.sheets ?? empty
-  const keyFor = (s: Sheet) => 'figureLabels:' + doc.revision + ':' + s.page
-  const [personal, setPersonal] = useState(() => sheets.map((s) => personalLabels(keyFor(s))))
+export function useFigures(doc?: Manifest) {
+  const sheets = doc?.drawings?.sheets ?? empty
+  const keyFor = (s: Sheet) => 'figureLabels:' + doc?.revision + ':' + s.page
+  const defaults = useMemo(() => sheets.map((s) => personalLabels(keyFor(s))), [sheets, doc?.revision])
+  const [edited, setPersonal] = useState<string[][]>()
+  const personal = edited ?? defaults
   useEffect(() => {
-    if (privateMode) return
+    if (privateMode || !doc) return
     function sync(event: StorageEvent) {
-      if (event.key === null || event.key.startsWith('figureLabels:' + doc.revision + ':'))
+      if (event.key === null || event.key.startsWith('figureLabels:' + doc?.revision + ':'))
         setPersonal(sheets.map((sheet) => personalLabels(keyFor(sheet))))
     }
     window.addEventListener('storage', sync)
     return () => window.removeEventListener('storage', sync)
-  }, [doc.revision, sheets])
+  }, [doc?.revision, sheets])
   function save(index: number, values: string[]) {
     if (!privateMode) {
       if (values.length) localStorage.setItem(keyFor(sheets[index]), values.join(' '))
@@ -112,13 +114,13 @@ export function useFigures(doc: Manifest) {
     setPersonal(personal.map((v, i) => (i === index ? values : v)))
   }
   const reviewed = useMemo(
-    () => sheets.map((s) => reviewedFigures(doc.pdf?.sha256, s.page)),
-    [sheets, doc.pdf],
+    () => sheets.map((s) => reviewedFigures(doc?.pdf?.sha256, s.page)),
+    [sheets, doc?.pdf],
   )
   const [found, setFound] = useState<Record<number, Detection[]>>({})
   const [complete, setComplete] = useState(false)
   useEffect(() => {
-    const pdf = doc.pdf
+    const pdf = doc?.pdf
     if (!pdf) return
     const { href, sha256 } = pdf
     const controller = new AbortController()
@@ -149,7 +151,7 @@ export function useFigures(doc: Manifest) {
     }
     void scan()
     return () => controller.abort()
-  }, [doc.pdf, sheets, reviewed])
+  }, [doc?.pdf, sheets, reviewed])
   const entries = useMemo(
     () =>
       sheets.flatMap((s, i) => {
@@ -194,7 +196,7 @@ export function useFigures(doc: Manifest) {
     }
     return targets
   }, [entries, complete])
-  return { entries, links, reviewed, personal, save, scanning: !!doc.pdf && !complete }
+  return { entries, links, reviewed, personal, save, scanning: !!doc?.pdf && !complete }
 }
 export type Figures = ReturnType<typeof useFigures>
 export type Target = Figures['entries'][number]
