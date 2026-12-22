@@ -66,3 +66,43 @@ class SheetTests(unittest.TestCase):
         pages, warning = classify([None]*4, [10, 3, 4, 59], True)
         self.assertEqual(pages, [2, 3])
         self.assertTrue(warning)
+
+
+class SyntheticBatchTests(unittest.TestCase):
+    def test_empty_header_preserves_page_positions(self):
+        from drawings import batch_headers
+        bands = [Image.new('1', (40, 10), 1) for _ in range(3)]
+        with patch('drawings.subprocess.run') as run:
+            run.return_value.stdout = b'Sheet 1 of 2\n\f\fSheet 2 of 2\n'
+            self.assertEqual(batch_headers(bands), [[1, 2], None, [2, 2]])
+            run.assert_called_once()
+
+    def test_ambiguous_output_or_failure_rechecks_every_header(self):
+        from drawings import batch_headers
+        bands = [Image.new('1', (40, 10), 1) for _ in range(2)]
+        for failure in (None, OSError):
+            with patch('drawings.subprocess.run', side_effect=failure) as run, \
+                    patch('drawings.read_band', side_effect=[b'', b'Sheet 1 of 1']) as single:
+                run.return_value.stdout = b'Sheet 1 of 1'
+                self.assertEqual(batch_headers(bands), [None, [1, 1]])
+                self.assertEqual(single.call_count, 2)
+
+    def test_skipped_pages_and_batch_boundary(self):
+        from drawings import sheet_labels
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'test.pbm'
+            band = Image.new('1', (100, 120), 1)
+            band.save(path)
+            expected = [[i + 1, 13] for i in range(13)]
+            with patch('drawings.header_band', side_effect=[band]*12 + [None, band, None]), \
+                    patch('drawings.batch_headers', side_effect=[expected[:12], expected[12:]]):
+                self.assertEqual(sheet_labels([path]*15), expected[:12] + [None, expected[12], None])
+
+    def test_complete_sequence_skips_density(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'test.pbm'
+            Image.new('1', (100, 120), 1).save(path)
+            with patch('drawings.sheet_labels', return_value=[None, [1, 1], None, None]), \
+                    patch('drawings.density', side_effect=AssertionError):
+                result = inspect_scans([path]*4, path, Path(tmp)/'out')
+                self.assertEqual([s['page'] for s in result['sheets']], [2])

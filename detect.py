@@ -7,6 +7,11 @@ from PIL import Image
 
 
 def label(image):
+    band = header_band(image)
+    return parse_label(read_band(band, '7')) if band is not None else None
+
+
+def header_band(image):
     w, h = image.size
     band = image.crop((int(w*.07), int(h*.058), int(w*.94), int(h*.095)))
     # Skip narrow headers (typical specification pages).
@@ -14,7 +19,7 @@ def label(image):
     box = ink.getbbox()
     if not box or box[2]-box[0] < w*.58:
         return None
-    return parse_label(read_band(band, '7'))
+    return band
 
 
 def read_band(band, mode):

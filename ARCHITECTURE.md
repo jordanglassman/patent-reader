@@ -213,3 +213,11 @@ The pilot factory connects the shared Google-first reader and controls to the ex
 ### Hosted automatic fallback
 
 The [automatic candidate](ODP-AUTOMATIC.md) stores a singleton policy beside the existing SQLite counters. The local preview and legacy volatile binding retain their original limits. A separate optional systemd unit isolates decryption failure from application startup. Host encryption avoids external dependencies but a complete snapshot may also contain the host secret. A stopped policy survives missing credentials and restarts. A fresh process revision and explicit automatic-mode consent prevent stale one-hour dialogs from enabling persistent use.
+
+### Offline drawing performance experiment
+
+The hosted reader waits for drawing extraction before returning text. The local `scanned-pages-2` experiment keeps publication and identity checks in place. It sends only eligible running header crops to one Tesseract process per group of up to 12, keeping input order and empty output slots. An unexpected page count or failed batch triggers individual recognition. Small files of up to three pages keep the individual path. Body density is computed only where classification needs it. The normal per-sheet pixel comparison stays in place. The version change triggers local reprocessing of saved drawings on upgrade. Check the one-time CPU cost before rollout.
+
+No added workers, external requests or dependencies. Validate the same labels, page numbers, warnings, image digests and text on Linux before considering deployment. Keep provider latency separate from offline processing measurements.
+
+December 22 local replay against 7ded274 used two grants and four applications. Each run supplied saved HTML and PDF bytes to Reader.open in a fresh temporary cache, with OMP_THREAD_LIMIT=1. The timed interval includes reading back the result and hashing the derived records. Two runs in opposite implementation order took 20.112 and 20.125 seconds total on the baseline, 13.937 and 13.827 seconds on this branch. Per-edition drawing records excluding processor version, text records and status hashes matched across all four passes. These are local results excluding network, browser and citation rendering.

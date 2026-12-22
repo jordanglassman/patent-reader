@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from detect import barcode, classify, density, label, legacy_label, printed_cover
+from detect import barcode, classify, density, header_band, label, parse_label, read_band, legacy_label, printed_cover
 
 
 class UnsupportedDrawingLayout(ValueError):
@@ -41,15 +41,65 @@ def extract(pdf, dest, *, verify_single=None, verify_absent=None):
         return inspect_scans(scans, pdf, dest, verify_single=verify_single, verify_absent=verify_absent)
 
 
-def inspect_scans(scans, pdf, dest, *, verify_single=None, verify_absent=None):
-    labels, densities = [], []
+def batch_headers(bands):
+    # Tesseract separates pages with form feeds. Never assign a label to
+    # a page when the number of returned records is uncertain.
+    if len(bands) > 1:
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                names = []
+                for i, band in enumerate(bands):
+                    names.append(f'header-{i}.png')
+                    band.save(Path(tmp) / names[-1])
+                (Path(tmp) / 'headers.txt').write_text('\n'.join(names) + '\n')
+                result = subprocess.run(
+                    ['tesseract', 'headers.txt', 'stdout', '--psm', '7'],
+                    cwd=tmp, capture_output=True, timeout=30, check=True)
+                pages = result.stdout.split(b'\f')
+                if len(pages) == len(bands):
+                    return [parse_label(page) for page in pages]
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return [parse_label(read_band(band, '7')) for band in bands]
+
+
+def sheet_labels(scans):
+    labels = [None] * len(scans)
+    pending = {}
     for i, path in enumerate(scans):
         with Image.open(path) as image:
-            if i == 0:
-                cover = barcode(image)
-            labels.append(label(image))
-            densities.append(density(image))
-    if not cover and not labels[0] and densities[0] < 30 and not any(labels):
+            if len(scans) <= 3:
+                labels[i] = label(image)
+                continue
+            band = header_band(image)
+            if band is not None:
+                pending[i] = band
+        if pending and (len(pending) == 12 or i == len(scans) - 1):
+            for index, pair in zip(pending, batch_headers(list(pending.values())), strict=True):
+                labels[index] = pair
+            pending.clear()
+    return labels
+
+
+class PageDensities:
+    """Classify sparse gaps only when printed sheet numbers leave uncertainty."""
+    def __init__(self, scans):
+        self.scans = scans
+        self.values = {}
+
+    def __getitem__(self, index):
+        if index not in self.values:
+            with Image.open(self.scans[index]) as image:
+                self.values[index] = density(image)
+        return self.values[index]
+
+
+def inspect_scans(scans, pdf, dest, *, verify_single=None, verify_absent=None):
+    with Image.open(scans[0]) as image:
+        cover = barcode(image)
+    labels = sheet_labels(scans)
+    densities = PageDensities(scans)
+    if not cover and not any(labels) and densities[0] < 30:
         with Image.open(scans[0]) as image:
             cover = printed_cover(image)
     pages, warning = classify(labels, densities, cover)

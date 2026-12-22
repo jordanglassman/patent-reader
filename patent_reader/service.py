@@ -12,7 +12,7 @@ from . import google_html, historical, no_drawings, paragraph_labels, sources, u
 from .cache import Cache
 from .folio_fonts import digit_version
 
-DRAWING_VERSION = 'scanned-pages-1'
+DRAWING_VERSION = 'scanned-pages-2'
 # RETRIEVAL.md documents the full-PDF visual reviews. Never infer absence
 # from a zero count, or carry this decision over to a changed PDF.
 NO_SHEETS = {
