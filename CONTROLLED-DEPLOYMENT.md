@@ -93,7 +93,8 @@ Record only aggregate outcomes in a private operator record. Leave unperformed s
 | Decision | Current status |
 | --- | --- |
 | Stage D local checks | 71 Python checks, three tooltip checks, both loopback HTTPS suites and packaged startup verification passed |
-| Linux staging, current advisory review, maintenance and rollback rehearsal | Pending |
+| Linux staging and maintenance-only rollback | [Rehearsed locally](STAGING-2026-12-21.md). Hold for oversized-request classification and host-specific checks. |
+| Dependency review | npm audit clear. Resolve the [Pillow advisory decision](STAGING-2026-12-21.md#dependency-review) before scheduling. |
 | Production preflight, deployment and smoke authorization | Pending |
 | Recovery drill | Deferred by owner |
 | Owner observation, external invitations and expansion | Pending separate decisions |
