@@ -296,3 +296,13 @@ The browser matches complete bold numeric tokens with an optional letter in veri
 ### Family navigation
 
 Parse the current revision’s saved HTML on drawer expansion, without a manifest migration, additional provider requests or prefetch of relatives. Require agreement between source publication text and link. Keep explicit parent and child tables distinct from wider family listings and from the independently extracted cross-reference tree. Private navigation uses the existing session and never serializes destinations to browser history.
+
+### Phase B · European publication replay
+
+[epo_preview.py](epo_preview.py) starts an isolated reader with a new temporary cache and no download implementation. The [catalog](evidence/epo-preview.json) pins the Phase A XML, visually checked PDF covers, available packages, image counts and counts of corroborated printed paragraph labels. Only hashes and counts accompany the IDs and dates in Git. Rebuild from these exact inputs on startup. The offline snapshot hook copies a single record into private memory. No scheduled US reprocessing, mail configuration or provider accounts are needed.
+
+[The adapter](patent_reader/epo.py) checks both publication attributes and B100 fields against the catalog. Application filenames cannot establish edition identity. Normalize English sections via the existing XML tree builder. B731 names are proprietors at publication. B871 supplies a related WO number without a verified kind. Keep the EP identity even when only bibliography is present.
+
+Require pinned archive bytes, bounded in-memory members and matching XML/PDF hashes before decoding referenced TIFF or PNG images. Standalone drawing ordinals occupy the existing sheet key. They have no PDF page mapping. Keep their captions and targets independent of PDF pages. Reuse the existing claims, navigation, figures and copy UI. Folio's US printed-column assumptions and cover matching are unverified for EP, so disable those paths. An XML number and a text match cannot establish citation geometry.
+
+The 1980s examples lack corroborated printed paragraph labels. On EP0066899B1 page 5, claim 1 continues into column 8 through “thereafter being removed.” The XML splits that claim at “characterized by” and supplies five printed numbers for six blocks. Join only for the reviewed pair. EP0143580A1 has no drawing sheets across its 17 reviewed PDF pages, including the search report. Any new digest needs a fresh review.

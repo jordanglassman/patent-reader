@@ -36,6 +36,8 @@ class Drawings(BaseModel):
 
 
 class Metadata(BaseModel):
+    proprietors: list[str] = []
+    related_wo: str | None = None
     title: str | None
     publication_date: str | None
     inventors: list[str]

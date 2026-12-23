@@ -44,7 +44,7 @@ export function adjacentIndex(index: number, delta: -1 | 1, count: number) {
   return (index + delta + count) % count
 }
 
-type Entry = { id: string; number: string; title: string; page: number }
+type Entry = { standalone?: boolean; id: string; number: string; title: string; page: number }
 type Props<T extends Entry> = {
   entries: T[]
   current: string
@@ -119,7 +119,7 @@ export function ViewerNavigation<T extends Entry>({
               {pages
                 ? item.title
                 : item.title +
-                  ' · p. ' +
+                  (item.standalone ? ' · sheet ' : ' · p. ') +
                   item.page +
                   (item.id === representative ? ' · Representative' : '')}
             </option>
@@ -155,7 +155,7 @@ export function ViewerNavigation<T extends Entry>({
                 : pages
                   ? item.title
                   : item.title +
-                    ' · PDF page ' +
+                    (item.standalone ? ' · sheet ' : ' · PDF page ') +
                     item.page +
                     (item.id === representative ? ' · Representative figure' : '')
             }

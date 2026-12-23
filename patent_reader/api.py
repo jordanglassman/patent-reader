@@ -247,6 +247,8 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
                 unrestricted = access.policy(db)['level'] == 0
             return dict(offline=reader.offline, editions=[], privateLibrary=True, unrestricted=unrestricted)
         result = dict(offline=reader.offline, editions=reader.cache.editions())
+        if reader.ep_preview:
+            result['europeanPreview'] = True
         if local_reader and mail_available(request) and automatic_enabled():
             result['automaticReports'] = True
         return result
@@ -307,7 +309,10 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
     @app.post('/v1/private')
     def start_private(request: Request) -> dict:
         try:
-            return dict(token=sessions.start(owner(request)), offline=reader.offline)
+            result = dict(token=sessions.start(owner(request)), offline=reader.offline)
+            if reader.ep_preview:
+                result['europeanPreview'] = True
+            return result
         except Capacity:
             raise HTTPException(429, 'Too many private tabs')
 
@@ -393,6 +398,8 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
     def get_asset(edition: str, revision: str, asset: str, cache: Cache = Depends(protected_cache)) -> Response:
         record = cache.find(edition, revision)
         if record is None:
+            raise HTTPException(404)
+        if edition.startswith('EP') and asset in ('folio', 'representative'):
             raise HTTPException(404)
         if asset == 'family':
             if not record.get('html'):

@@ -8,6 +8,7 @@ STYLE = {'displaystyle': {'true', 'false'}, 'mathsize': {'normal'},
 ALIGN = {'columnalign': {'left', 'center', 'right'}}
 BOOL = {'true', 'false'}
 SUPPORTED = {
+    'mi': {'mathvariant': {'normal'}},
     'mstyle': STYLE, 'mo': {'stretchy': BOOL},
     'mfenced': {'open': None, 'close': None, 'separators': None},
     'mtable': {**ALIGN, 'equalcolumns': BOOL, 'equalrows': BOOL},

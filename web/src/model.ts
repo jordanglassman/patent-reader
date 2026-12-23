@@ -26,6 +26,8 @@ export interface Manifest {
   status: Record<string, string>
   errors: Record<string, string>
   metadata?: {
+    proprietors?: string[]
+    related_wo?: string | null
     title: string | null
     inventors: string[]
     publication_date: string | null
@@ -88,6 +90,9 @@ async function request(url: string, body?: object, signal?: AbortSignal, progres
       502: 'Could not verify this edition with the available sources.',
     }
     const detail = (await response.json().catch(() => null))?.detail
+    if (response.status === 422 && (detail === 'Enter a saved EP number with kind A1, A2 or B1.' ||
+      detail === 'Multiple cached editions. Include the kind code.'))
+      throw new RequestFailure(detail, 422, 'invalid')
     if (
       response.status === 422 &&
       detail?.code === 'non_us' &&

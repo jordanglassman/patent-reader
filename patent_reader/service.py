@@ -7,6 +7,11 @@ from copy import deepcopy
 import json
 from functools import partial
 import subprocess
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .private import MemoryCache
+
 from .resources import jobs
 from .model import Document
 
@@ -63,6 +68,8 @@ early_text: ContextVar[Callable[[dict, bytes], None] | None] = ContextVar('early
 
 
 class Reader:
+    ep_preview = False
+
     def __init__(self, cache: Cache, fetch: Callable = sources.download, offline: bool = False,
                  *, allow_preview: bool = True, parallel_fetch: bool = True):
         self.parallel_fetch = parallel_fetch
@@ -70,6 +77,10 @@ class Reader:
         self.cache = cache
         self.fetch = fetch
         self.offline = offline
+
+    def private_snapshot(self, cache: 'MemoryCache', value: str, mode: str) -> dict:
+        cache.seed(self.cache, sources.identifier(value))
+        return Reader(cache, self.fetch, offline=True).open(value, mode)
 
     def open(self, value: str, mode: str = 'open', *, before_fetch: Callable[[int], None] | None = None) -> dict:
         key = sources.identifier(value)

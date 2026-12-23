@@ -62,6 +62,8 @@ function indexLabels(nodes: Block[], labels: Map<string, string>) {
 }
 
 export function documentIssue(doc: Manifest, tree?: DocumentTree): Issue | undefined {
+  if (doc.edition.startsWith('EP') && !doc.text && !doc.pdf && doc.metadata)
+    return undefined  // The reader identifies bibliographic records inline.
   const messages = new Set<string>()
   const details: string[] = []
   const pdfProblem = doc.errors.pdf

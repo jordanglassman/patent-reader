@@ -182,6 +182,7 @@ function Gallery({
     return () => el.removeEventListener('wheel', wheel)
   }, [zoom])
   const last = position === entries.length - 1
+  const european = doc.edition.startsWith('EP')
   const caption = sheet.printed
     ? 'Sheet ' + sheet.printed.join(' of ')
     : 'Drawing ' + (index + 1) + ' of ' + sheets.length
@@ -262,7 +263,7 @@ function Gallery({
         {!privateMode && doc.pdf && (
           <a
             title="Open published PDF"
-            href={doc.pdf.href + '#page=' + sheet.page}
+            href={european ? doc.pdf.href : doc.pdf.href + '#page=' + sheet.page}
             target="_blank"
             rel="noreferrer"
           >
@@ -330,9 +331,7 @@ function Gallery({
               messages: [
                 'Drawing ' +
                   (index + 1) +
-                  ' could not be displayed. Check PDF page ' +
-                  sheet.page +
-                  '.',
+                  (european ? ' could not be displayed. Check the PDF.' : ' could not be displayed. Check PDF page ' + sheet.page + '.'),
               ],
               expected: 'Display the drawing sheet.',
               details: ['GET ' + sheet.href + ' failed'],
@@ -389,7 +388,7 @@ function Gallery({
                 key={sheet.href}
                 fetchPriority="high"
                 src={sheet.href}
-                alt={'Drawing from page ' + sheet.page}
+                alt={european ? 'EPO drawing ' + sheet.page : 'Drawing from page ' + sheet.page}
                 onLoad={({ currentTarget: img }) => setAspect(img.naturalWidth / img.naturalHeight)}
                 draggable={false}
                 onError={() => setFailedSheet(sheet.href)}
@@ -420,7 +419,7 @@ function Gallery({
           </>
         ) : null}
         {caption}
-        <span>·</span>PDF page {sheet.page}
+        <span>·</span>{european ? 'EPO drawing' : 'PDF page ' + sheet.page}
       </figcaption>
       <ViewerNavigation
         kind="Sheet"

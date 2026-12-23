@@ -72,10 +72,11 @@ def _span(element: etree._Element, node: Node, doc: Document) -> None:
             doc.warn('invalid_span', node.source_path)
 
 
-def _build(el: etree._Element, key: str, doc: Document, math: bool = False) -> Node:
+def build_section(el: etree._Element, key: str, doc: Document, math: bool = False,
+                  *, kinds: dict[str, str] = KINDS, us_labels: bool = True) -> Node:
     path = el.getroottree().getpath(el)
     tag = el.tag
-    kind = KINDS.get(tag, 'unsupported')
+    kind = kinds.get(tag, 'unsupported')
     if key in SECTIONS:
         kind = key
     elif math:
@@ -101,7 +102,7 @@ def _build(el: etree._Element, key: str, doc: Document, math: bool = False) -> N
             doc.warn('invalid_claim', path)
     elif kind == 'claim_part' and next(el.iterancestors('claim'), None) is None:
         doc.warn('orphan_claim_text', path)
-    elif (kind in ('paragraph', 'item') and doc.edition.endswith(('A1', 'A9'))
+    elif (us_labels and kind in ('paragraph', 'item') and doc.edition.endswith(('A1', 'A9'))
           and next(el.iterancestors('description'), None) is not None):
         label = el.get('num', '')
         if re.fullmatch('[0-9]{1,9}', label):
@@ -124,7 +125,8 @@ def _build(el: etree._Element, key: str, doc: Document, math: bool = False) -> N
         if (child.tag == 'colspec' and tag == 'tgroup' and not len(child)
                 and not (child.text or '').strip() and not (child.tail or '').strip()):
             continue
-        part = _build(child, f'{key}.{len(node.children)}', doc, math or kind == 'math')
+        part = build_section(child, f'{key}.{len(node.children)}', doc, math or kind == 'math',
+                             kinds=kinds, us_labels=us_labels)
         node.children.append(part)
         text(child.tail, part.source_path + '/following-sibling::text()[1]')
     if kind == 'row':
@@ -174,7 +176,7 @@ def normalize(raw: bytes | None, expected: str, published: str) -> Document:
         if any(parts[0].find('.//' + tag) is not None for tag in SECTIONS):
             doc.warn('ambiguous_content', name)
             continue
-        section = _build(parts[0], name, doc)
+        section = build_section(parts[0], name, doc)
         section.attributes['title'] = name.capitalize()
         if not section.content().strip():
             doc.warn('empty_section', name)
@@ -185,7 +187,7 @@ def normalize(raw: bytes | None, expected: str, published: str) -> Document:
         if name == 'claims':
             statements = root.findall('us-claim-statement')
             if len(statements) == 1:
-                section.children.insert(0, _build(statements[0], 'claims.preamble', doc))
+                section.children.insert(0, build_section(statements[0], 'claims.preamble', doc))
             elif statements:
                 doc.warn('ambiguous_content', name)
             claims = list(section.walk('claim'))

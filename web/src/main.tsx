@@ -50,6 +50,13 @@ function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; 
   const link = early ? null : layout
   const [selection, setVisible] = useState<number[]>()
   const defaults = useMemo(() => {
+    if (doc?.edition.startsWith('EP')) {
+      const allowed = [true, !!doc.drawings?.sheets.length, !!doc.pdf]
+      const requested = layout?.visible.filter(i => allowed[i])
+      if (requested?.length) return requested
+      if (layout?.initial.page && doc.pdf) return [0, 2]
+      return doc.drawings?.sheets.length ? [0, 1] : [0]
+    }
     if (layout?.visible.length) return layout.visible
     if (layout?.initial.page) return layout.initial.drawing ? [0, 1, 2] : [0, 2]
     if (!doc) return [0, 1]
@@ -114,12 +121,13 @@ function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; 
         <div className="toggles">
           {names.map((name, i) => {
             const Icon = icons[i]
+            const unavailable = edition.startsWith('EP') && ((i === 1 && !doc?.drawings?.sheets.length) || (i === 2 && !doc?.pdf))
             const pendingPdf = i === 2 && early && !early.verifiedPdf
             return (
               <button
                 key={name}
-                disabled={!!pendingPdf}
-                title={pendingPdf ? 'The PDF will be available after verification'
+                disabled={!!pendingPdf || unavailable}
+                title={unavailable ? name + ' unavailable for this saved edition' : pendingPdf ? 'The PDF will be available after verification'
                   : visible.includes(i)
                   ? visible.length === 1 ? 'Keep at least one pane open' : 'Hide the ' + name + ' pane'
                   : 'Show the ' + name + ' pane'}
@@ -249,6 +257,7 @@ function App() {
   const [saved, setSaved] = useState<string[]>([])
   const [info, showInfo] = useState<InfoSection>()
   const [automatic, setAutomatic] = useState(false)
+  const [european, setEuropean] = useState(false)
   const [offline, setOffline] = useState(true)
   const [doc, setDoc] = useState<Manifest>()
   const [tree, setTree] = useState<DocumentTree>()
@@ -294,7 +303,7 @@ function App() {
     if (busy || !candidates.length) return
     const choices =
       candidates.length > 1 ? candidates.filter((id) => id !== previousRandom.current) : candidates
-    const identifier = pickEdition(choices)
+    const identifier = european ? choices[Math.floor(Math.random() * choices.length)] : pickEdition(choices)
     previousRandom.current = identifier
     setQuery(identifier)
     void open(identifier)
@@ -365,7 +374,9 @@ function App() {
           action:
             'Submit the requested identifier using POST /v1/documents with mode ' + mode + '.',
           messages: [
-            e instanceof RequestFailure
+            european && e instanceof RequestFailure && e.status === 404
+              ? 'This publication is outside the saved EPO collection.'
+              : e instanceof RequestFailure
               ? e.message
               : 'The reader could not open this document. Check that the local server is running.',
           ],
@@ -401,7 +412,7 @@ function App() {
           'Private session ended after 30 minutes without a request. Reload to start again.',
         )
         void endPrivate()
-      })
+      }, setEuropean)
         .then((offline) => {
           setOffline(offline)
           setAvailable(true)
@@ -423,8 +434,9 @@ function App() {
     }
     const navigate = () => location.reload()
     window.addEventListener('popstate', navigate)
-    read<{ automaticReports?: boolean; offline: boolean; editions: string[]; privateLibrary?: boolean; unrestricted?: boolean }>('/v1/library')
-      .then(({ offline, editions, privateLibrary, unrestricted, automaticReports }) => {
+    read<{ europeanPreview?: boolean; automaticReports?: boolean; offline: boolean; editions: string[]; privateLibrary?: boolean; unrestricted?: boolean }>('/v1/library')
+      .then(({ europeanPreview, offline, editions, privateLibrary, unrestricted, automaticReports }) => {
+        setEuropean(europeanPreview === true)
         setAutomatic(!offline && automaticReports === true)
         setHosted(!!privateLibrary)
         setUnrestricted(unrestricted === true)
@@ -469,11 +481,11 @@ function App() {
         >
           <input
             aria-label="Patent number or URL"
-            title="Enter a US patent number, publication number or Google Patents URL"
+            title={european ? 'Enter a saved European publication number or its Google Patents URL' : 'Enter a US patent number, publication number or Google Patents URL'}
             autoComplete="off"
             spellCheck={false}
             disabled={!available}
-            placeholder="US patent number, publication or Google Patents URL"
+            placeholder={european ? 'European publication, e.g. EP 3 267 333 A1' : 'US patent number, publication or Google Patents URL'}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             required
@@ -502,13 +514,14 @@ function App() {
         {!privateMode && hosted === false && (
           <label className="picker library">
             <FolderOpen />
-            Cache
-            <select title="Open a locally cached document" aria-label="Cache" value="" onChange={(e) => open(e.target.value, 'cached')}>
+            {european ? 'EP library' : 'Cache'}
+            <select title={european ? 'Open a saved European publication' : 'Open a locally cached document'}
+                aria-label={european ? 'Saved European publications' : 'Cache'} value="" onChange={(e) => open(e.target.value, 'cached')}>
               <option value="" disabled>
-                Cached documents
+                {european ? 'Choose a publication' : 'Cached documents'}
               </option>
               {saved.map((id) => (
-                <option key={id}>{id}</option>
+                <option key={id} value={id}>{european ? formattedNumber(id) : id}</option>
               ))}
             </select>
           </label>
@@ -546,7 +559,7 @@ function App() {
       )}
       {error && <IssueBanner issue={error} retry={retryOpen && !busy ? () => open(retryOpen.identifier, retryOpen.mode) : undefined} dismiss={() => setError(undefined)} />}
       {!early && warning && doc && (
-        <IssueBanner issue={warning} retry={!busy ? () => open(doc.edition, 'retry') : undefined} />
+        <IssueBanner issue={warning} retry={!busy && !european ? () => open(doc.edition, 'retry') : undefined} />
       )}
       {early || doc ? (
         <OpenFamily.Provider value={busy ? null : id => void open(id)}>
@@ -565,7 +578,7 @@ function App() {
                   </p>
                   <p>
                     {offline
-                      ? 'Offline · Enter a cached US edition to read it without updating cache usage.'
+                      ? european ? 'Offline · Enter a saved EP edition.' : 'Offline · Enter a cached US edition to read it without updating cache usage.'
                       : 'Online · Google Patents and the USPTO receive retrieval requests.'}
                   </p>
                   <p>
@@ -579,7 +592,9 @@ function App() {
             ) : (
               <>
                 {offline
-                  ? 'Enter a cached US edition. Online retrieval is disabled.'
+                  ? european ? <>European publications · Offline preview
+                    <p>Select a saved record from the EP library above. Some records contain only bibliographic details.</p>
+                  </> : 'Enter a cached US edition. Online retrieval is disabled.'
                   : 'Enter a US grant number, publication number or Google Patents URL above.'}
                 <p>The reader keeps no personal reading history. Your browser may remember document URLs, citation names and figure labels.</p>
                 {hosted && (

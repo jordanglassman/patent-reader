@@ -106,3 +106,7 @@ In the [automatic hosted mode](ODP-AUTOMATIC.md), persist the administrator choi
 ### PDF processing on first open
 
 Reuse one extraction for drawings and printed paragraph checks when the same verified scan supports both. Preserve independent checks of page geometry, numbering and edition. Discard temporary pages after processing. Reuse of drawings across providers requires a fresh PDF identity and date check against the XML and the same PDF digest. Preserve the full PDF, warnings and revision semantics.
+
+### Phase B · Offline European preview
+
+An opt-in loopback reader accepts saved EP A1, A2 and B1 publications and corresponding Google Patents document URLs. Resolve only unambiguous saved editions. Preserve leading zeros, source language and kind. Show EPO bibliography, English structured sections, ordered drawings and the matching PDF independently. Show related WO numbers as references without opening another edition. Clearly distinguish bibliography-only records from complete documents. Restrict printed paragraph labels to corroborated editions. Disable unverified citation tools. Keep the ordinary US service and all external retrieval outside this preview.

@@ -11,7 +11,7 @@ export function pinpoint(value: string) {
 
 const panes = ['text', 'drawings', 'pdf']
 export function linkedEdition() {
-  return /^#(US\d{1,11}(?:A[19]?|B[12]))(?:\?|$)/.exec(location.hash)?.[1]
+  return /^#(US\d{1,11}(?:A[19]?|B[12])|EP\d{7}(?:A[12]|B1))(?:\?|$)/.exec(location.hash)?.[1]
 }
 
 // Only serialize known reader positions. Never copy query strings, access tokens,

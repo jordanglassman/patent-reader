@@ -29,8 +29,8 @@ function Bibliography({ meta }: { meta: NonNullable<Manifest['metadata']> }) {
   const fields = [
     ['Application no.', meta.application_number],
     ['Filing date', meta.filing_date],
-    ['Publication date', meta.application_publication_date],
-    ['Grant date', meta.grant_date],
+    ['Publication date', meta.application_publication_date ?? (meta.proprietors ? meta.publication_date : null)],
+    ...(!meta.proprietors ? [['Grant date', meta.grant_date]] : []),
   ]
   return (
     <dl className="bibliography">
@@ -42,9 +42,9 @@ function Bibliography({ meta }: { meta: NonNullable<Manifest['metadata']> }) {
               : undefined
           }
         >
-          Applicant{meta.applicant_from_filing && ' (filed by)'}
+          {meta.proprietors?.length ? 'Proprietor' : 'Applicant'}{meta.applicant_from_filing && ' (filed by)'}
         </dt>
-        <dd>{meta.applicants?.join(', ') || 'Not listed'}</dd>
+        <dd>{meta.proprietors?.join(', ') || meta.applicants?.join(', ') || 'Not listed'}</dd>
       </div>
       <div className="parties">
         <dt>{expanded ? 'Inventors' : 'Inventor'}</dt>
@@ -132,6 +132,9 @@ function render(n: Block): React.ReactNode {
   return renderBlock(n, 'plain')
 }
 function renderBlock(n: Block, mode: 'plain' | 'literal' | 'grouped' | 'preview' | 'description', previous?: Block): React.ReactNode {
+  if (n.kind === 'illustration' && n.attributes.png)
+    return <img key={n.id} alt="Abstract drawing" style={{ display: 'block', maxWidth: '100%' }}
+      src={'data:image/png;base64,' + n.attributes.png} />
   if (n.attributes.missing_structure === 'true')
     return (
       <span
@@ -513,7 +516,7 @@ export function TextPane({
             Copy all
           </button>
         )}
-        {tree && <CopyWithCitation pending={!!early} inventor={meta?.inventors?.[0]} tree={tree} anchors={anchors.byId} index={index} notify={setFeedback} />}
+        {tree && !edition.startsWith('EP') && <CopyWithCitation pending={!!early} inventor={meta?.inventors?.[0]} tree={tree} anchors={anchors.byId} index={index} notify={setFeedback} />}
         <button title={'Text size · ' + (size === 22 ? 'Reset to 16 px' : 'Increase to ' + (size + 2) + ' px')} onClick={() => setSize(size === 22 ? 16 : size + 2)}>
           Aa
         </button>
@@ -602,6 +605,11 @@ export function TextPane({
           {doc?.text?.version.startsWith('redbook-') && (
             <p>Offline preview · USPTO XML text · Bibliography from saved Google Patents HTML</p>
           )}
+          {edition.startsWith('EP') && <>
+            <p>European Patent Office · Offline preview{tree ? ' · English text · Printed citations unavailable' : ' · Bibliographic record only · No saved text, drawings or PDF'}</p>
+            {doc?.status.drawings === 'confirmed_absent' && <p>No drawing sheets in this edition.</p>}
+            {meta?.related_wo && <p>Related international publication · <strong>{meta.related_wo}</strong> · Not available offline</p>}
+          </>}
           {meta && <Bibliography meta={meta} />}
           {(related.length > 0 || doc?.html || early) && (
             <details className="relatedApplications" onToggle={e => setFamilyOpen(e.currentTarget.open)}>
@@ -635,7 +643,7 @@ export function TextPane({
               <div id={s.id + '-body'}>{s.children.map(child => renderBlock(child, early ? 'preview' : s.kind === 'description' ? 'description' : 'plain'))}</div>
             </section>
           ))}
-          {!sections.length && <p>Structured text unavailable. Check the published PDF.</p>}
+          {!sections.length && !edition.startsWith('EP') && <p>Structured text unavailable. Check the published PDF.</p>}
           {!privateMode && doc?.html && (
             <a title="Open the source in Google Patents in a new tab" className="source" target="_blank" rel="noreferrer" href={doc.html.url}>
               Source on Google Patents <ExternalLink size={14} />

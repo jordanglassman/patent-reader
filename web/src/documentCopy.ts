@@ -10,6 +10,7 @@ function frontMatter({ edition, metadata: m }: Manifest) {
     ['Filing date', m.filing_date],
     ['Application publication date', m.application_publication_date],
     ['Grant date', m.grant_date],
+    ['Proprietors at publication', m.proprietors?.join('; ')],
     ['Inventors', m.inventors.join('; ')],
     [m.applicant_from_filing ? 'Applicants at filing' : 'Applicants', m.applicants?.join('; ')],
   ]
@@ -22,6 +23,10 @@ function frontMatter({ edition, metadata: m }: Manifest) {
 export function documentCopy(doc: Manifest, tree: DocumentTree) {
   const blocks = [frontMatter(doc)]
   const notes: string[] = []
+  if (doc.edition.startsWith('EP')) {
+    notes.push('EPO English text only. Printed citations unavailable.')
+    if (doc.metadata?.related_wo) notes.push('Related publication ' + doc.metadata.related_wo + ' is not included.')
+  }
   if (doc.status.text === 'review' || doc.text?.warnings.length || tree.diagnostics.length)
     notes.push('The reader flagged possible text or formatting issues. Verify against the PDF.')
   for (const kind of ['abstract', 'description', 'claims']) {

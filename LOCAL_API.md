@@ -194,3 +194,19 @@ The separate allowance is 20 per rolling hour per worker. Long reports are marke
 Both reporting routes share a rolling 24-hour budget. Local development allows 30 attempts with the last 5 reserved for manual reports. The hosted budget is 150 with the last 20 reserved for manual reports. The threshold uses the combined count. Count every SMTP attempt including uncertain failures. Duplicate diagnostics and rejected requests do not count. No overlapping deliveries are allowed. Wait at least one second after each attempt finishes. A blocked request returns 429 with Retry-After in seconds. Manual drafts stay available. An automatic report gets no background retry.
 
 The local quota database and its lock are in `~/.config/citedref`. Hosted installations use the private admission database directory. Preserve `report-quota.sqlite3` and `report-quota.lock` through restarts and deployments. The database stores only completion times or an unfinished reservation, with expired entries removed on the next check. The separate hourly windows remain per worker. Existing receipt records still suppress identical diagnostics.
+
+### Offline European preview
+
+Run from the Phase B worktree with installed Python and web dependencies, local PDF tools and the original Phase A evidence folder. The example points to the separate development checkout. Everything runs locally.
+
+```sh
+export EP=/Users/jordan/sandbox/patent-reader/runs/phase-a-international-20261223/epo
+(cd web && npm --offline run build)
+.venv/bin/python -m pytest -q test_epo.py
+(cd web && ./node_modules/.bin/playwright test -c epo.config.ts)
+.venv/bin/python epo_preview.py "$EP"
+```
+
+Open [EP3267333A1](http://127.0.0.1:18682/#EP3267333A1) or choose an edition from the EP library. Stop the preview with Ctrl+C before running the browser suite. Port 8000 and the normal cache stay separate. Records are rebuilt when the preview restarts.
+
+Use EP4678927B1 for mathematics, EP4848635A1 for tables, EP0066899B1 for historical claims and EP3820579A1 for a bibliography-only record. English source text only. No live downloads, WO substitution, machine translation, verified pinpoint citations or automatic reports. Drawing images are independent of PDF page numbers.

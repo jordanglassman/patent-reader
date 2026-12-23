@@ -83,6 +83,8 @@ export function formats(
       parent = parent.parentElement
     }
   }
+  for (const img of box.querySelectorAll('img[alt="Abstract drawing"]'))
+    img.replaceWith('[Abstract drawing omitted]')
   const missingStructure = !!box.querySelector('.missingStructure')
   if (wholeDocument) {
     for (const gap of box.querySelectorAll('.missingStructure'))

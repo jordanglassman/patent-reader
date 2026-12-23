@@ -62,6 +62,7 @@ function expression(n: Block, align = 'center'): ReactNode {
     props.mathvariant = a.mathvariant
     if (a.mathvariant === 'bold') props.style = { fontWeight: 'bold' }
   }
+  if (op === 'mi' && a.mathvariant === 'normal') props.mathvariant = 'normal'
   if (op === 'mo') props.stretchy = a.stretchy
   if (op === 'mtd') props.style = { textAlign: alignment }
   if (op === 'mtable') {

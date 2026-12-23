@@ -4,6 +4,8 @@ import { useContext, useEffect, useState } from 'react'
 import { Copy, ExternalLink, Share2 } from 'lucide-react'
 
 export function formattedNumber(edition: string) {
+  const european = /^EP(\d)(\d{3})(\d{3})(A[12]|B1)$/.exec(edition)
+  if (european) return 'EP ' + european.slice(1).join(' ')
   const publication = /^US(\d{4})(\d{6,7})(A\d)$/.exec(edition)
   if (publication) return 'US ' + publication[1] + '/' + publication[2] + ' ' + publication[3]
   const grant = /^US(\d{1,8})(A|B[12])$/.exec(edition)
@@ -46,7 +48,7 @@ export function EditionTools({ edition, pending }: { edition: string; pending?: 
           <Copy aria-hidden="true" />
         </button>
       </div>
-      {!privateMode && (
+      {!privateMode && !edition.startsWith('EP') && (
         <a
           title="Open this edition in Google Patents in a new tab"
           href={'https://patents.google.com/patent/' + encodeURIComponent(edition) + '/en'}

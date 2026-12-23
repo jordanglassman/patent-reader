@@ -14,7 +14,6 @@ from .cache_stats import references
 from .invitations import fingerprint
 from .resources import jobs
 from .service import Reader
-from .sources import identifier
 
 IDLE = 30 * 60
 MAX_BYTES = 192 * 1024**2
@@ -91,8 +90,9 @@ class PrivateReader(Reader):
         with jobs.job(self):
             cache = MemoryCache()
             if self.offline:
-                cache.seed(self.regular.cache, identifier(value))
-            doc = Reader(cache, self.fetch, self.offline).open(value, mode, before_fetch=before_fetch)
+                doc = self.regular.private_snapshot(cache, value, mode)
+            else:
+                doc = Reader(cache, self.fetch).open(value, mode, before_fetch=before_fetch)
             self.cache = cache
             for ref in [doc.get(k) for k in ('text', 'pdf', 'preview')] + doc.get('drawings', {}).get('sheets', []):
                 if ref:

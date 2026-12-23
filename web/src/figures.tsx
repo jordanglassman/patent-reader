@@ -28,7 +28,7 @@ export function useCover(doc: Manifest) {
   useEffect(() => {
     const pdf = doc.pdf,
       sheets = doc.drawings?.sheets
-    if (!pdf || !sheets?.length) {
+    if (doc.edition.startsWith('EP') || !pdf || !sheets?.length) {
       setCover(null)
       return
     }
@@ -176,6 +176,7 @@ export function useFigures(doc?: Manifest) {
           automatic: !known.length && !!fig,
           number: fig || String(ordinal),
           title: fig ? prefix + fig : 'Sheet ' + ordinal,
+          standalone: doc?.edition.startsWith('EP'),
           page: s.page,
           box:
             exact && names.length > 1
@@ -183,7 +184,7 @@ export function useFigures(doc?: Manifest) {
               : null,
         }))
       }),
-    [sheets, found, reviewed, personal],
+    [sheets, found, reviewed, personal, doc?.edition],
   )
   const links = useMemo(() => {
     const targets = new Map<string, (typeof entries)[number] | null>()
@@ -215,7 +216,7 @@ export function FigureJump({ name, children }: { name: string; children: ReactNo
             role: 'link',
             tabIndex: 0,
             className: 'figureJump',
-            title: 'Show ' + item.title + ' on PDF page ' + item.page,
+            title: 'Show ' + item.title + (item.standalone ? ' on drawing sheet ' : ' on PDF page ') + item.page,
             onClick: (e: React.MouseEvent) => {
               if (!e.detail || window.getSelection()?.isCollapsed) context.jump(item)
             },
