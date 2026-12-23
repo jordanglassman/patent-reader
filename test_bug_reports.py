@@ -133,17 +133,64 @@ def test_local_sender_requires_opt_in_and_loopback(tmp_path, monkeypatch):
     assert c.post(automatic, headers=headers, json=data | {'recipient': 'other'}).status_code == 422
     assert c.post(automatic, headers=headers, json={'diagnostics': 'X'*17000}).status_code == 413
     assert c.post(automatic, json=data).status_code == 403
-    for _ in range(20):
-        response = c.post(automatic, headers=headers, json=data)
+    assert c.get('/v1/library').json()['automaticReports']
+    pause = folder / 'disable-automatic-reports'
+    pause.touch()
+    assert c.get(PATH).json() == {'enabled': True, 'automatic': False}
+    assert 'automaticReports' not in c.get('/v1/library').json()
+    assert c.post(automatic, headers=headers, json=data).status_code == 403
+    pause.unlink()
+    for i in range(20):
+        payload = {'diagnostics': data['diagnostics'] + f'\nCache revision: {i}'}
+        response = c.post(automatic, headers=headers, json=payload)
         assert response.status_code == 204
     assert c.post(automatic, headers=headers, json=data).status_code == 429
     sent = smtp.return_value.__enter__.return_value.send_message.call_args.args[0]
     assert 'Automatic' in str(sent['Subject'])
     assert response.headers['X-Report-Reference'] in sent.get_content()
     assert data['diagnostics'] in sent.get_content()
+    for instance in (c, client()):
+        duplicate = instance.post(automatic, headers=headers, json=payload)
+        assert duplicate.status_code == 200
+        assert 'X-Report-Reference' not in duplicate.headers
     assert smtp.call_count == 25
     secret.chmod(0o644)
     assert not client().get(PATH).json()['enabled']
     secret.chmod(0o600)
     monkeypatch.setenv('PATENT_READER_OFFLINE', '1')
     assert not client().get(PATH).json()['enabled']
+
+
+def test_automatic_reservation_expiry_and_failure(tmp_path, monkeypatch):
+    from patent_reader import bug_reports
+    from patent_reader.traffic import Window
+
+    clock = MagicMock()
+    clock.time.return_value = 10
+    monkeypatch.setattr(bug_reports, 'time', clock)
+    path = tmp_path / 'receipts.db'
+    mail = MagicMock()
+    report = bug_reports.DiagnosticReport(diagnostics=(
+        'Cited References bug report — US1A\nStage: Reader link\n'
+        'Server: online · Reader API v1\nReproduce: Open the link.'))
+    limit = Window(3600, 20)
+
+    def send():
+        return bug_reports.send_once(mail, report, path, limit)
+
+    mail.send.side_effect = OSError()
+    with pytest.raises(OSError):
+        send()
+
+    def concurrent(_):
+        assert send() is None
+        return 'success'
+
+    mail.send.side_effect = concurrent
+    assert send() == 'success'
+    clock.time.return_value += 86399
+    assert send() is None
+    clock.time.return_value += 1
+    assert send() == 'success'
+    assert mail.send.call_count == 3
+    assert b'US1A' not in path.read_bytes()

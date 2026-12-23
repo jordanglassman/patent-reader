@@ -1,4 +1,8 @@
 """Manual reports and local reader diagnostics. The browser cannot choose mail headers or recipients."""
+from contextlib import closing
+from hashlib import sha256
+import sqlite3
+import time
 from email.message import EmailMessage
 import json
 import os
@@ -8,6 +12,8 @@ import secrets
 import smtplib
 import ssl
 from typing import Literal
+
+from .traffic import Window
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
@@ -86,3 +92,29 @@ class Mailbox(BaseModel):
             smtp.login(self.username, self.password.get_secret_value())
             smtp.send_message(message)
         return reference
+
+
+def automatic_enabled() -> bool:
+    return not (Path.home() / '.config' / 'citedref' / 'disable-automatic-reports').exists()
+
+
+def send_once(mail: Mailbox, report: DiagnosticReport, path: Path, limit: Window) -> str | None:
+    """Reserve before SMTP so concurrent tabs and restarts cannot repeat an email."""
+    # Ignore opening mode (open/retry/cached) for otherwise identical issues.
+    identity = '\n'.join(line for line in report.diagnostics.splitlines()
+                         if not line.startswith('Reproduce: '))
+    key = sha256(identity.encode()).digest()
+    with closing(sqlite3.connect(path)) as db:
+        with db:
+            db.execute('CREATE TABLE IF NOT EXISTS receipts (digest BLOB PRIMARY KEY, expires INTEGER)')
+            now = int(time.time())
+            db.execute('DELETE FROM receipts WHERE expires <= ?', (now,))
+            if not db.execute('INSERT OR IGNORE INTO receipts VALUES (?, ?)', (key, now + 86400)).rowcount:
+                return None
+            limit.take()
+        try:
+            return mail.send(report)
+        except Exception:
+            with db:
+                db.execute('DELETE FROM receipts WHERE digest = ?', (key,))
+            raise

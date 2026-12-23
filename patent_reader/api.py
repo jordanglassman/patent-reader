@@ -34,7 +34,7 @@ from .pdf_pages import render_page
 from .contract import Manifest, Metadata
 from .resources import Busy, jobs
 from .traffic import Limited, Window
-from .bug_reports import DiagnosticReport, Mailbox, Report
+from .bug_reports import DiagnosticReport, Mailbox, Report, automatic_enabled, send_once
 from .service import Reader, Unresolved, early_pdf, early_text
 from .sources import UnsupportedJurisdiction
 
@@ -239,12 +239,15 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         return response
 
     @app.get('/v1/library')
-    def library() -> dict:
+    def library(request: Request) -> dict:
         if access:
             with access.connection() as db:
                 unrestricted = access.policy(db)['level'] == 0
             return dict(offline=reader.offline, editions=[], privateLibrary=True, unrestricted=unrestricted)
-        return dict(offline=reader.offline, editions=reader.cache.editions())
+        result = dict(offline=reader.offline, editions=reader.cache.editions())
+        if local_reader and mail_available(request) and automatic_enabled():
+            result['automaticReports'] = True
+        return result
 
     def owner(request: Request) -> str:
         return fingerprint(request.cookies.get(VISITOR, '')) if access else ''
@@ -261,7 +264,7 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
     @app.get('/v1/bug-reports')
     def report_status(request: Request) -> dict:
         if local_reader and mail_available(request):
-            return {'enabled': True, 'automatic': True}
+            return {'enabled': True, 'automatic': automatic_enabled()}
         return {'enabled': mail_available(request)}
 
     @app.post('/v1/bug-reports/automatic')
@@ -270,7 +273,7 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         if mail is None or not mail_available(request):
             return Response(status_code=503)
         automatic = request.url.path.endswith('/automatic')
-        if automatic and (not local_reader or 'x-reader-session' in request.headers):
+        if automatic and (not local_reader or 'x-reader-session' in request.headers or not automatic_enabled()):
             return Response(status_code=403)
         if not access and request.headers.get('origin') != str(request.base_url).rstrip('/'):
             return Response(status_code=403)
@@ -286,15 +289,17 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         except ValueError:
             return Response(status_code=422)
         try:
-            if automatic:
-                diagnostics.take()
+            if isinstance(report, DiagnosticReport):
+                path = reader.cache.index.with_name('automatic-reports.sqlite3')
+                reference = await run_in_threadpool(send_once, mail, report, path, diagnostics)
+                if reference is None:
+                    return Response(status_code=200)
             else:
                 reports.take(owner(request) if access else 'local')
+                reference = await run_in_threadpool(mail.send, report)
         except Limited as exc:
             return Response(status_code=429, headers={'Retry-After': str(exc.seconds)})
-        try:
-            reference = await run_in_threadpool(mail.send, report)
-        except (OSError, ValueError, RuntimeError):
+        except (OSError, ValueError, RuntimeError, sqlite3.Error):
             return Response(status_code=502)
         return Response(status_code=204, headers={'X-Report-Reference': reference})
 

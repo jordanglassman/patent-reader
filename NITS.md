@@ -99,3 +99,5 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 - **Equation bars displayed Mathematica labels.** US12647040B2, PDF page 13, column 11, shows three pairs of bars around I with subscript pk in equations (1) and (2). Check the [normalization regression](test_normalization.py) and inspect both equation numbers. Unrecognized annotations must still raise a warning.
 
 - **The footer category selector can cover the whole dialog.** The global picker style makes selects transparent and absolutely positioned. Keep the report selector visible in normal flow and exercise Cancel, category selection and Send in [footer tests](web/tests/footer.spec.ts).
+
+- **Automatic diagnostic emails need visible disclosure without interrupting reading.** Link the home notice to Privacy, show the reference after acceptance and avoid sending the same issue repeatedly. See [browser checks](web/tests/automatic-reports.spec.ts) and [mail checks](test_bug_reports.py).

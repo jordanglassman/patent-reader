@@ -15,7 +15,7 @@ async function sendDiagnostics(text: string) {
   while (diagnostics.length > 12000 || encode.encode(JSON.stringify({ diagnostics })).length > 16384) {
     diagnostics = diagnostics.slice(0, Math.floor(diagnostics.length * 0.85)) + '\n[Diagnostics truncated]'
   }
-  await fetch(endpoint + '/automatic', {
+  const response = await fetch(endpoint + '/automatic', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ diagnostics }),
@@ -23,11 +23,14 @@ async function sendDiagnostics(text: string) {
     keepalive: true,
     signal: AbortSignal.timeout(30000),
   })
+  const reference = response.headers.get('X-Report-Reference')
+  if (response.status === 204 && reference && /^CR-[A-F0-9]{12}$/.test(reference)) return reference
 }
 
 function CopyReport({ text }: { text: string }) {
   const offline = useContext(Offline)
   const button = useRef<HTMLButtonElement>(null)
+  const [reference, setReference] = useState<string>()
   const attempted = useRef(false)
   useEffect(() => {
     if (privateMode || offline || attempted.current || !button.current) return
@@ -37,7 +40,7 @@ function CopyReport({ text }: { text: string }) {
       attempted.current = true
       observer.disconnect()
       // A reporting failure must never create another warning or block copying.
-      void sendDiagnostics(text).catch(() => {})
+      void sendDiagnostics(text).then(setReference).catch(() => {})
     })
     observer.observe(button.current)
     return () => observer.disconnect()
@@ -63,6 +66,7 @@ function CopyReport({ text }: { text: string }) {
   }
   return (
     <>
+      {reference && <small className="reportReceipt" role="status">✓ Report submitted · {reference}</small>}
       <button
         ref={button}
         title={state === 'copied' ? 'Copy the bug report again' : 'Copy the issue details and document identifiers'}

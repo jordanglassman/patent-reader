@@ -91,3 +91,42 @@
     display: none;
   }
 }
+.readerInfo[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(580px, 94vw);
+  text-align: left;
+}
+.infoBody {
+  overflow: auto;
+  margin-top: 14px;
+  padding-right: 6px;
+}
+.infoBody h3 {
+  font-size: 15px;
+  margin: 18px 0 4px;
+}
+.infoBody p {
+  margin: 0 0 10px;
+}
+.infoBody > :first-child {
+  margin-top: 0;
+}
+.reportDisclosure {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  font-size: 14px;
+}
+.reportDisclosure button {
+  display: inline;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 0;
+}
+.warning .reportReceipt {
+  order: 1;
+  flex-basis: 100%;
+  font-size: 12px;
+  font-weight: 400;
+}

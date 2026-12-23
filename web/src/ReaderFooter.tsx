@@ -195,76 +195,135 @@ function ReportDialog({ edition, close }: { edition?: string; close: () => void 
   )
 }
 
-export function ReaderFooter({ edition }: { edition?: string }) {
+export type InfoSection = 'About' | 'Privacy'
+
+export function ReaderInfo({ section, close }: { section: InfoSection; close: () => void }) {
   const info = useRef<HTMLDialogElement>(null)
-  const [section, setSection] = useState<'About' | 'Privacy'>('About')
+  useEffect(() => {
+    info.current?.showModal()
+  }, [])
+  return (
+    <dialog
+      ref={info}
+      className="reportDialog readerInfo"
+      aria-labelledby="infoTitle"
+      onClose={close}
+    >
+      <h2 id="infoTitle">{section === 'About' ? 'About Cited References' : 'Privacy'}</h2>
+      <div className="infoBody" tabIndex={0}>
+        {section === 'About' ? (
+          <>
+            <p>
+              Cited References is an independent patent reader designed to make reviewing and citing
+              U.S. patents and published patent applications faster and easier.
+            </p>
+            <p>
+              Read specifications and claims alongside drawings and original publication PDFs,
+              navigate by column and line or paragraph number, and copy passages with formatted
+              citations.
+            </p>
+            <h3>Sources and accuracy</h3>
+            <p>
+              Document data comes from Google Patents and the United States Patent and Trademark
+              Office (USPTO).
+            </p>
+            <p>
+              Text, formatting, drawings and citation mappings are processed automatically and may
+              contain errors or omissions. Always verify material passages and citations against the
+              original publication before relying on them.
+            </p>
+            <p>
+              Cited References is independent of, and is not affiliated with or endorsed by, Google
+              or the USPTO.
+            </p>
+          </>
+        ) : (
+          <>
+            <h3>Document retrieval</h3>
+            <p>
+              Cited References retrieves public patent documents from third-party sources, including
+              Google Patents and the USPTO. These providers may receive the publication numbers
+              requested.
+            </p>
+            <h3>Regular reading</h3>
+            <p>
+              Documents may be stored in a shared server cache to improve performance. The cache may
+              retain the date a document was last opened. Your browser may also retain document
+              URLs, display preferences, citation names and custom figure labels.
+            </p>
+            <h3>Private reading</h3>
+            <p>
+              Private mode keeps the current document in temporary memory, skips shared cache writes
+              and keeps the publication number out of the browser URL. Automatic bug reporting and
+              automatic copying of selected text are disabled.
+            </p>
+            <p>
+              Private sessions expire after 30 minutes without a document request. Private mode does
+              not prevent upstream providers from receiving document requests or disable browser
+              admission and security controls.
+            </p>
+            <h3>Automatic error reporting</h3>
+            <p>
+              When automatic reporting is enabled, the online reader emails technical diagnostics to
+              the operator of Cited References when “Copy bug report” appears. You do not need to
+              click the button. These reports help identify and correct problems.
+            </p>
+            <p>
+              Reports may include the affected publication number, software version, document
+              revision, processing details and error locations. They exclude your name, email
+              address, clipboard contents, selected passages and personal annotations.
+            </p>
+            <p>Automatic reporting is disabled in Private mode and offline.</p>
+            <h3>Reports you submit</h3>
+            <p>
+              You can send a category and description by email. Including the publication number is
+              optional and only available in regular mode. Please do not include confidential,
+              privileged or personally identifying information.
+            </p>
+            <h3>Sensitive research</h3>
+            <p>
+              Although patent publications are public, the identity of documents you are researching
+              may be confidential. Consider using Private mode when reviewing sensitive matters.
+            </p>
+          </>
+        )}
+      </div>
+      <div className="reportActions">
+        <button
+          className="reportPrimary"
+          title="Return to the reader"
+          onClick={() => info.current?.close()}
+        >
+          Close
+        </button>
+      </div>
+    </dialog>
+  )
+}
+
+export function ReaderFooter({
+  edition,
+  showInfo,
+}: {
+  edition?: string
+  showInfo: (section: InfoSection) => void
+}) {
   const [draft, setDraft] = useState<{ edition?: string }>()
   return (
     <footer className="readerFooter">
       <strong>Cited References</strong>
       <button
         title="Learn about Cited References and its sources"
-        onClick={() => {
-          setSection('About')
-          info.current?.showModal()
-        }}
+        onClick={() => showInfo('About')}
       >
         About
       </button>
       <button
         title="Read how documents and reports are handled"
-        onClick={() => {
-          setSection('Privacy')
-          info.current?.showModal()
-        }}
+        onClick={() => showInfo('Privacy')}
       >
         Privacy
       </button>
-      <dialog ref={info} className="reportDialog" aria-labelledby="infoTitle">
-        <h2 id="infoTitle">{section}</h2>
-        {section === 'About' ? (
-          <>
-            <p>
-              Cited References helps you read US patents and published applications. Compare text,
-              drawings and the published PDF side by side.
-            </p>
-            <p>
-              Sources include Google Patents and the USPTO. Formatting and citation matches can be
-              incomplete. Check the published PDF before quoting or citing a passage.
-            </p>
-          </>
-        ) : (
-          <>
-            <p>
-              Regular reading can save documents and the date they were last opened in a shared
-              cache. Your browser may remember URLs, preferences and custom labels.
-            </p>
-            <p>
-              Private mode skips shared cache writes. It does not hide online requests from source
-              providers or bypass browser admission and usage limits.
-            </p>
-            <p>
-              In the online local reader, when Copy bug report appears, the reader automatically
-              emails the diagnostic report if configured. It can include the publication number,
-              revision and error details. Private mode skips automatic reports.
-            </p>
-            <p>
-              Submitting this form shares your category and description by email,
-              plus the publication number only if you select it. Private mode omits that option.
-              Avoid confidential details. Copying a report only writes to your clipboard.
-            </p>
-          </>
-        )}
-        <div className="reportActions">
-          <button
-            className="reportPrimary"
-            title="Return to the reader"
-            onClick={() => info.current?.close()}
-          >
-            Close
-          </button>
-        </div>
-      </dialog>
       <button
         title="Describe a problem and review what to share"
         onClick={() => setDraft({ edition })}

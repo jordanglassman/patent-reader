@@ -1,4 +1,4 @@
-import { ReaderFooter } from './ReaderFooter'
+import { ReaderFooter, ReaderInfo, type InfoSection } from './ReaderFooter'
 import { Appearance } from './Appearance'
 import { ReaderLink, readerLink, linkedEdition } from './readerLink'
 import { ForgetBrowser } from './ForgetBrowser'
@@ -241,6 +241,8 @@ function App() {
   const [unrestricted, setUnrestricted] = useState(false)
   const [hosted, setHosted] = useState<boolean>()
   const [saved, setSaved] = useState<string[]>([])
+  const [info, showInfo] = useState<InfoSection>()
+  const [automatic, setAutomatic] = useState(false)
   const [offline, setOffline] = useState(true)
   const [doc, setDoc] = useState<Manifest>()
   const [tree, setTree] = useState<DocumentTree>()
@@ -415,8 +417,9 @@ function App() {
     }
     const navigate = () => location.reload()
     window.addEventListener('popstate', navigate)
-    read<{ offline: boolean; editions: string[]; privateLibrary?: boolean; unrestricted?: boolean }>('/v1/library')
-      .then(({ offline, editions, privateLibrary, unrestricted }) => {
+    read<{ automaticReports?: boolean; offline: boolean; editions: string[]; privateLibrary?: boolean; unrestricted?: boolean }>('/v1/library')
+      .then(({ offline, editions, privateLibrary, unrestricted, automaticReports }) => {
+        setAutomatic(!offline && automaticReports === true)
         setHosted(!!privateLibrary)
         setUnrestricted(unrestricted === true)
         if (!privateLibrary) setSaved(editions)
@@ -578,13 +581,21 @@ function App() {
                     {' '}Use Private to skip shared cache writes.
                   </p>
                 )}
+                {automatic && (
+                  <p className="reportDisclosure">
+                    Technical errors may be reported automatically, including the affected publication number.
+                    Use <strong>Private mode</strong> to disable automatic reporting.{' '}
+                    <button title="Read about automatic reports and Private mode" onClick={() => showInfo('Privacy')}>Learn more</button>
+                  </p>
+                )}
                 <ClearPersonalizations />
               </>
             )}
           </div>
         )
       )}
-      <ReaderFooter edition={privateMode || busy || error || early ? undefined : doc?.edition} />
+      {info && <ReaderInfo section={info} close={() => showInfo(undefined)} />}
+      <ReaderFooter showInfo={showInfo} edition={privateMode || busy || error || early ? undefined : doc?.edition} />
     </Offline.Provider>
   )
 }

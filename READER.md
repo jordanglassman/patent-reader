@@ -103,7 +103,7 @@ The regression suite simulates a canvas failure on the 26-page sample. When US87
 
 Use **Submit a bug report** in the footer to describe a problem even when no warning appears. Choose a category and review the description before sending. The current publication number is optional in regular mode. Keep confidential information out of the description. When email is unavailable, **Copy report** copies the draft locally. Cancel discards it.
 
-On the configured online local reader, a visible **Copy bug report** button triggers one background email containing the report described below. Dismissing a warning and encountering it again can send another email. Private and offline sessions skip automatic reporting. Delivery failures leave the copy button usable.
+On the configured online local reader, the home screen explains automatic reporting. Choose **Learn more** or **Privacy** for details. A visible **Copy bug report** button triggers a background submission of the diagnostics described below. A small **Report submitted** line shows the email reference after acceptance. Identical issues on the same revision are suppressed for 24 hours, including across restarts. Private and offline sessions skip automatic reporting. Delivery failures leave the copy button usable.
 
 Click **Copy bug report** next to a warning or error, then paste it where you want to report the issue. The button shows **Copied** on success. One report covers all the warnings in that banner. If clipboard permission is blocked, the reader selects the report for manual copying. Copying only writes to your clipboard.
 

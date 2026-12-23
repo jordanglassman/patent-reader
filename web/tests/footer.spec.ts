@@ -15,7 +15,10 @@ test('footer information and email fallback on a narrow screen', async ({ page }
   const footer = page.getByRole('contentinfo')
   for (const name of ['About', 'Privacy']) {
     await footer.getByRole('button', { name }).click()
-    await expect(page.getByRole('dialog', { name })).toBeVisible()
+    const dialog = page.getByRole('dialog', { name })
+    await expect(dialog).toBeInViewport({ ratio: 1 })
+    await expect(dialog).toContainText(name === 'About' ? 'Sources and accuracy' : 'Sensitive research')
+    await expect(dialog.getByRole('button', { name: 'Close' })).toBeInViewport()
     await page.keyboard.press('Escape')
   }
   await footer.getByRole('button', { name: 'Submit a bug report' }).click()
