@@ -1,6 +1,8 @@
 """Explicit reader reports only. The browser cannot choose mail headers or recipients."""
 from email.message import EmailMessage
+import json
 import os
+import stat
 from pathlib import Path
 import smtplib
 import ssl
@@ -34,6 +36,31 @@ class Mailbox(BaseModel):
             return cls.model_validate_json((Path(directory) / 'report-mail').read_bytes())
         except (OSError, ValueError):
             # Never surface validation details containing credentials.
+            return None
+
+    @classmethod
+    def local(cls) -> 'Mailbox | None':
+        directory = Path.home() / '.config' / 'citedref'
+
+        def read_private(name: str, fields: set[str]) -> dict:
+            with os.fdopen(os.open(directory / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as f:
+                info = os.fstat(f.fileno())
+                if (info.st_uid != os.getuid() or info.st_mode != stat.S_IFREG | 0o600
+                        or info.st_size > 4096):
+                    raise ValueError
+                data = json.loads(f.read(4097))
+                if not isinstance(data, dict) or data.keys() != fields:
+                    raise ValueError
+                return data
+
+        try:
+            info = directory.lstat()
+            if info.st_uid != os.getuid() or info.st_mode != stat.S_IFDIR | 0o700:
+                return None
+            addresses = read_private('local-report.json', {'sender', 'recipient'})
+            credentials = read_private('ses.json', {'username', 'password'})
+            return cls(host='email-smtp.us-east-2.amazonaws.com', **addresses, **credentials)
+        except (OSError, ValueError, AttributeError):
             return None
 
     def send(self, report: Report) -> None:

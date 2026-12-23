@@ -77,3 +77,43 @@ def test_disabled_without_mail_settings_or_online_admission(setup, tmp_path):
     assert not client.get(PATH).json()['enabled']
     assert client.post(PATH, json=REPORT).status_code == 503
     smtp.assert_not_called()
+
+
+def test_local_sender_requires_opt_in_and_loopback(tmp_path, monkeypatch):
+    monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.setenv('PATENT_READER_CACHE', str(tmp_path / 'cache'))
+    monkeypatch.setenv('PATENT_READER_OFFLINE', '0')
+    smtp = MagicMock()
+    monkeypatch.setattr(smtplib, 'SMTP_SSL', smtp)
+    folder = tmp_path / '.config' / 'citedref'
+    folder.mkdir(mode=0o700, parents=True)
+    origin = 'http://127.0.0.1:8000'
+
+    def client(url=origin, peer='127.0.0.1'):
+        return TestClient(create_app(), base_url=url, client=(peer, 50000))
+
+    def write(name, keys):
+        path = folder / name
+        path.write_text(json.dumps({k: CONFIG[k] for k in keys}))
+        path.chmod(0o600)
+        return path
+
+    secret = write('ses.json', ['username', 'password'])
+    assert not client().get(PATH).json()['enabled']
+    write('local-report.json', ['sender', 'recipient'])
+    assert not client('http://127.0.0.1:8153').get(PATH).json()['enabled']
+    assert client(peer='192.0.2.1').post(PATH, json=REPORT).status_code == 503
+    c = client()
+    assert c.get(PATH).json() == {'enabled': True}
+    assert c.post(PATH, json=REPORT).status_code == 403
+    assert c.post(PATH, headers={'Origin': ORIGIN}, json=REPORT).status_code == 403
+    smtp.assert_not_called()
+    for _ in range(5):
+        assert c.post(PATH, headers={'Origin': origin}, json=REPORT).status_code == 204
+    assert c.post(PATH, headers={'Origin': origin}, json=REPORT).status_code == 429
+    assert smtp.call_count == 5
+    secret.chmod(0o644)
+    assert not client().get(PATH).json()['enabled']
+    secret.chmod(0o600)
+    monkeypatch.setenv('PATENT_READER_OFFLINE', '1')
+    assert not client().get(PATH).json()['enabled']

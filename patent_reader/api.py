@@ -154,6 +154,7 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
     if access is None and any(name in os.environ for name in (
             'PATENT_READER_ACCESS_DB', 'PATENT_READER_ORIGIN')):
         raise RuntimeError('Hosted settings require patent_reader.api:create_hosted_app')
+    local_reader = reader is None and access is None and local_host is None
     if reader is None:
         root = Path(os.environ.get('PATENT_READER_CACHE', 'runs/cache'))
         reader = Reader(Cache(root), offline=os.environ.get('PATENT_READER_OFFLINE') == '1')
@@ -168,6 +169,8 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
             raise RuntimeError('Personal fallback cannot serve hosted requests')
     sessions = Sessions(reader)
     mail = Mailbox.configured() if access and not reader.offline else None
+    if local_reader and not reader.offline:
+        mail = Mailbox.local()
     reports = Window(3600, 30, 5)
 
     @asynccontextmanager
@@ -245,14 +248,25 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
     def owner(request: Request) -> str:
         return fingerprint(request.cookies.get(VISITOR, '')) if access else ''
 
+    def mail_available(request: Request) -> bool:
+        if mail is None:
+            return False
+        if access:
+            return True
+        return (tuple(request.scope.get('server') or ()) == ('127.0.0.1', 8000)
+                and request.client is not None and request.client.host == '127.0.0.1'
+                and request.headers.get('host') in ('127.0.0.1:8000', 'localhost:8000'))
+
     @app.get('/v1/bug-reports')
-    def report_status() -> dict:
-        return {'enabled': mail is not None}
+    def report_status(request: Request) -> dict:
+        return {'enabled': mail_available(request)}
 
     @app.post('/v1/bug-reports')
     async def submit_report(request: Request) -> Response:
-        if mail is None:
+        if mail is None or not mail_available(request):
             return Response(status_code=503)
+        if not access and request.headers.get('origin') != str(request.base_url).rstrip('/'):
+            return Response(status_code=403)
         if request.headers.get('content-type', '').split(';')[0] != 'application/json':
             return Response(status_code=415)
         body = bytearray()
@@ -264,7 +278,10 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
             report = Report.model_validate_json(body)
         except ValueError:
             return Response(status_code=422)
-        reports.take(owner(request))
+        try:
+            reports.take(owner(request) if access else 'local')
+        except Limited as exc:
+            return Response(status_code=429, headers={'Retry-After': str(exc.seconds)})
         try:
             await run_in_threadpool(mail.send, report)
         except (OSError, ValueError, RuntimeError):
