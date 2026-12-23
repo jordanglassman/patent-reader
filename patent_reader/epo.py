@@ -11,10 +11,10 @@ VERSION = 'epo-1'
 TAGS = {**KINDS, **dict.fromkeys(('patcit', 'nplcit', 'text', 'title', 'formula-text'), 'group')}
 
 
-def parse(raw: bytes, edition: str, published: str) -> etree._Element:
+def parse(raw: bytes, edition: str, published: str | None) -> etree._Element:
     if not raw or len(raw) > MAX_BYTES or b'<!ENTITY' in raw or b'\x00' in raw:
         raise ValueError('Unsafe or empty EPO XML')
-    parser = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False,
+    parser = etree.XMLParser(encoding='UTF-8', resolve_entities=False, no_network=True, load_dtd=False,
                              remove_comments=True, remove_pis=True)
     try:
         root = etree.fromstring(raw, parser)
@@ -22,6 +22,10 @@ def parse(raw: bytes, edition: str, published: str) -> etree._Element:
         raise ValueError('Malformed EPO XML') from exc
     if not re.fullmatch(r'EP[0-9]{7}(?:A[12]|B1)', edition):
         raise ValueError('Unsupported edition')
+    if published is None:
+        published = root.get('date-publ', '')
+        if not re.fullmatch('[0-9]{8}', published):
+            raise ValueError('Invalid publication date')
     stamp = date.fromisoformat(published).strftime('%Y%m%d')
     fields = {'country': 'EP', 'doc-number': edition[2:9], 'kind': edition[9:], 'date-publ': stamp}
     if root.tag != 'ep-patent-document' or any(root.get(k) != v for k, v in fields.items()):
@@ -35,7 +39,8 @@ def parse(raw: bytes, edition: str, published: str) -> etree._Element:
 
 
 def metadata(root: etree._Element, published: str) -> dict:
-    titles = root.xpath('./SDOBI//B540/B541[text()="en"]/following-sibling::*[1][self::B542]')
+    language = root.get('lang', 'en')
+    titles = root.xpath('./SDOBI//B540/B541[text()=$lang]/following-sibling::*[1][self::B542]', lang=language)
     filing = root.findtext('.//B220/date')
     wo = root.findtext('.//B871/dnum/pnum')
     return dict(title=''.join(titles[0].itertext()).strip() if len(titles) == 1 else None,
@@ -50,8 +55,9 @@ def metadata(root: etree._Element, published: str) -> dict:
 def normalize(root: etree._Element, edition: str, digest: str, labels: int,
               reviewed_split: bool = False, illustrations: dict[str, str] | None = None) -> Document:
     doc = Document(edition, digest, f'{VERSION}:{edition}:{digest}:{labels}')
+    language = root.get('lang', 'en')
     for name in SECTIONS:
-        parts = root.findall(name + '[@lang="en"]')
+        parts = [node for node in root.findall(name) if node.get('lang') == language]
         if not parts and name == 'abstract' and edition.endswith('B1'):
             continue
         if len(parts) != 1 or any(parts[0].find('.//' + tag) is not None for tag in SECTIONS):

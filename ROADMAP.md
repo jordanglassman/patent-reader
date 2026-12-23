@@ -112,7 +112,8 @@ Documentation review precedes engineering. Each milestone ends with reproducible
 
 ### International coverage
 - [x] Phase B · [Offline EPO preview](LOCAL_API.md#offline-european-preview). Verify 15 editions, 12 full English records, 135 claims, 973 paragraph labels and 80 drawings. Exercise private mode, Copy All, numeral highlighting and failed input handling.
-- [ ] Expand source and language validation before enabling live EP retrieval. Verify printed coordinates separately. Confirm WO kind codes and document availability before enabling family navigation.
+- [x] [Live local EPO retrieval](LOCAL_API.md#live-european-reader) with persistent caching, concurrent open checks, private isolation and shared request and byte limits.
+- [ ] Validate German and French publications live before broadening coverage. Verify printed coordinates separately. Confirm WO kind codes and document availability before enabling family navigation.
 
 - [x] Distinguish recognizable foreign identifiers from malformed US input. Verify CN109797436B with Google Patents search parameters and no external retrieval.
 - [ ] Evaluate non-US retrieval and document formats separately before enabling international editions.

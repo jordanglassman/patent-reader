@@ -110,3 +110,7 @@ Reuse one extraction for drawings and printed paragraph checks when the same ver
 ### Phase B · Offline European preview
 
 An opt-in loopback reader accepts saved EP A1, A2 and B1 publications and corresponding Google Patents document URLs. Resolve only unambiguous saved editions. Preserve leading zeros, source language and kind. Show EPO bibliography, English structured sections, ordered drawings and the matching PDF independently. Show related WO numbers as references without opening another edition. Clearly distinguish bibliography-only records from complete documents. Restrict printed paragraph labels to corroborated editions. Disable unverified citation tools. Keep the ordinary US service and all external retrieval outside this preview.
+
+### Live European publications · Local only
+
+The opt-in loopback service accepts exact EP A1, A2 and B1 identifiers, including formatted numbers and Google Patents publication links. Require a kind code even when one local edition exists. Only use anonymous EPO requests. Retain publication-language XML text, drawing order, source digests and publication dates. Withhold conflicting assets and keep explicit uncertainty on partial publications. Reuse intact local editions across restarts without contacting the EPO. Coordinate concurrent misses and keep prior usable revisions on failed updates. Private opens retrieve fresh data in memory and share only transfer accounting with regular opens.

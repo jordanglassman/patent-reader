@@ -161,6 +161,8 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         root = Path(os.environ.get('PATENT_READER_CACHE', 'runs/cache'))
         reader = Reader(Cache(root), offline=os.environ.get('PATENT_READER_OFFLINE') == '1')
 
+    if access is not None and reader.ep_preview:
+        raise RuntimeError('European preview is local only')
     if access is not None:
         from .odp_reader import PilotReader
         if isinstance(reader, PilotReader):

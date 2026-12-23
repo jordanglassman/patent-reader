@@ -294,11 +294,11 @@ function App() {
   const previousRandom = useRef('')
   const candidates = useMemo(() => {
     if (hosted) return testEditions.filter((id) => id !== doc?.edition)
-    if (offline) return saved.filter((id) => id !== doc?.edition)
+    if (offline || european) return saved.filter((id) => id !== doc?.edition)
     const cached = new Set(saved)
     const fresh = testEditions.filter((id) => !cached.has(id))
     return fresh.length ? fresh : testEditions.filter((id) => id !== doc?.edition)
-  }, [hosted, offline, saved, doc?.edition])
+  }, [hosted, offline, european, saved, doc?.edition])
   function openRandom() {
     if (busy || !candidates.length) return
     const choices =
@@ -375,7 +375,7 @@ function App() {
             'Submit the requested identifier using POST /v1/documents with mode ' + mode + '.',
           messages: [
             european && e instanceof RequestFailure && e.status === 404
-              ? 'This publication is outside the saved EPO collection.'
+              ? offline ? 'This publication is outside the saved EPO collection.' : 'This EP edition was unavailable. Check the number and kind code.'
               : e instanceof RequestFailure
               ? e.message
               : 'The reader could not open this document. Check that the local server is running.',
@@ -481,7 +481,7 @@ function App() {
         >
           <input
             aria-label="Patent number or URL"
-            title={european ? 'Enter a saved European publication number or its Google Patents URL' : 'Enter a US patent number, publication number or Google Patents URL'}
+            title={european ? offline ? 'Enter a saved European publication number or its Google Patents URL' : 'Enter an EP publication number with kind A1, A2 or B1, or its Google Patents URL' : 'Enter a US patent number, publication number or Google Patents URL'}
             autoComplete="off"
             spellCheck={false}
             disabled={!available}
@@ -499,7 +499,7 @@ function App() {
               className="randomOpen"
               aria-label="Random"
               title={
-                offline
+                offline || european
                   ? 'Open another random saved document'
                   : 'Open a random US grant or published application (50/50). Applications favor the newest sample.'
               }
@@ -559,7 +559,7 @@ function App() {
       )}
       {error && <IssueBanner issue={error} retry={retryOpen && !busy ? () => open(retryOpen.identifier, retryOpen.mode) : undefined} dismiss={() => setError(undefined)} />}
       {!early && warning && doc && (
-        <IssueBanner issue={warning} retry={!busy && !european ? () => open(doc.edition, 'retry') : undefined} />
+        <IssueBanner issue={warning} retry={!busy && (!european || !offline) ? () => open(doc.edition, 'retry') : undefined} />
       )}
       {early || doc ? (
         <OpenFamily.Provider value={busy ? null : id => void open(id)}>
@@ -579,6 +579,7 @@ function App() {
                   <p>
                     {offline
                       ? european ? 'Offline · Enter a saved EP edition.' : 'Offline · Enter a cached US edition to read it without updating cache usage.'
+                      : european ? 'Private · The EPO receives the requested number. Only aggregate transfer usage is saved.'
                       : 'Online · Google Patents and the USPTO receive retrieval requests.'}
                   </p>
                   <p>
@@ -595,7 +596,9 @@ function App() {
                   ? european ? <>European publications · Offline preview
                     <p>Select a saved record from the EP library above. Some records contain only bibliographic details.</p>
                   </> : 'Enter a cached US edition. Online retrieval is disabled.'
-                  : 'Enter a US grant number, publication number or Google Patents URL above.'}
+                  : european ? <>European publications · Live EPO retrieval
+                    <p>Include A1, A2 or B1. The European Patent Office receives uncached publication numbers. Regular opens save documents locally.</p>
+                  </> : 'Enter a US grant number, publication number or Google Patents URL above.'}
                 <p>The reader keeps no personal reading history. Your browser may remember document URLs, citation names and figure labels.</p>
                 {hosted && (
                   <p>
@@ -617,7 +620,7 @@ function App() {
           </div>
         )
       )}
-      {info && <ReaderInfo section={info} close={() => showInfo(undefined)} />}
+      {info && <ReaderInfo european={european} offline={offline} section={info} close={() => showInfo(undefined)} />}
       <ReaderFooter showInfo={showInfo} edition={privateMode || busy || error || early ? undefined : doc?.edition} />
     </Offline.Provider>
   )

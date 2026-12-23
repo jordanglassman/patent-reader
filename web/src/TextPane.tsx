@@ -13,7 +13,7 @@ import type { Index } from './folio/reader'
 import { useMouseCopy } from './useMouseCopy'
 import { contentRange, formats, selectRange, writeFormats } from './clipboard'
 import { Reuse, ReuseContext } from './Reuse'
-import { IssueBanner } from './IssueBanner'
+import { IssueBanner, Offline } from './IssueBanner'
 import type { Issue } from './issues'
 import { renderMath } from './math'
 import { useAnchor } from './anchor'
@@ -491,9 +491,11 @@ export function TextPane({
   }
   const [familyOpen, setFamilyOpen] = useState(false)
   const related = useMemo(
-    () => relatedApplications(tree?.sections.find((s) => s.kind === 'description')),
+    () => tree?.edition.startsWith('EP') ? [] : relatedApplications(tree?.sections.find((s) => s.kind === 'description')),
     [tree],
   )
+  const offline = useContext(Offline)
+  const language = ({ en: 'English', de: 'German', fr: 'French' })[doc?.metadata?.epo_language ?? 'en']
   const meta = early?.preview.metadata ?? doc?.metadata
   const edition = early?.tree.edition ?? doc!.edition
   return (
@@ -606,9 +608,11 @@ export function TextPane({
             <p>Offline preview · USPTO XML text · Bibliography from saved Google Patents HTML</p>
           )}
           {edition.startsWith('EP') && <>
-            <p>European Patent Office · Offline preview{tree ? ' · English text · Printed citations unavailable' : ' · Bibliographic record only · No saved text, drawings or PDF'}</p>
+            <p>European Patent Office · {offline ? 'Offline preview' : 'Local reader'}
+              {tree ? ' · ' + language + ' text · Printed citations unavailable'
+                : meta?.epo_bibliography_only || (offline && !doc?.text) ? ' · Bibliographic record only · No saved text, drawings or PDF' : ' · Structured text unavailable'}</p>
             {doc?.status.drawings === 'confirmed_absent' && <p>No drawing sheets in this edition.</p>}
-            {meta?.related_wo && <p>Related international publication · <strong>{meta.related_wo}</strong> · Not available offline</p>}
+            {meta?.related_wo && <p>Related international publication · <strong>{meta.related_wo}</strong> · {offline ? 'Not available offline' : 'WO retrieval unavailable'}</p>}
           </>}
           {meta && <Bibliography meta={meta} />}
           {(related.length > 0 || doc?.html || early) && (

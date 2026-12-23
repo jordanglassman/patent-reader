@@ -62,7 +62,8 @@ function indexLabels(nodes: Block[], labels: Map<string, string>) {
 }
 
 export function documentIssue(doc: Manifest, tree?: DocumentTree): Issue | undefined {
-  if (doc.edition.startsWith('EP') && !doc.text && !doc.pdf && doc.metadata)
+  if (doc.edition.startsWith('EP') && !doc.text && !doc.pdf && doc.metadata &&
+    (!doc.metadata.epo_language || doc.metadata.epo_bibliography_only) && !Object.keys(doc.errors).length)
     return undefined  // The reader identifies bibliographic records inline.
   const messages = new Set<string>()
   const details: string[] = []
@@ -191,6 +192,7 @@ export function documentIssue(doc: Manifest, tree?: DocumentTree): Issue | undef
   }
   const pdfErrors: Record<string, string> = {
     ConflictingEdition: `The reader couldn’t match the number and date on the PDF cover to ${doc.edition}. The PDF and drawings are hidden to avoid showing the wrong document.`,
+    unverified_ep: 'The EPO PDF cover could not be matched to this edition and date. PDF and drawings are withheld.',
     InvalidPdf: 'The downloaded file is not a complete PDF.',
     UnrecognizedHeader:
       'The patent number could not be verified in the expected first-page location.',

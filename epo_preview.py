@@ -41,13 +41,17 @@ def checked(path: Path, expected: str) -> bytes:
     return data
 
 
-def unpack(data: bytes, expected: dict) -> dict[str, bytes]:
+def unpack(data: bytes, expected: dict | None = None) -> dict[str, bytes]:
+    if not data.startswith(b'PK\x03\x04') or len(data) > LIMIT:
+        raise ValueError('Invalid EPO archive')
     with ZipFile(BytesIO(data)) as archive:
         members = archive.infolist()
         if len(members) > 256 or sum(m.file_size for m in members) > LIMIT:
             raise ValueError('Excessive EPO archive')
         files: dict[str, bytes] = {}
         for m in members:
+            if m.flag_bits & 1 or m.compress_type not in (0, 8):
+                raise ValueError('Unsupported archive encoding')
             if m.filename in ('TOC.xml', 'disclaimer.txt'):
                 continue
             if m.filename in files or not re.fullmatch(r'[a-zA-Z0-9_-]+\.(xml|pdf|tif|png)', m.filename):
@@ -55,7 +59,9 @@ def unpack(data: bytes, expected: dict) -> dict[str, bytes]:
             files[m.filename] = archive.read(m)
         for ext in ('xml', 'pdf'):
             items = [v for k, v in files.items() if k.endswith('.' + ext)]
-            if len(items) != 1 or digest(items[0]) != expected[ext]:
+            if expected is None and ext == 'pdf' and not items:
+                continue
+            if len(items) != 1 or (expected is not None and digest(items[0]) != expected[ext]):
                 raise ValueError('Mismatched EPO package')
         return files
 

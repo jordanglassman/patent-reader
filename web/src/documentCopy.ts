@@ -24,7 +24,8 @@ export function documentCopy(doc: Manifest, tree: DocumentTree) {
   const blocks = [frontMatter(doc)]
   const notes: string[] = []
   if (doc.edition.startsWith('EP')) {
-    notes.push('EPO English text only. Printed citations unavailable.')
+    const language = ({ en: 'English', de: 'German', fr: 'French' })[doc.metadata?.epo_language ?? 'en']
+    notes.push('EPO ' + language + ' text only. Printed citations unavailable.')
     if (doc.metadata?.related_wo) notes.push('Related publication ' + doc.metadata.related_wo + ' is not included.')
   }
   if (doc.status.text === 'review' || doc.text?.warnings.length || tree.diagnostics.length)

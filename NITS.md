@@ -113,3 +113,5 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 - **Plain callouts and small labels can disappear.** Check unbolded 44 and 46 in US5044980A, lettered 3a in US5279576A and both 210 and 218 in US12500000B2. Keep distinct locations separate and avoid treating figure captions and measurements as component references.
 
 - **EP drawing numbers can look like page numbers.** Show standalone drawing order separately and open the whole PDF without guessing a page. In EP0066899B1, check five claims, continuation of claim 1, and the absence of invented paragraph labels. For EP3820579A1 retain the original edition and show the related WO number as unavailable offline.
+
+- **An EP package can contain only a bibliographic record.** Check EP3820579A1 without inferring a missing PDF is a different WO edition. Keep EP3668146B1's equation warning visible. Private EP requests must not populate the saved library or bypass a cooldown.

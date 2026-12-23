@@ -210,3 +210,18 @@ export EP=/Users/jordan/sandbox/patent-reader/runs/phase-a-international-2026122
 Open [EP3267333A1](http://127.0.0.1:18682/#EP3267333A1) or choose an edition from the EP library. Stop the preview with Ctrl+C before running the browser suite. Port 8000 and the normal cache stay separate. Records are rebuilt when the preview restarts.
 
 Use EP4678927B1 for mathematics, EP4848635A1 for tables, EP0066899B1 for historical claims and EP3820579A1 for a bibliography-only record. English source text only. No live downloads, WO substitution, machine translation, verified pinpoint citations or automatic reports. Drawing images are independent of PDF page numbers.
+
+### Live European reader
+
+In the separate local checkout, build the web client and launch a single process.
+
+```sh
+(cd web && npm --offline run build)
+.venv/bin/python epo_live.py
+```
+
+Open [the local EP reader](http://127.0.0.1:18683/) and enter a complete identifier such as EP 3 774 197 B1. Regular opens use runs/library and the shared transfer ledger lives at runs/ep-traffic.sqlite3. Keep this ledger when restarting. An ordinary open reuses intact files. The cached mode never downloads. Retry or refresh requests can consume EPO allowance. Private opens always make fresh requests. Stop with Ctrl+C.
+
+For offline tests run `.venv/bin/python -m pytest -q test_epo_live.py test_epo.py` with the EP fixture directory configured as described above. The opt-in browser check `cd web && ./node_modules/.bin/playwright test -c epo-live.config.ts` starts the service itself on a free port 18683 and contacts the EPO.
+
+The seven-edition local trial used three concurrent opens per publication. Each group made one package request. Median elapsed time was 1.37 s for the group and 5 ms for a fresh reader reopening its disk cache, before browser rendering. Six records included verified PDFs and 38 drawing images in total. EP3820579A1 had only bibliography. EP3668146B1 retained a math-layout warning. Live browser checks additionally opened EP3785419B1 and a private EP2278894B1. All live samples were English. Other publication languages need independent live review.
