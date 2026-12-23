@@ -13,7 +13,7 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 
 **Hosted browser controls (R13).** Keep Forget this browser available at every level. Explain automatic registration at Level 0 and preserve personalizations on cancellation. Verify the effects in the [hosted checks](web/tests/admin.mjs).
 
-5. **Cryptic warnings make it difficult to verify a passage or report a bug.** Explain the impact, identify the affected numbers or formatting and include a one-click report for Codex (R12). Tested against US20230008565A1 and a failed lookup with a different document still visible.
+5. **Cryptic warnings make it difficult to verify a passage or report a bug.** Explain the impact, identify the affected numbers or formatting and include a one-click diagnostic report (R12). Tested against US20230008565A1 and a failed lookup with a different document still visible.
 
 6. **Shared drawing sheets make a specific figure hard to find.** Link unambiguous figure references to the drawing, fit separable figures individually and keep a whole-sheet view for verification (R7).
 

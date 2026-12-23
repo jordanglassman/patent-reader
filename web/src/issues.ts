@@ -281,7 +281,6 @@ export function report(issue: Issue, offline: boolean, privateSession = false) {
   const target = d?.edition ?? issue.requested
   return [
     'Cited References bug report' + (target ? ' — ' + target : ''),
-    'Please reproduce, diagnose and fix this issue in Cited References. Add a regression test and verify the result.',
     'Stage: ' + issue.stage,
     'Server: ' + (offline ? 'offline' : 'online') + ' · Reader API v1',
     privateSession
@@ -299,12 +298,9 @@ export function report(issue: Issue, offline: boolean, privateSession = false) {
             : []),
           ...(d.pdf ? ['PDF SHA-256: ' + d.pdf.sha256] : []),
           ...(d.preview ? ['Unverified PDF preview SHA-256: ' + d.preview.sha256] : []),
-          privateSession
-            ? 'Private mode saved no new revision. Compare source hashes before drawing conclusions.'
-            : 'Start with the saved revision. Inspect the normalized diagnostics and original cached inputs before refreshing.',
+          ...(privateSession ? ['Private mode saved no new revision.'] : []),
         ]
       : []),
     ...issue.details,
-    'Keep ODP and employer accounts out of scope. Never invent missing content or suppress a valid warning.',
   ].join('\n')
 }

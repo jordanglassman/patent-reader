@@ -272,9 +272,14 @@ test('one click copies an actionable report for the archived warning revision', 
   const old = await page.request.get(href)
   test.skip(!old.ok(), 'original revision unavailable')
   const archived = await old.json()
+  // Finish any offline cache upgrade before timing the banner interaction.
+  const response = await page.request.post('/v1/documents', {
+    data: { identifier: 'US20230008565A1', mode: 'cached' },
+  })
+  expect(response.ok()).toBeTruthy()
+  const record = await response.json()
   await page.route('**/v1/documents', async (route) => {
-    const response = await route.fetch()
-    const record = await response.json()
+    if (route.request().postDataJSON().identifier !== record.edition) return route.continue()
     record.revision = revision
     record.text = {
       ...record.text,
@@ -291,7 +296,10 @@ test('one click copies an actionable report for the archived warning revision', 
   await expect(banner).toContainText('equation formatting')
   await expect(banner).not.toContainText('text needs review')
   await banner.getByRole('button', { name: 'Copy bug report' }).click()
-  await expect(banner).toContainText('Copied for Codex')
+  await expect(banner.getByRole('button', { name: 'Copied', exact: true })).toHaveAttribute(
+    'title',
+    'Copy the bug report again',
+  )
   const copied = await page.locator('body').getAttribute('data-report')
   for (const part of [
     'US20230008565A1',
@@ -306,9 +314,10 @@ test('one click copies an actionable report for the archived warning revision', 
     'google-html-2',
     'Reproduce',
     'Expected',
-    'regression test',
+    'Cited References bug report — US20230008565A1',
   ])
     expect(copied).toContain(part)
+  expect(copied).not.toMatch(/Codex|Please reproduce|regression test|Start with the saved|Keep ODP|Never invent/i)
   expect(copied).not.toContain('Doppler frequency')
   expect(copied).not.toContain('US12500000B2')
   await page.screenshot({ path: '../runs/reader-warning.png' })
@@ -340,6 +349,7 @@ test('clipboard denial leaves a selected report for the failed lookup, without U
   )
   expect(selected).toContain('US1A')
   expect(selected).toContain('HTTP 404')
+  expect(selected).not.toMatch(/Please reproduce|regression test|Keep ODP|Never invent/i)
   expect(selected).not.toContain('US12500000B2')
   expect(selected).not.toContain('private')
 })

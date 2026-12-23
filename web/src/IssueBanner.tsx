@@ -26,9 +26,14 @@ function CopyReport({ text }: { text: string }) {
   }
   return (
     <>
-      <button title="Copy the issue details and document identifiers" className="copyReport" onClick={copy} aria-live="polite">
+      <button
+        title={state === 'copied' ? 'Copy the bug report again' : 'Copy the issue details and document identifiers'}
+        className="copyReport"
+        onClick={copy}
+        aria-live="polite"
+      >
         <Copy />
-        {state === 'copied' ? 'Copied for Codex' : 'Copy bug report'}
+        {state === 'copied' ? 'Copied' : 'Copy bug report'}
       </button>
       {state === 'manual' && (
         <label className="manualReport">

@@ -101,9 +101,9 @@ The regression suite simulates a canvas failure on the 26-page sample. When US87
 
 ## Reporting a reader problem
 
-Click **Copy bug report** next to a warning or error, then paste it into Codex in this project. One report covers all the warnings in that banner. If clipboard permission is blocked, the reader selects the report for manual copying. Copying does not send anything to Codex or to a patent provider.
+Click **Copy bug report** next to a warning or error, then paste it where you want to report the issue. The button shows **Copied** on success. One report covers all the warnings in that banner. If clipboard permission is blocked, the reader selects the report for manual copying. Copying only writes to your clipboard.
 
-The report identifies the affected document, so treat it as potentially sensitive. It includes available cache and processor identifiers, sample source locations, diagnostic counts, the attempted action and a request to reproduce, fix and test the issue. A failed lookup uses the attempted identifier instead of the document still visible. URL queries, patent prose and unrelated library entries are excluded.
+The report identifies the affected document, so treat it as potentially sensitive. It includes available cache and processor identifiers, sample source locations, diagnostic counts, the attempted action and the observed and expected behavior. A failed lookup uses the attempted identifier instead of the document still visible. URL queries, patent prose and unrelated library entries are excluded.
 
 The [US20230008565A1 regression](NORMALIZATION.md#radar-publication-regression) tests both the archived warning report and the corrected edition. The original revision is retained. The corrected reader uses the verified printed labels [0294] and [0295] only for the reviewed source pair.
 
