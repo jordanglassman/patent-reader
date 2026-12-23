@@ -11,6 +11,17 @@ const categories = [
 ]
 const endpoint = '/v1/bug-reports'
 
+function retryNotice(value: string | null) {
+  const seconds = Number(value)
+  if (!Number.isSafeInteger(seconds) || seconds < 1)
+    return 'Report limit reached. Try again later. Your draft is still here.'
+  const [size, unit]: [number, string] =
+    seconds >= 3600 ? [3600, 'hour'] : seconds >= 60 ? [60, 'minute'] : [1, 'second']
+  const amount = Math.ceil(seconds / size)
+  const wait = `in ${amount} ${unit}${amount === 1 ? '' : 's'}`
+  return `Report limit reached. Try again ${wait}. Your draft is still here.`
+}
+
 function ReportDialog({ edition, close }: { edition?: string; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [category, setCategory] = useState('Other')
@@ -58,7 +69,7 @@ function ReportDialog({ edition, close }: { edition?: string; close: () => void 
       }
       setNotice(
         res.status === 429
-          ? 'Report limit reached. Please try again later.'
+          ? retryNotice(res.headers.get('Retry-After'))
           : 'Email submission could not be confirmed. Your draft is still here.',
       )
     } catch {

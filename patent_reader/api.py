@@ -34,6 +34,7 @@ from .pdf_pages import render_page
 from .contract import Manifest, Metadata
 from .resources import Busy, jobs
 from .traffic import Limited, Window
+from .mail_quota import MailQuota
 from .bug_reports import DiagnosticReport, Mailbox, Report, automatic_enabled, send_once
 from .service import Reader, Unresolved, early_pdf, early_text
 from .sources import UnsupportedJurisdiction
@@ -289,14 +290,13 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         except ValueError:
             return Response(status_code=422)
         try:
-            if isinstance(report, DiagnosticReport):
-                path = reader.cache.index.with_name('automatic-reports.sqlite3')
-                reference = await run_in_threadpool(send_once, mail, report, path, diagnostics)
-                if reference is None:
-                    return Response(status_code=200)
-            else:
-                reports.take(owner(request) if access else 'local')
-                reference = await run_in_threadpool(mail.send, report)
+            receipts = (access.path if access else reader.cache.index).with_name('automatic-reports.sqlite3')
+            quota = MailQuota.hosted(access.path.parent) if access else MailQuota.local()
+            limit = diagnostics if automatic else reports
+            reference = await run_in_threadpool(send_once, mail, report, receipts, limit, quota,
+                                                owner(request) if access else 'local')
+            if reference is None:
+                return Response(status_code=200)
         except Limited as exc:
             return Response(status_code=429, headers={'Retry-After': str(exc.seconds)})
         except (OSError, ValueError, RuntimeError, sqlite3.Error):

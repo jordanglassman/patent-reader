@@ -78,3 +78,24 @@ for (const privateTab of [false, true]) {
     await expect(dialog).toHaveCount(0)
   })
 }
+
+test('shared report limit preserves the draft and gives a retry time', async ({ page }) => {
+  let attempts = 0
+  await page.route('**/v1/bug-reports', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { enabled: true } })
+    attempts++
+    return route.fulfill({ status: 429, headers: { 'Retry-After': ['1', '121', '86400'][attempts - 1] } })
+  })
+  await page.goto('/')
+  await page.getByText('Submit a bug report').click()
+  const dialog = page.getByRole('dialog')
+  const draft = dialog.getByLabel('What went wrong?')
+  await draft.fill('Synthetic description')
+  for (const wait of ['1 second', '3 minutes', '24 hours']) {
+    await dialog.getByRole('button', { name: 'Send report' }).click()
+    await expect(dialog.getByRole('status')).toContainText('Try again in ' + wait + '.')
+    await expect(draft).toHaveValue('Synthetic description')
+    await expect(dialog.getByText(/submitted|Reference number/)).toHaveCount(0)
+  }
+  expect(attempts).toBe(3)
+})

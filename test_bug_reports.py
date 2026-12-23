@@ -11,12 +11,20 @@ from patent_reader.api import create_app
 from patent_reader.cache import Cache
 from patent_reader.invitations import Invitations
 from patent_reader.service import Reader
+from patent_reader.mail_quota import MailQuota
 
 ORIGIN = 'https://reader.example'
 PATH = '/v1/bug-reports'
 REPORT = {'category': 'Other', 'description': 'Line one\nBcc: unrelated@example.invalid'}
 CONFIG = dict(host='smtp.example.invalid', sender='reports@example.invalid',
               recipient='inbox@example.invalid', username='test', password='synthetic')
+
+
+@pytest.fixture
+def spaced(monkeypatch):
+    # Space deliveries for tests of the separate hourly and browser limits.
+    from itertools import count
+    monkeypatch.setattr('patent_reader.mail_quota.time', count(1000, 2).__next__)
 
 
 @pytest.fixture
@@ -37,7 +45,7 @@ def admitted(reader, store):
     return client
 
 
-def test_email_envelope_and_limits(setup):
+def test_email_envelope_and_limits(setup, spaced):
     reader, store, smtp = setup
     client = admitted(reader, store)
     assert client.get(PATH).json() == {'enabled': True}
@@ -92,7 +100,7 @@ def test_disabled_without_mail_settings_or_online_admission(setup, tmp_path):
     smtp.assert_not_called()
 
 
-def test_local_sender_requires_opt_in_and_loopback(tmp_path, monkeypatch):
+def test_local_sender_requires_opt_in_and_loopback(tmp_path, monkeypatch, spaced):
     monkeypatch.setenv('HOME', str(tmp_path))
     monkeypatch.setenv('PATENT_READER_CACHE', str(tmp_path / 'cache'))
     monkeypatch.setenv('PATENT_READER_OFFLINE', '0')
@@ -168,6 +176,7 @@ def test_automatic_reservation_expiry_and_failure(tmp_path, monkeypatch):
     clock = MagicMock()
     clock.time.return_value = 10
     monkeypatch.setattr(bug_reports, 'time', clock)
+    monkeypatch.setattr('patent_reader.mail_quota.time', clock.time)
     path = tmp_path / 'receipts.db'
     mail = MagicMock()
     report = bug_reports.DiagnosticReport(diagnostics=(
@@ -176,7 +185,7 @@ def test_automatic_reservation_expiry_and_failure(tmp_path, monkeypatch):
     limit = Window(3600, 20)
 
     def send():
-        return bug_reports.send_once(mail, report, path, limit)
+        return bug_reports.send_once(mail, report, path, limit, MailQuota.hosted(tmp_path))
 
     mail.send.side_effect = OSError()
     with pytest.raises(OSError):
@@ -186,6 +195,7 @@ def test_automatic_reservation_expiry_and_failure(tmp_path, monkeypatch):
         assert send() is None
         return 'success'
 
+    clock.time.return_value += 1
     mail.send.side_effect = concurrent
     assert send() == 'success'
     clock.time.return_value += 86399
@@ -194,3 +204,99 @@ def test_automatic_reservation_expiry_and_failure(tmp_path, monkeypatch):
     assert send() == 'success'
     assert mail.send.call_count == 3
     assert b'US1A' not in path.read_bytes()
+
+
+@pytest.mark.parametrize('hosted,daily,reserve', [(True, 150, 20), (False, 30, 5)])
+def test_rolling_mail_budget_and_manual_reserve(hosted, daily, reserve, tmp_path, monkeypatch):
+    from patent_reader.traffic import Limited, Window
+    from unittest.mock import Mock
+
+    monkeypatch.setenv('HOME', str(tmp_path))
+    (tmp_path/'.config'/'citedref').mkdir(parents=True)
+    def budget():
+        return MailQuota.hosted(tmp_path) if hosted else MailQuota.local()
+    clock = Mock(return_value=86399.75)
+    monkeypatch.setattr('patent_reader.mail_quota.time', clock)
+    hourly = Window(3600, 1000)
+
+    def submit(auto):
+        with budget().attempt(hourly, 'browser', automatic=auto):
+            pass
+
+    for i in range(daily - reserve):
+        submit(i != 0)
+        clock.return_value += 2
+    with pytest.raises(Limited) as exc:
+        submit(True)
+    assert exc.value.seconds == 86400 - 2*(daily-reserve)
+    for i in range(reserve):
+        submit(False)
+        clock.return_value += 2
+    with pytest.raises(Limited) as exc:
+        submit(False)
+    assert exc.value.seconds == 86400 - 2*daily
+    clock.return_value = 86399.75 + 86400 - 0.125
+    with pytest.raises(Limited) as exc:
+        submit(False)
+    assert exc.value.seconds == 1
+    clock.return_value += 0.125
+    submit(False)
+    with pytest.raises(Limited) as exc:
+        submit(False)
+    assert exc.value.seconds == 2
+    # Automatic mail needs enough expirations to get below the reserve threshold.
+    with pytest.raises(Limited) as exc:
+        submit(True)
+    assert exc.value.seconds == 2*(reserve+1)
+
+
+def test_mail_serialization_crash_and_corruption(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+    from unittest.mock import Mock
+    from patent_reader.traffic import Limited, Window
+
+    clock = Mock(return_value=100.)
+    monkeypatch.setattr('patent_reader.mail_quota.time', clock)
+    rate = Window(3600, 100)
+    quota = MailQuota.hosted(tmp_path)
+    def attempt():
+        return MailQuota.hosted(tmp_path).attempt(rate, 'other', automatic=True)
+    with quota.attempt(rate, 'manual', automatic=False):
+        clock.return_value += 10
+        with pytest.raises(Limited):
+            with attempt():
+                pytest.fail('second worker entered SMTP during a slow send')
+    clock.return_value += 0.5
+    with pytest.raises(Limited):
+        with attempt():
+            pytest.fail('one-second spacing measured from start instead of completion')
+    clock.return_value += 0.5
+    with attempt():
+        pass
+    # Abrupt worker death leaves a committed pending attempt but no stale lock.
+    subprocess.run([sys.executable, '-B', '-c', """
+import os, sys
+from pathlib import Path
+from patent_reader import mail_quota
+from patent_reader.traffic import Window
+mail_quota.time = lambda: 112.
+with mail_quota.MailQuota.hosted(Path(sys.argv[1])).attempt(Window(3600, 10), 'x', automatic=False):
+    os._exit(0)
+""", str(tmp_path)], check=True)
+    clock.return_value = 115.
+    with pytest.raises(Limited) as exc:
+        with attempt():
+            pytest.fail('interrupted attempt ignored')
+    assert exc.value.seconds == 1
+    clock.return_value += 1
+    with attempt():
+        pass
+    import sqlite3
+    from contextlib import closing
+    with closing(sqlite3.connect(quota.path)) as db:
+        assert db.execute('SELECT count(finished) FROM attempts').fetchone() == (4,)
+    quota.path.write_bytes(b'unreadable quota data')
+    with pytest.raises(sqlite3.Error):
+        with attempt():
+            pytest.fail('invalid ledger allowed delivery')

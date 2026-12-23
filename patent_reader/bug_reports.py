@@ -13,6 +13,7 @@ import smtplib
 import ssl
 from typing import Literal
 
+from .mail_quota import MailQuota
 from .traffic import Window
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
@@ -98,8 +99,12 @@ def automatic_enabled() -> bool:
     return not (Path.home() / '.config' / 'citedref' / 'disable-automatic-reports').exists()
 
 
-def send_once(mail: Mailbox, report: DiagnosticReport, path: Path, limit: Window) -> str | None:
-    """Reserve before SMTP so concurrent tabs and restarts cannot repeat an email."""
+def send_once(mail: Mailbox, report: Report | DiagnosticReport, path: Path, limit: Window,
+              quota: MailQuota, owner: str = '') -> str | None:
+    """Suppress duplicate diagnostics before charging the shared SES allowance."""
+    if isinstance(report, Report):
+        with quota.attempt(limit, owner, automatic=False):
+            return mail.send(report)
     # Ignore opening mode (open/retry/cached) for otherwise identical issues.
     identity = '\n'.join(line for line in report.diagnostics.splitlines()
                          if not line.startswith('Reproduce: '))
@@ -111,9 +116,9 @@ def send_once(mail: Mailbox, report: DiagnosticReport, path: Path, limit: Window
             db.execute('DELETE FROM receipts WHERE expires <= ?', (now,))
             if not db.execute('INSERT OR IGNORE INTO receipts VALUES (?, ?)', (key, now + 86400)).rowcount:
                 return None
-            limit.take()
         try:
-            return mail.send(report)
+            with quota.attempt(limit, owner, automatic=True):
+                return mail.send(report)
         except Exception:
             with db:
                 db.execute('DELETE FROM receipts WHERE digest = ?', (key,))

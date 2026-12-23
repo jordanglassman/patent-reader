@@ -65,6 +65,7 @@ Documentation review precedes engineering. Each milestone ends with reproducible
 - Switch between a grant and a publication. Verify the displayed number, its single copy action and the Google Patents link match the open edition, including leading zeros.
 
 ### Reader issue reporting (R12)
+- [x] Verify [shared reporting quotas](test_bug_reports.py) including burst handling, manual capacity, restarts, interrupted attempts and rolling expiry. Check [retry notices](web/tests/footer.spec.ts).
 - [x] Verify [automatic local reports](web/tests/automatic-reports.spec.ts) on appearance, home disclosure, reference confirmation, independent copying, 24-hour duplicate suppression and private and offline exclusions.
 - [x] Verify voluntary reports in [browser tests](web/tests/footer.spec.ts) and [offline mail tests](test_bug_reports.py). Include admission, delivery errors, opt-in edition sharing and private-mode omission.
 

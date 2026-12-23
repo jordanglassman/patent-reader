@@ -101,3 +101,5 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 - **The footer category selector can cover the whole dialog.** The global picker style makes selects transparent and absolutely positioned. Keep the report selector visible in normal flow and exercise Cancel, category selection and Send in [footer tests](web/tests/footer.spec.ts).
 
 - **Automatic diagnostic emails need visible disclosure without interrupting reading.** Link the home notice to Privacy, show the reference after acceptance and avoid sending the same issue repeatedly. See [browser checks](web/tests/automatic-reports.spec.ts) and [mail checks](test_bug_reports.py).
+
+- **Automatic mail can crowd out reader feedback.** Preserve the final manual allowance and the draft after a rate limit. The [footer tests](web/tests/footer.spec.ts) check the suggested retry delay.
