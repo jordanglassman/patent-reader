@@ -412,3 +412,55 @@ def test_synthetic_html_notation_is_inert_and_versioned():
     assert sum(d.code=='missing_structure_image' for d in doc.diagnostics)==1
     assert sum(n.attributes.get('missing_structure')=='true' for n in doc.walk())==1
     assert 'example.invalid' not in doc.serialize()
+
+
+# Synthetic MathML, separate from the saved edition below.
+BAR_ROW = r'''<mrow><semantics definitionurl="" encoding=""><mo>❘</mo>
+<annotation encoding="Mathematica">"\[LeftBracketingBar]"</annotation></semantics>
+<msub><mi>x</mi><mn>0</mn></msub><semantics><mo>❘</mo>
+<annotation encoding="Mathematica">"\[RightBracketingBar]"</annotation></semantics></mrow>'''
+
+
+def test_paired_math_bars_keep_operators_and_operand_order():
+    raw = ID + section('description', f'<math><mfrac><mn>1</mn>{BAR_ROW}</mfrac></math>')
+    doc = normalize(raw, 'US0A')
+    assert codes(doc) == {'missing_section'}
+    assert doc.revision.endswith(':math-bars-1')
+    assert ':math-bars-1' not in normalize(ID + section('description', 'X'), 'US0A').revision
+    assert ''.join(next(doc.walk('math')).content().split()) == '1❘x0❘'
+    bars = [n for n in doc.walk('math_element') if n.attributes['operator'] == 'mo']
+    assert [n.source_path.split('/')[-2:] for n in bars] == [
+        ['semantics[1]', 'mo'], ['semantics[2]', 'mo']]
+
+
+@pytest.mark.parametrize('bad', [
+    BAR_ROW.replace('RightBracketingBar', 'LeftBracketingBar'),
+    BAR_ROW.replace('Mathematica', 'unknown', 1),
+    BAR_ROW.replace('<mo>❘</mo>', '', 1),
+    BAR_ROW.replace('</annotation>', '</annotation>extra', 1),
+    BAR_ROW.replace('<mo>', '<mo stretchy="true">', 1),
+    BAR_ROW.replace('</semantics>', '<mi>y</mi></semantics>', 1),
+])
+def test_unverified_bar_markup_retains_content_and_warning(bad):
+    doc = normalize(ID + section('description', f'<math>{bad}</math>'), 'US0A')
+    assert 'unsupported_element' in codes(doc)
+    assert 'LeftBracketingBar' in next(doc.walk('math')).content()
+
+
+def test_saved_us12647040_equations():
+    # Reviewed on PDF page 13, column 11. No source artifacts in Git.
+    import hashlib
+
+    digest = '6b33ddfe72987b6d6e6ac1fb0473617536924ce9ea31e71b836a056fb8e486e8'
+    path = Path('runs/m3-pair/objects') / digest
+    if not path.is_file():
+        pytest.skip('Saved US12647040B2 HTML absent')
+    raw = path.read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == digest
+    doc = normalize(raw, 'US12647040B2')
+    assert not doc.diagnostics
+    equations, = [n for n in doc.walk('math') if '∫' in n.content()]
+    text = ''.join(equations.content().split())
+    assert text.count('❘Ipk❘') == 3
+    assert text.endswith('(1)(2)')
+    assert 'BracketingBar' not in doc.serialize()

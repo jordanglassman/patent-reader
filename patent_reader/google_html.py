@@ -29,6 +29,8 @@ def text_version(edition: str, digest: str, pdf_sha256: str | None, data: bytes)
         base += ':smallcaps-1'
     if re.search(rb'<(?:chemistry|mspace|sub2|sup2)\b', data, re.I):
         base += ':notation-1'
+    if re.search(rb'<semantics\b', data, re.I):
+        base += ':math-bars-1'
     if (edition, digest, pdf_sha256) == INLINE_CLAIM_PAIR:
         return f'{base}:inline-claim-1:{pdf_sha256}'
     if historical.reviewed_pair(edition, digest, pdf_sha256):
@@ -60,8 +62,29 @@ ATTRS = ('id', 'idref', 'idrefs', 'num', 'label', 'rowspan', 'colspan', 'cols',
 BLOCKED = {'script', 'style', 'iframe', 'object', 'embed', 'svg', 'template', 'form'}
 
 
+def _annotated_bar(element: html.HtmlElement, side: str) -> bool:
+    """Recognize only a redundant Mathematica label on a literal MathML bar."""
+    if (element.tag != 'semantics' or len(element) != 2
+            or any(k not in ('definitionurl', 'encoding') or v for k, v in element.items())
+            or (element.text or '').strip()):
+        return False
+    op, label = element
+    return (op.tag == 'mo' and not op.attrib and not len(op) and op.text == '❘'
+            and not (op.tail or '').strip() and not (label.tail or '').strip()
+            and label.tag == 'annotation' and not len(label)
+            and label.attrib == {'encoding': 'Mathematica'}
+            and label.text == rf'"\[{side}BracketingBar]"')
+
+
 def build_node(element: html.HtmlElement, key: str, doc: Document,
                math: bool = False, review: LabelReview | None = None) -> Node:
+    # Keep the original operator XPath and the wrapper's tail. Unknown or
+    # mismatched annotations take the normal diagnostic path without data loss.
+    if math and element.tag == 'semantics':
+        row = element.getparent()
+        if (row.tag == 'mrow' and len(row) >= 3 and element in (row[0], row[-1])
+                and _annotated_bar(row[0], 'Left') and _annotated_bar(row[-1], 'Right')):
+            return build_node(element[0], key, doc, math, review)
     tag = element.tag
     classes = element.get('class', '').split()
     path = element.getroottree().getpath(element)

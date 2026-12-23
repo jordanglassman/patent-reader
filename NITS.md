@@ -95,3 +95,5 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 - **A rejected open could download a PDF with the last available retrieval.** Reserve both retrievals together. Verify immediate HTTP 429 with Retry-After, zero upstream calls, and continued cached access in [hosted tests](test_odp_hosted.py).
 
 - **Opening a new document used to replace a full-width preview with a split reader.** Keep one workspace, show verification beside the document number and fill the drawings pane in place. Compare the article, toolbar and pane positions before and after verification on desktop and mobile in the [progressive opening tests](web/tests/progressive.spec.ts).
+
+- **Equation bars displayed Mathematica labels.** US12647040B2, PDF page 13, column 11, shows three pairs of bars around I with subscript pk in equations (1) and (2). Check the [normalization regression](test_normalization.py) and inspect both equation numbers. Unrecognized annotations must still raise a warning.
