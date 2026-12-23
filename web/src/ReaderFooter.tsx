@@ -244,7 +244,12 @@ export function ReaderFooter({ edition }: { edition?: string }) {
               providers or bypass browser admission and usage limits.
             </p>
             <p>
-              Reports are voluntary. Sending a report shares your category and description by email,
+              In the online local reader, when Copy bug report appears, the reader automatically
+              emails the diagnostic report if configured. It can include the publication number,
+              revision and error details. Private mode skips automatic reports.
+            </p>
+            <p>
+              Submitting this form shares your category and description by email,
               plus the publication number only if you select it. Private mode omits that option.
               Avoid confidential details. Copying a report only writes to your clipboard.
             </p>

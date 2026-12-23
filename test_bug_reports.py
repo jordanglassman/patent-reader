@@ -41,6 +41,7 @@ def test_email_envelope_and_limits(setup):
     reader, store, smtp = setup
     client = admitted(reader, store)
     assert client.get(PATH).json() == {'enabled': True}
+    assert client.post(PATH + '/automatic', json=REPORT).status_code == 403
     assert client.post(PATH, headers={'origin':'https://different.example'}, json=REPORT).status_code == 403
     assert client.post(PATH, content='form').status_code == 415
     assert client.post(PATH, json={'description':'X'*9000}).status_code == 413
@@ -116,7 +117,7 @@ def test_local_sender_requires_opt_in_and_loopback(tmp_path, monkeypatch):
     assert not client('http://127.0.0.1:8153').get(PATH).json()['enabled']
     assert client(peer='192.0.2.1').post(PATH, json=REPORT).status_code == 503
     c = client()
-    assert c.get(PATH).json() == {'enabled': True}
+    assert c.get(PATH).json() == {'enabled': True, 'automatic': True}
     assert c.post(PATH, json=REPORT).status_code == 403
     assert c.post(PATH, headers={'Origin': ORIGIN}, json=REPORT).status_code == 403
     smtp.assert_not_called()
@@ -124,6 +125,23 @@ def test_local_sender_requires_opt_in_and_loopback(tmp_path, monkeypatch):
         assert c.post(PATH, headers={'Origin': origin}, json=REPORT).status_code == 204
     assert c.post(PATH, headers={'Origin': origin}, json=REPORT).status_code == 429
     assert smtp.call_count == 5
+    automatic = PATH + '/automatic'
+    data = {'diagnostics': 'Cited References bug report\nStage: Reader link\nServer: online · Reader API v1\nReproduce: Open the link.'}
+    headers = {'Origin': origin}
+    assert c.post(automatic, headers=headers | {'X-Reader-Session': 'private'}, json=data).status_code == 403
+    assert c.post(automatic, headers=headers, json=REPORT).status_code == 422
+    assert c.post(automatic, headers=headers, json=data | {'recipient': 'other'}).status_code == 422
+    assert c.post(automatic, headers=headers, json={'diagnostics': 'X'*17000}).status_code == 413
+    assert c.post(automatic, json=data).status_code == 403
+    for _ in range(20):
+        response = c.post(automatic, headers=headers, json=data)
+        assert response.status_code == 204
+    assert c.post(automatic, headers=headers, json=data).status_code == 429
+    sent = smtp.return_value.__enter__.return_value.send_message.call_args.args[0]
+    assert 'Automatic' in str(sent['Subject'])
+    assert response.headers['X-Report-Reference'] in sent.get_content()
+    assert data['diagnostics'] in sent.get_content()
+    assert smtp.call_count == 25
     secret.chmod(0o644)
     assert not client().get(PATH).json()['enabled']
     secret.chmod(0o600)

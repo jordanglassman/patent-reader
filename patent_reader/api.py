@@ -34,7 +34,7 @@ from .pdf_pages import render_page
 from .contract import Manifest, Metadata
 from .resources import Busy, jobs
 from .traffic import Limited, Window
-from .bug_reports import Mailbox, Report
+from .bug_reports import DiagnosticReport, Mailbox, Report
 from .service import Reader, Unresolved, early_pdf, early_text
 from .sources import UnsupportedJurisdiction
 
@@ -172,6 +172,7 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
     if local_reader and not reader.offline:
         mail = Mailbox.local()
     reports = Window(3600, 30, 5)
+    diagnostics = Window(3600, 20)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -259,27 +260,36 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
 
     @app.get('/v1/bug-reports')
     def report_status(request: Request) -> dict:
+        if local_reader and mail_available(request):
+            return {'enabled': True, 'automatic': True}
         return {'enabled': mail_available(request)}
 
+    @app.post('/v1/bug-reports/automatic')
     @app.post('/v1/bug-reports')
     async def submit_report(request: Request) -> Response:
         if mail is None or not mail_available(request):
             return Response(status_code=503)
+        automatic = request.url.path.endswith('/automatic')
+        if automatic and (not local_reader or 'x-reader-session' in request.headers):
+            return Response(status_code=403)
         if not access and request.headers.get('origin') != str(request.base_url).rstrip('/'):
             return Response(status_code=403)
         if request.headers.get('content-type', '').split(';')[0] != 'application/json':
             return Response(status_code=415)
         body = bytearray()
         async for chunk in request.stream():
-            if len(body) + len(chunk) > 8192:
+            if len(body) + len(chunk) > (16384 if automatic else 8192):
                 return Response(status_code=413)
             body.extend(chunk)
         try:
-            report = Report.model_validate_json(body)
+            report = (DiagnosticReport if automatic else Report).model_validate_json(body)
         except ValueError:
             return Response(status_code=422)
         try:
-            reports.take(owner(request) if access else 'local')
+            if automatic:
+                diagnostics.take()
+            else:
+                reports.take(owner(request) if access else 'local')
         except Limited as exc:
             return Response(status_code=429, headers={'Retry-After': str(exc.seconds)})
         try:

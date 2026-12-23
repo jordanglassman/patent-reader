@@ -1,4 +1,4 @@
-"""Explicit reader reports only. The browser cannot choose mail headers or recipients."""
+"""Manual reports and local reader diagnostics. The browser cannot choose mail headers or recipients."""
 from email.message import EmailMessage
 import json
 import os
@@ -18,6 +18,12 @@ class Report(BaseModel):
                       'Opening a document', 'Other']
     description: str = Field(min_length=1, max_length=1500, pattern=r'^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+$')
     edition: str | None = Field(default=None, pattern=r'^US[0-9]{1,12}(?:A[19]?|B[12])$')
+
+
+class DiagnosticReport(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    category: Literal['Automatic'] = 'Automatic'
+    diagnostics: str = Field(max_length=12000, pattern=r'^Cited References bug report[^\n]*\nStage: [^\n]+\nServer: online · Reader API v1\nReproduce: ')
 
 
 class Mailbox(BaseModel):
@@ -64,15 +70,18 @@ class Mailbox(BaseModel):
         except (OSError, ValueError, AttributeError):
             return None
 
-    def send(self, report: Report) -> str:
+    def send(self, report: Report | DiagnosticReport) -> str:
         reference = 'CR-' + secrets.token_hex(6).upper()
         message = EmailMessage()
         message['Subject'] = f'Cited References bug report [{reference}] — {report.category}'
         message['From'] = self.sender
         message['To'] = self.recipient
-        edition = f'Edition: {report.edition}\n' if report.edition else ''
-        message.set_content(f'Cited References bug report\nReference: {reference}\nCategory: {report.category}\n'
-                            f'{edition}\nReader description:\n{report.description}')
+        if isinstance(report, DiagnosticReport):
+            message.set_content(f'Reference: {reference}\n\n{report.diagnostics}')
+        else:
+            edition = f'Edition: {report.edition}\n' if report.edition else ''
+            message.set_content(f'Cited References bug report\nReference: {reference}\nCategory: {report.category}\n'
+                                f'{edition}\nReader description:\n{report.description}')
         with smtplib.SMTP_SSL(self.host, 465, timeout=8, context=ssl.create_default_context()) as smtp:
             smtp.login(self.username, self.password.get_secret_value())
             smtp.send_message(message)

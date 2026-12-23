@@ -5,7 +5,44 @@ import { report, type Issue } from './issues'
 
 export const Offline = createContext(true)
 
+async function sendDiagnostics(text: string) {
+  const endpoint = '/v1/bug-reports'
+  const status = await fetch(endpoint, { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8000) })
+  if (!status.ok || (await status.json()).automatic !== true) return
+  // Keep the request below the server limit even for long lists of source paths.
+  const encode = new TextEncoder()
+  let diagnostics = text
+  while (diagnostics.length > 12000 || encode.encode(JSON.stringify({ diagnostics })).length > 16384) {
+    diagnostics = diagnostics.slice(0, Math.floor(diagnostics.length * 0.85)) + '\n[Diagnostics truncated]'
+  }
+  await fetch(endpoint + '/automatic', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ diagnostics }),
+    redirect: 'error',
+    keepalive: true,
+    signal: AbortSignal.timeout(30000),
+  })
+}
+
 function CopyReport({ text }: { text: string }) {
+  const offline = useContext(Offline)
+  const button = useRef<HTMLButtonElement>(null)
+  const attempted = useRef(false)
+  useEffect(() => {
+    if (privateMode || offline || attempted.current || !button.current) return
+    // A report inside a hidden pane should wait until the user can see it.
+    const observer = new IntersectionObserver((entries) => {
+      if (attempted.current || !entries.some(entry => entry.isIntersecting)) return
+      attempted.current = true
+      observer.disconnect()
+      // A reporting failure must never create another warning or block copying.
+      void sendDiagnostics(text).catch(() => {})
+    })
+    observer.observe(button.current)
+    return () => observer.disconnect()
+  }, [offline, text])
+
   const [state, setState] = useState<'ready' | 'copied' | 'manual'>('ready')
   const manual = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
@@ -27,6 +64,7 @@ function CopyReport({ text }: { text: string }) {
   return (
     <>
       <button
+        ref={button}
         title={state === 'copied' ? 'Copy the bug report again' : 'Copy the issue details and document identifiers'}
         className="copyReport"
         onClick={copy}
