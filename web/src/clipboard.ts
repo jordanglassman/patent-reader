@@ -64,6 +64,7 @@ export function formats(
   range: Range,
   selectedText?: string,
   suffix?: { citation: string; quotes: boolean; inventor: boolean; href?: string },
+  wholeDocument = false,
 ) {
   const box = document.createElement('div')
   box.append(range.cloneContents())
@@ -83,11 +84,18 @@ export function formats(
     }
   }
   const missingStructure = !!box.querySelector('.missingStructure')
+  if (wholeDocument) {
+    for (const gap of box.querySelectorAll('.missingStructure'))
+      gap.replaceWith('[Chemical structure omitted — see PDF]')
+    for (const script of box.querySelectorAll('sub,sup')) {
+      if (!script.closest('math')) script.replaceWith((script.localName === 'sub' ? '_(' : '^(') + script.textContent + ')')
+    }
+  }
   box.querySelectorAll('.reuse,button,svg,.missingStructure').forEach((n) => n.remove())
   // Generic source wrappers can contain blocks. Avoid invalid span/div nesting
   // in external editors without dropping any text or inline formatting.
   box
-    .querySelectorAll('span.group,span.equation,span.label,span.figureJump')
+    .querySelectorAll('span.group,span.equation,span.label,span.figureJump,span.numeral')
     .forEach((n) => n.replaceWith(...n.childNodes))
   for (const n of box.querySelectorAll<HTMLElement>('.claim_part .claim_part'))
     n.style.marginLeft = '1.2em'

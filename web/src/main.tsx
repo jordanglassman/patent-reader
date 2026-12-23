@@ -1,3 +1,5 @@
+import { OpenFamily } from './FamilyNavigation'
+import { NumeralProvider } from './Numerals'
 import { ReaderFooter, ReaderInfo, type InfoSection } from './ReaderFooter'
 import { Appearance } from './Appearance'
 import { ReaderLink, readerLink, linkedEdition } from './readerLink'
@@ -102,6 +104,9 @@ function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; 
     setWidths(next)
   }
   return (
+    <NumeralProvider reveal={() => {
+      if (doc?.drawings?.sheets.length) setVisible(v => (v ?? defaults).includes(1) ? v : [...(v ?? defaults), 1].sort())
+    }}>
     <ReaderLink.Provider value={link}>
       <div className="bar">
         <EditionTools edition={edition} pending={pending} />
@@ -208,6 +213,7 @@ function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; 
         })}
       </main>
     </ReaderLink.Provider>
+    </NumeralProvider>
   )
 }
 
@@ -543,7 +549,9 @@ function App() {
         <IssueBanner issue={warning} retry={!busy ? () => open(doc.edition, 'retry') : undefined} />
       )}
       {early || doc ? (
-        <Workspace key={workspaceKey} early={early} doc={early ? undefined : doc} tree={early ? undefined : tree} />
+        <OpenFamily.Provider value={busy ? null : id => void open(id)}>
+          <Workspace key={workspaceKey} early={early} doc={early ? undefined : doc} tree={early ? undefined : tree} />
+        </OpenFamily.Provider>
       ) : (
         !busy && (
           <div className="empty">

@@ -1,3 +1,7 @@
+import { plainNumerals } from './plainNumerals'
+import { FamilyNavigation } from './FamilyNavigation'
+import { documentCopy } from './documentCopy'
+import { Numeral } from './Numerals'
 import { CopyWithCitation } from './CopyWithCitation'
 import { ClaimTree } from './ClaimTree'
 import { FamilyDiagram } from './FamilyDiagram'
@@ -107,10 +111,27 @@ function referenceText(text: string, grouped = false): React.ReactNode {
   }
   return offset ? [...parts, text.slice(offset)] : text
 }
+function descriptionText(n: Block, previous?: Block): React.ReactNode {
+  const hits = plainNumerals(n.text, previous)
+  if (!hits.length) return referenceText(n.text)
+  const parts: React.ReactNode[] = []
+  let start = 0
+  for (const { offset, value } of hits) {
+    parts.push(
+      <Fragment key={offset}>
+        {referenceText(n.text.slice(start, offset))}
+        <Numeral value={value}>{value}</Numeral>
+      </Fragment>,
+    )
+    start = offset + value.length
+  }
+  return [...parts, referenceText(n.text.slice(start))]
+}
+
 function render(n: Block): React.ReactNode {
   return renderBlock(n, 'plain')
 }
-function renderBlock(n: Block, mode: 'plain' | 'literal' | 'grouped' | 'preview'): React.ReactNode {
+function renderBlock(n: Block, mode: 'plain' | 'literal' | 'grouped' | 'preview' | 'description', previous?: Block): React.ReactNode {
   if (n.attributes.missing_structure === 'true')
     return (
       <span
@@ -121,6 +142,7 @@ function renderBlock(n: Block, mode: 'plain' | 'literal' | 'grouped' | 'preview'
       />
     )
   if (n.kind === 'math') return renderMath(n)
+  if (mode === 'description' && n.kind === 'text') return descriptionText(n, previous)
   if (n.kind === 'text')
     return mode === 'literal' || mode === 'preview' ? n.text : referenceText(n.text, mode === 'grouped')
   if (n.kind === 'break') return <br key={n.id} />
@@ -149,7 +171,13 @@ function renderBlock(n: Block, mode: 'plain' | 'literal' | 'grouped' | 'preview'
       </span>
     )
   }
-  const children = n.children.map((child) => renderBlock(child, mode))
+  const innerMode = mode === 'description' && ['table', 'heading', 'superscript', 'subscript', 'preformatted', 'bold', 'figure_reference'].includes(n.kind) ? 'plain' : mode
+  const children = n.children.map((child, i) => renderBlock(child, innerMode, n.children[i - 1]))
+  if (mode === 'description' && n.kind === 'bold' && n.children.every(c => c.kind === 'text')) {
+    const value = headingText(n).trim()
+    if (/^\d{1,5}[a-z]?$/i.test(value))
+      return <b key={n.id} id={n.id} className="bold"><Numeral value={value}>{children}</Numeral></b>
+  }
   if (n.kind === 'small_caps') {
     // The source can already be uppercase, with full-size initials outside the tag.
     // Keep the literal characters intact for selection, copying and Folio offsets.
@@ -390,6 +418,24 @@ export function TextPane({
     },
     [],
   )
+  const [manual, setManual] = useState('')
+  async function copyAll() {
+    if (early || !doc || !tree) return
+    const token = ++attempt.current
+    setFeedback('')
+    setIssue(undefined)
+    setManual('')
+    let text = ''
+    try {
+      text = documentCopy(doc, tree)
+      await navigator.clipboard.writeText(text)
+      if (token === attempt.current) setFeedback('Copied all available text')
+    } catch {
+      if (token !== attempt.current) return
+      if (text) setManual(text)
+      else setFeedback('Could not prepare all sections. Try copying each section separately.')
+    }
+  }
   function perform(id: string, name: string) {
     const target = document.getElementById(id)
     if (target) void copyRange(contentRange(target), id, name)
@@ -440,6 +486,7 @@ export function TextPane({
       })
     }
   }
+  const [familyOpen, setFamilyOpen] = useState(false)
   const related = useMemo(
     () => relatedApplications(tree?.sections.find((s) => s.kind === 'description')),
     [tree],
@@ -459,6 +506,13 @@ export function TextPane({
           </Fragment>
         ))}
         <span className="grow" />
+        {!!sections.length && (
+          <button type="button" className="copyAll" disabled={!!early}
+              title={early ? 'Copy all text after verification' : 'Copy front matter and all available sections as plain text for pasting into an LLM'}
+              onClick={copyAll}>
+            Copy all
+          </button>
+        )}
         {tree && <CopyWithCitation pending={!!early} inventor={meta?.inventors?.[0]} tree={tree} anchors={anchors.byId} index={index} notify={setFeedback} />}
         <button title={'Text size · ' + (size === 22 ? 'Reset to 16 px' : 'Increase to ' + (size + 2) + ' px')} onClick={() => setSize(size === 22 ? 16 : size + 2)}>
           Aa
@@ -468,6 +522,14 @@ export function TextPane({
         <span className="previewLabel" role="alert">The linked text location is unavailable.</span>
       )}
       {issue && <IssueBanner issue={issue} dismiss={() => setIssue(undefined)} />}
+      {manual && (
+        <div className="manualDocument" role="group" aria-label="Manual document copy">
+          Clipboard unavailable. Press ⌘C or Ctrl+C to copy the selected text.
+          <button type="button" title="Close manual document copy" onClick={() => setManual('')}>Close</button>
+          <textarea readOnly aria-label="All document text" title="Select and copy the complete plain text"
+            autoFocus onFocus={e => e.currentTarget.select()} value={manual} />
+        </div>
+      )}
       <div className="reuseStatus" role="status">
         {feedback}
       </div>
@@ -541,22 +603,26 @@ export function TextPane({
             <p>Offline preview · USPTO XML text · Bibliography from saved Google Patents HTML</p>
           )}
           {meta && <Bibliography meta={meta} />}
-          {related.length > 0 && (
-            <details className="relatedApplications">
-              <summary title="Show or hide the application family tree">Related applications</summary>
-              <FamilyDiagram edition={edition} excerpts={related} />
-              <details>
-                <summary title="Show or hide the original cross-reference wording">Original {related.length === 1 ? 'paragraph' : 'paragraphs'}</summary>
-                {related.map(({ id, label, text }) => (
-                  <p key={id}>
-                    {label && <strong>{label} </strong>}
-                    {text}
-                  </p>
-                ))}
-              </details>
-              <button title="Jump to the original cross-reference" type="button" onClick={() => jump(related[0].id)}>
-                View in description
-              </button>
+          {(related.length > 0 || doc?.html || early) && (
+            <details className="relatedApplications" onToggle={e => setFamilyOpen(e.currentTarget.open)}>
+              <summary title="Show or hide family publications and application relationships">Related applications</summary>
+              {familyOpen && doc?.html && <FamilyNavigation key={doc.revision} doc={doc} />}
+              {early && <p>Family links are available after verification.</p>}
+              {related.length > 0 && <>
+                <FamilyDiagram edition={edition} excerpts={related} />
+                <details>
+                  <summary title="Show or hide the original cross-reference wording">Original {related.length === 1 ? 'paragraph' : 'paragraphs'}</summary>
+                  {related.map(({ id, label, text }) => (
+                    <p key={id}>
+                      {label && <strong>{label} </strong>}
+                      {text}
+                    </p>
+                  ))}
+                </details>
+                <button title="Jump to the original cross-reference" type="button" onClick={() => jump(related[0].id)}>
+                  View in description
+                </button>
+              </>}
             </details>
           )}
           {sections.map((s) => (
@@ -566,7 +632,7 @@ export function TextPane({
                 <Reuse id={s.id + '-body'} name={s.kind === 'claims' ? 'all claims' : s.kind} />
               </div>
               {s.kind === 'claims' && <ClaimTree section={s} jump={jump} />}
-              <div id={s.id + '-body'}>{early ? s.children.map((child) => renderBlock(child, 'preview')) : s.children.map(render)}</div>
+              <div id={s.id + '-body'}>{s.children.map(child => renderBlock(child, early ? 'preview' : s.kind === 'description' ? 'description' : 'plain'))}</div>
             </section>
           ))}
           {!sections.length && <p>Structured text unavailable. Check the published PDF.</p>}

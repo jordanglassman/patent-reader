@@ -50,6 +50,7 @@ Documentation review precedes engineering. Each milestone ends with reproducible
 - [x] Verify [wraparound navigation](web/tests/wrap.spec.ts) for drawings and PDF pages using selected final numbers, clicks, Back, Next and arrow keys. Check shared sheets, position links and single-item controls.
 
 - [x] Verify claim tree navigation, grouped cancellations, multiple references and conflicting links in [claim tree tests](web/tests/claimTree.spec.ts).
+- [x] Local family navigation from saved source links. Test same-filing navigation, browser history, bidirectional continuations-in-part, divisional children, private sessions and conflicting evidence.
 - [x] Check the Related applications tree and collapsed source paragraphs against saved grants and publications, including unheaded opening priority statements and section boundaries. See [browser tests](web/tests/related.spec.ts).
 
 - [x] [Random opening tests](web/tests/random.spec.ts) check the 50/40/10 grant, recent application and older application split, ordinary submission, cached-only offline choices and retry after failure. [Rebuild the test pool](build_random_editions.py) from the public retrieval snapshots with `python build_random_editions.py`. [Evidence checks](test_random_editions.py) require a matching dated edition or a dated publication record with the exact edition link. The personal Library is excluded from the distributable pool.
@@ -72,6 +73,8 @@ Documentation review precedes engineering. Each milestone ends with reproducible
 - Verify plain-language warnings and copy the report for the archived US20230008565A1 revision. Check the corrected revision separately for verified labels, MathML layout and removal of the resolved warnings. Check the inferred labels, three MathML element types, diagnostic totals, revision and source locations. Verify that a failed lookup omits URL parameters and the previous edition. Deny clipboard access and verify the report is selected for manual copying.
 
 ## M5 — Selection and copying (R9)
+
+- [x] Local Copy all exports plain text from the complete bibliography and original sections. Verify grant and application numbering, claims, clipboard denial and tooltips in Chrome.
 
 **Implemented.** [Reader controls](READER.md#select-and-copy) and [browser tests](web/tests/reuse.spec.ts) cover selection, both clipboard formats and failure handling. Tested with a private clipboard and Chrome editing surfaces. Desktop applications remain unverified.
 
@@ -122,6 +125,12 @@ The current fallback uses evidence about the file, with no publication date cuto
 - [ ] Measure transcription gaps and provide passage-level warnings and PDF links. Preserve structured wording and never derive specification or claim text from OCR.
 - [ ] Support historical citations where independently verifiable, including page navigation when printed line coordinates are unavailable.
 - [ ] Test across eras before generalizing. Keep the US2000000A exception limited to reviewed artifacts.
+
+### Reference numerals
+
+- [x] Local reader highlights exact bold references in the description and possible drawing matches. [Chrome checks](web/tests/numerals.spec.ts) cover rotation, zoom, navigating sheets, clearing and rejecting mismatched PDFs.
+- [x] Support plain component references and lists. Compare two drawing scales, withhold conflicting readings and verify US12500000B2 page 4 labels 210 and 218 and both 46 labels on US5044980A page 2.
+- [ ] Evaluate recall and false positives on independently reviewed sheets, including rotated lettering and callouts touching leader lines. Evaluate additional plain text patterns and ambiguous quantities.
 
 ### Automatic figure navigation
 

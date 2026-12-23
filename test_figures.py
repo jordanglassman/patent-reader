@@ -73,3 +73,48 @@ def test_reviewed_shared_sheets(sha, upper, lower):
     assert set(boxes) == {upper, lower}
     assert boxes[upper][1] + boxes[upper][3]/2 < .4
     assert boxes[lower][1] + boxes[lower][3]/2 > .6
+
+
+def test_synthetic_numerals_exclude_headers_captions_and_unreliable_tokens():
+    tsv = ('level\tblock_num\tpar_num\tline_num\tleft\ttop\twidth\theight\tconf\ttext\n'
+           '5\t1\t1\t1\t10\t50\t10\t20\t91\tFIG.\n'
+           '5\t1\t1\t1\t20\t50\t10\t20\t89\t4B\n'
+           '5\t2\t1\t1\t20\t2\t10\t20\t99\t2025\n'
+           '5\t3\t1\t1\t25\t50\t10\t20\t84\t100\n'
+           '5\t4\t1\t1\t40\t50\t10\t20\t95\t10a\n'
+           '5\t5\t1\t1\t50\t50\t10\t20\t95\t10.5\n')
+    assert figures.numeral_boxes(tsv, (100, 200), 0) == [dict(label='10a', box=[.4, .25, .1, .1])]
+    rotated = tsv.splitlines()[0] + '\n' + tsv.splitlines()[5]
+    for angle, box in [(90, [.65, .4, .1, .1]), (270, [.25, .5, .1, .1])]:
+        assert figures.numeral_boxes(rotated, (100, 200), angle)[0]['box'] == pytest.approx(box)
+
+
+def test_numerals_are_on_demand_and_separate_from_figure_cache(tmp_path, monkeypatch):
+    cache = Cache(tmp_path)
+    sha = cache.put(b'synthetic')
+    rev = cache.publish(dict(edition='fixture', number='fixture', pdf=dict(sha256=sha),
+                             drawings=dict(sheets=[dict(page=3, sha256=sha)])))
+    client = LocalClient(Reader(cache, offline=True))
+    detector = Mock(return_value=[dict(label='42', box=[.1, .2, .1, .1])])
+    monkeypatch.setattr(figures, 'detect_numerals', detector)
+    monkeypatch.setattr(figures, 'detect', lambda _: [])
+    base = f'/v1/documents/fixture/{rev}/figures/'
+    assert client.get(base+'3').json()['figures'] == []
+    assert client.get(base+'4?numerals=true').status_code == 404
+    detector.assert_not_called()
+    for _ in range(2):
+        assert client.get(base+'3?numerals=true').json() == dict(pdfSha256=sha, page=3, numerals=detector.return_value)
+    detector.assert_called_once_with(b'synthetic')
+    assert client.get(base+'3').json()['figures'] == []
+
+
+def test_synthetic_scale_agreement_and_conflicting_labels():
+    first = dict(label='210', box=[.4, .5, .03, .02])
+    nearby = dict(label='210', box=[.401, .5, .03, .02])
+    separate = dict(label='210', box=[.6, .5, .03, .02])
+    conflict = dict(nearby, label='218')
+    assert figures.combine_numerals([(52, first)], [(82, nearby)]) == [nearby]
+    assert figures.combine_numerals([(52, first)], [(79, nearby)]) == []
+    assert figures.combine_numerals([(96, first)], [(92, conflict)]) == []
+    assert figures.combine_numerals([(96, first)], [(92, nearby), (90, separate)]) == [first, separate]
+    assert figures.combine_numerals([(52, first)], [(82, separate)]) == []

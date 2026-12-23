@@ -1,3 +1,4 @@
+import { useNumeralMatches } from './Numerals'
 import { privateMode, ReaderImage } from './private'
 import { ReaderLink } from './readerLink'
 import { useContext, useLayoutEffect, useRef, useState } from 'react'
@@ -59,6 +60,7 @@ function Gallery({
     setPan({ x: 0, y: 0 })
   }
   const sheet = sheets[index]
+  const refs = useNumeralMatches(doc, sheets, index)
   const { turns, rotate } = useRotations()
   const turn = turns[sheet.page] ?? 0
   const aspect = turn % 2 ? 1 / sourceAspect : sourceAspect
@@ -302,6 +304,22 @@ function Gallery({
           )}
         </form>
       )}
+      {refs.active && (
+        <div className="numeralBar">
+          <strong>{refs.active}</strong>
+          <span role="status">
+            {refs.found ? refs.found + ' possible ' + (refs.found === 1 ? 'match' : 'matches') : refs.pending ? '' : 'No matches detected'}
+            {refs.pending && ' Scanning…'}{refs.incomplete && ' · Incomplete scan'}
+          </span>
+          {refs.target >= 0 && (refs.target !== index || clipPath) && (
+            <button type="button" title="Show the whole drawing sheet containing a possible match"
+              onClick={() => { go(refs.target); setWholeSheet(true) }}>
+              {refs.target === index ? 'Show sheet' : 'Next match'}
+            </button>
+          )}
+          <button type="button" title="Clear reference highlights (Escape)" onClick={refs.clear}>Clear</button>
+        </div>
+      )}
       <div className="drawingStage" ref={stage}>
         {failedSheet === sheet.href ? (
           <IssueBanner
@@ -376,6 +394,10 @@ function Gallery({
                 draggable={false}
                 onError={() => setFailedSheet(sheet.href)}
               />
+              {refs.hits.map(({ box: [x, y, w, h] }, i) => (
+                <span key={i} aria-hidden="true" className="numeralBox"
+                  style={{ left: x * 100 + '%', top: y * 100 + '%', width: w * 100 + '%', height: h * 100 + '%' }} />
+              ))}
             </span>
           </button>
         )}

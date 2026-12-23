@@ -28,6 +28,7 @@ from .invitations import fingerprint
 from .private import Capacity, Sessions
 from .invitations import Invitations
 from .figures import sheet_figures
+from .family import publications
 from .folio import scan_map
 from .representative import representative
 from .pdf_pages import render_page
@@ -393,6 +394,17 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         record = cache.find(edition, revision)
         if record is None:
             raise HTTPException(404)
+        if asset == 'family':
+            if not record.get('html'):
+                raise HTTPException(404)
+            data = cache.read(record['html']['sha256'])
+            if not data:
+                raise HTTPException(409, 'Source unavailable')
+            try:
+                family = publications(data, edition)
+            except ValueError as exc:
+                raise HTTPException(409, 'Family information unavailable') from exc
+            return JSONResponse(dict(edition=edition, revision=revision, **family))
         if asset == 'representative':
             if not record.get('pdf') or not (record.get('drawings') or {}).get('sheets'):
                 raise HTTPException(404)
@@ -424,7 +436,8 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         return Response(data, media_type=mime)
 
     @documents.get('/documents/{edition}/{revision}/figures/{page}')
-    def get_figures(edition: str, revision: str, page: int, cache: Cache = Depends(protected_cache)) -> dict:
+    def get_figures(edition: str, revision: str, page: int, numerals: bool = False,
+                    cache: Cache = Depends(protected_cache)) -> dict:
         record = cache.find(edition, revision)
         if not record or not record.get('pdf'):
             raise HTTPException(404)
@@ -436,6 +449,9 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         if png is None:
             raise HTTPException(409, 'Missing or damaged drawing sheet')
         try:
+            if numerals:
+                hits = sheet_figures(cache, sheet['sha256'], png, numerals=True)
+                return dict(pdfSha256=record['pdf']['sha256'], page=page, numerals=hits)
             figures = sheet_figures(cache, sheet['sha256'], png)
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             raise HTTPException(503, 'Local figure recognition unavailable') from exc

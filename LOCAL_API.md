@@ -73,6 +73,10 @@ The restart check uses POSIX socket inheritance and an ephemeral loopback port. 
 
 ## Drawing labels
 
+`GET /v1/documents/{edition}/{revision}/family` (or the corresponding private route) reads the selected HTML snapshot only. Returns edition, revision, incomplete flag and links containing edition, group (edition, parent, child or family), application and relation. Missing sources return 404 and damaged sources return 409. Opening another edition uses the normal reader request.
+
+With `?numerals=true`, the figures endpoint returns `pdfSha256`, `page` and `numerals` instead of the ordinary figure list. Each candidate has a literal `label` and normalized `box` [left, top, width, height] on the unrotated sheet. The client checks identity and bounds. An empty list does not establish absence.
+
 `GET /v1/documents/{edition}/{revision}/figures/{page}` accepts only a drawing page in that saved revision. Returns `pdfSha256`, `page` and `figures`. Each detection has a string `label` and a nullable `box` giving left, top, width and height as fractions of the original PNG from its upper left. An empty list means no accepted reading. Missing sheet membership returns 404, damaged bytes 409 and unavailable local recognition 503. Sheet navigation remains available without recognition.
 
 `GET /v1/documents/{edition}/{revision}/representative` returns `pdfSha256` and `match`. A match contains the original one-based PDF `page` and a normalized `box` locating the cover artwork within that drawing sheet. The box is for matching against figure regions, not a replacement image. A null match means no clear winner. Missing document inputs return 404 and a failed comparison returns 503. This optional comparison never contacts a remote service.

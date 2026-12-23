@@ -103,3 +103,11 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 - **Automatic diagnostic emails need visible disclosure without interrupting reading.** Link the home notice to Privacy, show the reference after acceptance and avoid sending the same issue repeatedly. See [browser checks](web/tests/automatic-reports.spec.ts) and [mail checks](test_bug_reports.py).
 
 - **Automatic mail can crowd out reader feedback.** Preserve the final manual allowance and the draft after a rate limit. The [footer tests](web/tests/footer.spec.ts) check the suggested retry delay.
+
+- **Reference numbers can resemble figure labels and ordinary numbers.** Keep figure links independent. Check 200 on US12500000B2 page 4, including rotation, and retain the possible-match qualifier. Never infer absence from a missed detection.
+
+- **Whole-document copying can duplicate excerpts or drop collapsed inventors.** Build the header from available metadata and copy each original section once. Keep claim preambles and exclude reader controls, generated trees and highlight markup.
+
+- **A filing serial is not a publication number.** Check the US12500000B2 parent and same-filing links separately. Keep unsupported and conflicting targets unlinked and never derive relationships from citations.
+
+- **Plain callouts and small labels can disappear.** Check unbolded 44 and 46 in US5044980A, lettered 3a in US5279576A and both 210 and 218 in US12500000B2. Keep distinct locations separate and avoid treating figure captions and measurements as component references.

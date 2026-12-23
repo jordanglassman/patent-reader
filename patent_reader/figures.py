@@ -92,18 +92,22 @@ def regions(image: Image.Image, hits: list[Hit]) -> dict[str, list[float]]:
     return boxes
 
 
+def recognize(view: Image.Image) -> str:
+    data = BytesIO()
+    view.save(data, format='PNG')
+    result = subprocess.run(['tesseract', 'stdin', 'stdout', '--psm', '11', 'tsv'],
+                            input=data.getvalue(), capture_output=True, check=True,
+                            timeout=12, env={**os.environ, 'OMP_THREAD_LIMIT': '1'})
+    return result.stdout.decode()
+
+
 def detect(png: bytes) -> list[dict]:
     with Image.open(BytesIO(png), formats=['PNG']) as source:
         image = source.convert('L')
     image.thumbnail((1500, 1950))
     for angle in (0, 270, 90):
         view = image.rotate(angle, expand=True)
-        data = BytesIO()
-        view.save(data, format='PNG')
-        result = subprocess.run(['tesseract', 'stdin', 'stdout', '--psm', '11', 'tsv'],
-                                input=data.getvalue(), capture_output=True, check=True,
-                                timeout=12, env={**os.environ, 'OMP_THREAD_LIMIT': '1'})
-        hits = labels(result.stdout.decode(), view.size, angle)
+        hits = labels(recognize(view), view.size, angle)
         if hits:
             if len({h[0] for h in hits}) != len(hits):
                 return []
@@ -112,9 +116,9 @@ def detect(png: bytes) -> list[dict]:
     return []
 
 
-def sheet_figures(cache: Cache, sha: str, png: bytes) -> list[dict]:
+def sheet_figures(cache: Cache, sha: str, png: bytes, *, numerals: bool = False) -> list[dict]:
     # Serialize expensive work across browser tabs. Failures remain retryable.
-    key = VERSION + ':' + sha
+    key = ('drawing-numerals-2' if numerals else VERSION) + ':' + sha
     cached = saved_analysis(cache, 'figure_maps', key)
     if cached is not None:
         return json.loads(cached)
@@ -124,7 +128,85 @@ def sheet_figures(cache: Cache, sha: str, png: bytes) -> list[dict]:
         saved = cache.read(row[0]) if row else None
         if saved:
             return json.loads(saved)
-        figures = detect(png)
+        figures = detect_numerals(png) if numerals else detect(png)
         ref = cache.put(json.dumps(figures, allow_nan=False).encode())
         db.execute('INSERT OR REPLACE INTO figure_maps VALUES (?,?)', (key, ref))
         return figures
+
+
+def _candidates(tsv: str, size: tuple[int, int], angle: int) -> list[tuple[float, dict]]:
+    """Map individual printed tokens back to the original sheet, excluding captions."""
+    lines: dict[tuple[str, ...], list[dict]] = {}
+    for word in csv.DictReader(StringIO(tsv), delimiter='\t', quoting=csv.QUOTE_NONE):
+        if word.get('level') == '5' and word.get('text'):
+            lines.setdefault(tuple(word[k] for k in ('block_num', 'par_num', 'line_num')), []).append(word)
+    hits = []
+    for words in lines.values():
+        if any(re.match(r'^(?:FIG|SHEET|PATENT|US\b)', w['text'], re.I) for w in words):
+            continue
+        for word in words:
+            token = word['text']
+            if not re.fullmatch(r'[0-9]{1,5}[a-zA-Z]?', token) or not 50 <= float(word['conf']) <= 100:
+                continue
+            x, w = (int(word[k]) / size[0] for k in ('left', 'width'))
+            y, h = (int(word[k]) / size[1] for k in ('top', 'height'))
+            if angle == 90:
+                x, y, w, h = 1-y-h, x, h, w
+            elif angle == 270:
+                x, y, w, h = y, 1-x-w, h, w
+            if 0 <= x < x+w <= 1 and .09 <= y < y+h <= 1:
+                hits.append((float(word['conf']), dict(label=token, box=[x, y, w, h])))
+    return hits
+
+
+def numeral_boxes(tsv: str, size: tuple[int, int], angle: int) -> list[dict]:
+    return [hit for score, hit in _candidates(tsv, size, angle) if score >= 85]
+
+
+def _overlap(a: list[float], b: list[float]) -> float:
+    x, y, w, h = a
+    i, j, u, v = b
+    width = max(0., min(x+w, i+u) - max(x, i))
+    height = max(0., min(y+h, j+v) - max(y, j))
+    return width * height / min(w*h, u*v)
+
+
+def combine_numerals(first: list[tuple[float, dict]], second: list[tuple[float, dict]]) -> list[dict]:
+    """Keep distinct locations. A marginal score needs independent scale agreement."""
+    hits = []
+    for score, hit in first:
+        nearby = [(c, other) for c, other in second if _overlap(hit['box'], other['box']) >= .5]
+        if not nearby:
+            if score >= 85:
+                hits.append(hit)
+            continue
+        if len(nearby) != 1:
+            continue
+        confidence, other = nearby[0]
+        if other['label'] != hit['label'] or max(score, confidence) < 80:
+            continue
+        if sum(_overlap(other['box'], a['box']) >= .5 for _, a in first) == 1:
+            hits.append(hit if score >= confidence else other)
+    for score, hit in second:
+        if score >= 85 and not any(_overlap(hit['box'], a['box']) >= .5 for _, a in first):
+            hits.append(hit)
+    return hits
+
+
+def detect_numerals(png: bytes) -> list[dict]:
+    with Image.open(BytesIO(png), formats=['PNG']) as source:
+        image = source.convert('L')
+    smaller = image.copy()
+    smaller.thumbnail((1350, 1755))
+    image.thumbnail((2000, 2600))
+    for angle in (0, 270, 90):
+        view = image.rotate(angle, expand=True)
+        primary = _candidates(recognize(view), view.size, angle)
+        secondary = []
+        if smaller.size != image.size:
+            small = smaller.rotate(angle, expand=True)
+            secondary = _candidates(recognize(small), small.size, angle)
+        hits = combine_numerals(primary, secondary)
+        if hits:
+            return hits
+    return []

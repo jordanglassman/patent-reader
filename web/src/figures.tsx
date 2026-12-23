@@ -10,7 +10,7 @@ function valid({ label, box }: Detection) {
   if (typeof label !== 'string' || !/^\d{1,3}[A-Z]?$/.test(label)) return false
   return box === null || validBox(box)
 }
-function validBox(box: Box) {
+export function validBox(box: Box) {
   return (
     Array.isArray(box) &&
     box.length === 4 &&

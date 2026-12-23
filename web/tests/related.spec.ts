@@ -86,3 +86,50 @@ test('synthetic ambiguous shorthand and unsupported wording stay unresolved', ()
     partial: true,
   })
 })
+
+test('family publications are loaded on demand and navigate to the exact edition and back', async ({ page }) => {
+  const requests: string[] = []
+  page.on('request', r => { if (r.url().endsWith('/family')) requests.push(r.url()) })
+  await page.goto('/#US12500000B2')
+  const drawer = page.locator('.relatedApplications')
+  await expect(drawer).toBeVisible()
+  expect(requests).toHaveLength(0)
+  await drawer.locator(':scope > summary').click()
+  const family = page.getByRole('navigation', { name: 'Patent family' })
+  const publication = family.getByRole('link', { name: 'US 2025/0062032 A1' })
+  await expect(publication).toHaveAttribute('href', '/#US20250062032A1')
+  await expect(family.locator('a[href="/#US11972870B2"]')).toHaveCount(1)
+  await expect(family).toContainText('Continuation parent')
+  await expect(family.locator('a[href="/#US11482335B2"]')).toHaveCount(1)
+  await publication.click()
+  await expect(page.locator('.bar strong')).toHaveAttribute('title', 'US20250062032A1')
+  await page.goBack()
+  await expect(page.locator('.bar strong')).toHaveAttribute('title', 'US12500000B2')
+})
+
+test('continuation-in-part links work in both directions', async ({ page }) => {
+  await page.goto('/#US20260383835A1')
+  for (const [edition, side] of [['US20260387851A1', 'parent'], ['US20260383835A1', 'child']]) {
+    await page.locator('.relatedApplications > summary').click()
+    const row = page.locator('.familyRow').filter({ hasText: 'Continuation-in-part ' + side })
+    await row.locator('a[href="/#' + edition + '"]').click()
+    await expect(page.locator('.bar strong')).toHaveAttribute('title', edition)
+  }
+})
+
+test('divisional children and private navigation never add private edition URLs', async ({ page }) => {
+  await page.goto('/#US7417077B2')
+  await page.locator('.relatedApplications > summary').click()
+  await expect(page.locator('.familyRow').filter({ hasText: 'Divisional child' })).toHaveCount(2)
+  await page.goto('/?private=1')
+  const query = page.getByLabel('Patent number or URL')
+  await query.fill('US12500000B2')
+  await query.press('Enter')
+  await page.locator('.relatedApplications > summary').click()
+  const family = page.getByRole('navigation', { name: 'Patent family' })
+  await expect(family).toBeVisible()
+  await expect(family.locator('a')).toHaveCount(0)
+  await family.getByRole('button', { name: 'US 2025/0062032 A1' }).click()
+  await expect(page.locator('.byline')).toContainText('US20250062032A1')
+  expect(page.url()).toMatch(/\?private=1$/)
+})
