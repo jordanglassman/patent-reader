@@ -170,3 +170,9 @@ PATENT_READER_OFFLINE=1 .venv/bin/python -B -m pytest -q test_odp_controls.py te
 ### Local hosted ODP smoke test
 
 Run `Check hosted ODP.command` from a trusted personal Terminal after authorizing live local testing. It takes a hidden key once, with core dumps disabled and a clean environment. This test needs the saved study inputs. It uses in-process HTTPS test clients, disposable local admissions, saved full PDFs and a simulated Google outage. Only US12500000B2 and US20260000001A1 can reach the live ODP adapter. The test permits at most eight requests, checks identity, text, date, PDF digest and warm reuse, disables the fallback and discards its temporary store. The local result file contains aggregate counters and status only. Archive a prior result locally before repeating.
+
+### Voluntary reader reports
+
+GET `/v1/bug-reports` returns only an enabled flag. POST requires a same-origin admitted hosted browser and JSON containing a supported category, a description of 1–1500 characters and optionally a US edition. The maximum request size is 8192 bytes. Extra keys are rejected. The reader never preselects an edition or offers one in private mode. Only the report fields become message content. The server fixes the envelope and subject format.
+
+A single worker allows five attempts per browser and 30 total per rolling hour. Status 204 confirms SMTP acceptance, 429 indicates a limit, 502 indicates unconfirmed mail submission and 503 indicates disabled delivery. The UI preserves drafts on failure. Local and offline instances disable email.

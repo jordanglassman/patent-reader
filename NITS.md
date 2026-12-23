@@ -97,3 +97,5 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 - **Opening a new document used to replace a full-width preview with a split reader.** Keep one workspace, show verification beside the document number and fill the drawings pane in place. Compare the article, toolbar and pane positions before and after verification on desktop and mobile in the [progressive opening tests](web/tests/progressive.spec.ts).
 
 - **Equation bars displayed Mathematica labels.** US12647040B2, PDF page 13, column 11, shows three pairs of bars around I with subscript pk in equations (1) and (2). Check the [normalization regression](test_normalization.py) and inspect both equation numbers. Unrecognized annotations must still raise a warning.
+
+- **The footer category selector can cover the whole dialog.** The global picker style makes selects transparent and absolutely positioned. Keep the report selector visible in normal flow and exercise Cancel, category selection and Send in [footer tests](web/tests/footer.spec.ts).

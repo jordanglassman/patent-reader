@@ -1,3 +1,4 @@
+import { ReaderFooter } from './ReaderFooter'
 import { Appearance } from './Appearance'
 import { ReaderLink, readerLink, linkedEdition } from './readerLink'
 import { ForgetBrowser } from './ForgetBrowser'
@@ -583,6 +584,7 @@ function App() {
           </div>
         )
       )}
+      <ReaderFooter edition={privateMode || busy || error || early ? undefined : doc?.edition} />
     </Offline.Provider>
   )
 }

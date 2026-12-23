@@ -33,7 +33,8 @@ from .representative import representative
 from .pdf_pages import render_page
 from .contract import Manifest, Metadata
 from .resources import Busy, jobs
-from .traffic import Limited
+from .traffic import Limited, Window
+from .bug_reports import Mailbox, Report
 from .service import Reader, Unresolved, early_pdf, early_text
 from .sources import UnsupportedJurisdiction
 
@@ -166,6 +167,8 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         elif getattr(reader, 'requires_pairing', False):
             raise RuntimeError('Personal fallback cannot serve hosted requests')
     sessions = Sessions(reader)
+    mail = Mailbox.configured() if access and not reader.offline else None
+    reports = Window(3600, 30, 5)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -241,6 +244,32 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
 
     def owner(request: Request) -> str:
         return fingerprint(request.cookies.get(VISITOR, '')) if access else ''
+
+    @app.get('/v1/bug-reports')
+    def report_status() -> dict:
+        return {'enabled': mail is not None}
+
+    @app.post('/v1/bug-reports')
+    async def submit_report(request: Request) -> Response:
+        if mail is None:
+            return Response(status_code=503)
+        if request.headers.get('content-type', '').split(';')[0] != 'application/json':
+            return Response(status_code=415)
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > 8192:
+                return Response(status_code=413)
+            body.extend(chunk)
+        try:
+            report = Report.model_validate_json(body)
+        except ValueError:
+            return Response(status_code=422)
+        reports.take(owner(request))
+        try:
+            await run_in_threadpool(mail.send, report)
+        except (OSError, ValueError, RuntimeError):
+            return Response(status_code=502)
+        return Response(status_code=204)
 
     @app.post('/v1/private')
     def start_private(request: Request) -> dict:

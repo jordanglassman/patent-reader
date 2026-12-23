@@ -241,3 +241,9 @@ Exercise queue behavior with offline synthetic fixtures. Schedule production str
 ## Private tabs
 
 Keep a single reader worker. Its in-memory private sessions disappear on restart. Allow the same-origin `X-Reader-Session` header through the proxy and exclude it, bodies and document paths from logging. Disable access logs. Check memory headroom for four tabs plus concurrent processing. Private reading excludes editions from application storage and history. It does not conceal requests from providers, remove admission records or guarantee forensic erasure of browser data, swap, crash dumps or temporary files left by a process crash.
+
+### Optional reader report email
+
+Hosted online instances enable voluntary submissions only when the service receives a valid systemd credential named `report-mail`. Provision it separately as encrypted JSON using the host's credential management process. The fields are `host` (SMTP hostname), `username`, `password`, `sender` and `recipient` (one bare address each). Use a dedicated project mail account, a verified sender and a fixed recipient. Keep secrets out of the environment file, repository, logs and command arguments. Use a service override with `LoadCredentialEncrypted=report-mail:/etc/credstore.encrypted/report-mail` only after provisioning. Omit the directive to leave mail disabled. The credential is read at startup.
+
+The mail provider must accept authenticated SMTP over implicit TLS on port 465. Before activation, verify the intended recipient and test inbox delivery separately. Browser confirmation means the relay accepted the message. No application queue, automatic retries or issue database are involved. Mailbox retention is separate from the application cache. Removing the credential directive and restarting disables new sends. The reader then offers local copying.

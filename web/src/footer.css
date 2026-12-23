@@ -1,0 +1,93 @@
+.readerFooter {
+  margin-top: auto;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 3px 22px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  color: var(--muted, #526874);
+  font-size: 12px;
+}
+.readerFooter > strong {
+  margin-right: auto;
+}
+.readerFooter > button {
+  color: var(--accent);
+  font-weight: 600;
+}
+.readerFooter > button svg {
+  width: 15px;
+  height: 15px;
+}
+.reportDialog {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink, #162c3d);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 24px;
+  width: min(450px, 94vw);
+  max-height: 92dvh;
+  box-shadow: 0 12px 60px #00192938;
+}
+.reportDialog::backdrop {
+  background: #0d23366b;
+}
+.reportDialog h2 {
+  font-size: 19px;
+  margin: 0;
+}
+.reportDialog label {
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+  margin: 14px 0;
+}
+.reportDialog textarea,
+.reportDialog select {
+  position: static;
+  opacity: 1;
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  font-weight: 400;
+  color: inherit;
+  background: var(--surface);
+  padding: 9px;
+  border: 1px solid var(--muted, #85969e);
+  border-radius: 6px;
+  resize: vertical;
+}
+.reportDialog .includeEdition,
+.reportActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.reportActions {
+  margin-top: 18px;
+  justify-content: flex-end;
+}
+.reportActions button {
+  padding: 9px 14px;
+}
+.reportActions .reportPrimary {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+@media (max-width: 490px) {
+  .readerFooter {
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 3px 4px;
+  }
+  .readerFooter > strong {
+    display: none;
+  }
+}
