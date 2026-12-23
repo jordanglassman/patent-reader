@@ -1,5 +1,6 @@
 """Synthetic mail transport and disposable admission records. No external services."""
 import json
+import re
 import smtplib
 from unittest.mock import MagicMock
 
@@ -47,11 +48,21 @@ def test_email_envelope_and_limits(setup):
                 dict(edition='https://example.invalid/'), dict(category='Other\nCc: x')]:
         assert client.post(PATH, json=REPORT | bad).status_code == 422
     smtp.assert_not_called()
+    references = []
     for _ in range(5):
-        assert client.post(PATH, json=REPORT | dict(edition='US12647040B2')).status_code == 204
+        response = client.post(PATH, json=REPORT | dict(edition='US12647040B2'))
+        assert response.status_code == 204
+        reference = response.headers['X-Report-Reference']
+        assert re.fullmatch(r'CR-[A-F0-9]{12}', reference)
+        references.append(reference)
+    assert len(set(references)) == 5
     assert client.post(PATH, json=REPORT).status_code == 429
     mailbox = smtp.return_value.__enter__.return_value
     assert mailbox.send_message.call_count == 5
+    for reference, call in zip(references, mailbox.send_message.call_args_list):
+        sent = call.args[0]
+        assert f'[{reference}]' in str(sent['Subject'])
+        assert f'Reference: {reference}' in sent.get_content().splitlines()
     msg = mailbox.send_message.call_args.args[0]
     assert str(msg['To']) == CONFIG['recipient'] and not msg['Bcc']
     assert 'US12647040B2' in msg.get_content() and 'US12647040B2' not in msg['Subject']
@@ -64,6 +75,7 @@ def test_failure_does_not_echo_submission_or_credentials(setup):
     smtp.side_effect = smtplib.SMTPException('synthetic')
     result = client.post(PATH, json=REPORT)
     assert result.status_code == 502 and not result.content
+    assert 'X-Report-Reference' not in result.headers
 
 
 def test_disabled_without_mail_settings_or_online_admission(setup, tmp_path):

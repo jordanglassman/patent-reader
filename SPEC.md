@@ -60,7 +60,7 @@ See [ROADMAP.md](ROADMAP.md) for acceptance checks and [ARCHITECTURE.md](ARCHITE
 ## Report a problem
 
 - **R12** Explain reader warnings in plain language, identify affected content when known and say what to verify. Provide a one-click Copy bug report action for warnings and errors. Confirm successful copying with “Copied”. Keep assistant instructions out of the report. Include available edition, revision, stage, observed and expected behavior, reproducible steps, diagnostic codes and representative source locations. Exclude credentials, search parameters, unrelated records and patent prose. If clipboard access fails, select the report for manual copying.
-- Offer About, Privacy and Submit a bug report in the reader footer. Only send a report after explicit submission. Include a category and description, with an optional edition in regular mode. Never attach automatic diagnostics or identifiers to this email. Keep a copy option available when mail is unconfigured.
+- Offer About, Privacy and Submit a bug report in the reader footer. Only send a report after explicit submission. Show the same reference number in the submission confirmation, email subject and email body. Include a category and description, with an optional edition in regular mode. Never attach automatic diagnostics or identifiers to this email. Keep a copy option available when mail is unconfigured.
 
 ## Hosted access
 

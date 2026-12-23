@@ -19,6 +19,7 @@ function ReportDialog({ edition, close }: { edition?: string; close: () => void 
   const [state, setState] = useState<'checking' | 'disabled' | 'ready' | 'sending' | 'sent'>(
     'checking',
   )
+  const [reference, setReference] = useState('')
   const [notice, setNotice] = useState('')
   const sending = state === 'sending'
   const report = {
@@ -51,6 +52,7 @@ function ReportDialog({ edition, close }: { edition?: string; close: () => void 
         signal: AbortSignal.timeout(30000),
       })
       if (res.status === 204) {
+        setReference(res.headers.get('X-Report-Reference') ?? '')
         setState('sent')
         return
       }
@@ -93,7 +95,14 @@ function ReportDialog({ edition, close }: { edition?: string; close: () => void 
     >
       <h2 id="reportTitle">Submit a bug report</h2>
       {state === 'sent' ? (
-        <p role="status">Thank you. Your report was accepted for email delivery.</p>
+        <div role="status">
+          <p>Your report has been submitted.</p>
+          {reference && (
+            <p>
+              Reference number: <strong>{reference}</strong>
+            </p>
+          )}
+        </div>
       ) : (
         <>
           <p>

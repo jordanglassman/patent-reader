@@ -4,6 +4,7 @@ import json
 import os
 import stat
 from pathlib import Path
+import secrets
 import smtplib
 import ssl
 from typing import Literal
@@ -63,14 +64,16 @@ class Mailbox(BaseModel):
         except (OSError, ValueError, AttributeError):
             return None
 
-    def send(self, report: Report) -> None:
+    def send(self, report: Report) -> str:
+        reference = 'CR-' + secrets.token_hex(6).upper()
         message = EmailMessage()
-        message['Subject'] = 'Cited References bug report — ' + report.category
+        message['Subject'] = f'Cited References bug report [{reference}] — {report.category}'
         message['From'] = self.sender
         message['To'] = self.recipient
         edition = f'Edition: {report.edition}\n' if report.edition else ''
-        message.set_content(f'Cited References bug report\nCategory: {report.category}\n'
+        message.set_content(f'Cited References bug report\nReference: {reference}\nCategory: {report.category}\n'
                             f'{edition}\nReader description:\n{report.description}')
         with smtplib.SMTP_SSL(self.host, 465, timeout=8, context=ssl.create_default_context()) as smtp:
             smtp.login(self.username, self.password.get_secret_value())
             smtp.send_message(message)
+        return reference

@@ -283,10 +283,10 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         except Limited as exc:
             return Response(status_code=429, headers={'Retry-After': str(exc.seconds)})
         try:
-            await run_in_threadpool(mail.send, report)
+            reference = await run_in_threadpool(mail.send, report)
         except (OSError, ValueError, RuntimeError):
             return Response(status_code=502)
-        return Response(status_code=204)
+        return Response(status_code=204, headers={'X-Report-Reference': reference})
 
     @app.post('/v1/private')
     def start_private(request: Request) -> dict:
