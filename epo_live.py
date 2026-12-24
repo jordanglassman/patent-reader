@@ -20,7 +20,7 @@ from patent_reader.api import create_app
 from patent_reader.cache import Cache, digest
 from patent_reader.cache_stats import references
 from patent_reader.contract import Manifest
-from patent_reader.epo_transport import Budget, EpoClient, url
+from patent_reader.epo_transport import Budget, EpoClient, PublicationUnavailable, url
 from patent_reader.private import MemoryCache
 from patent_reader.resources import jobs
 from patent_reader.service import Reader, Unresolved
@@ -78,7 +78,7 @@ def retrieve(cache: Cache, client: EpoClient, edition: str) -> dict:
     if raw is None:
         raw = client.get(edition, 'xml')
     if not raw:
-        raise LookupError('EPO publication not found')
+        raise PublicationUnavailable('EPO publication not found')
     root = epo.parse(raw, edition, None)
     published = date.fromisoformat(root.get('date-publ')).isoformat()
     lang = root.get('lang')

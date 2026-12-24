@@ -120,3 +120,7 @@ The opt-in loopback service accepts exact EP A1, A2 and B1 identifiers, includin
 Accept WO publication years with six-digit serials, optionally followed by A1 or A2. Resolve to a single explicit edition. On eligible EP records, offer a keyboard-accessible action to open the related WO separately. Verify the EP reference against the WO publication number, publication date and PCT application before navigating. Preserve the EP revision and allow Back in regular mode. Preserve private mode throughout a private open.
 
 Display source OCR and translation notices in the reader and Copy All. Withhold unverified PDFs. Show separately reviewed sheets or a single complete, ordered multi-sheet sequence from the verified PDF. Preserve source page links and printed fractions. If the markers are uncertain or isolated, keep the full PDF beside the text and warn that separate sheets are unverified. Keep printed citation links disabled.
+
+### Combined local reader
+
+R1–R4 also cover EP and WO in the main local reader. One number field, library, document workspace and private tab accept US grants and applications, EP A1/A2/B1 and WO A1/A2. Require the EP kind and resolve kindless WO input only when unambiguous. Retain US progressive opens and citation tools. Do not imply printed citation support for EP or WO. Show source and translation warnings with the corresponding document. Retain the last successful view after a failed request. The hosted service remains US-only.

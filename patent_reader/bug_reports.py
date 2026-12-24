@@ -24,7 +24,7 @@ class Report(BaseModel):
     category: Literal['Citation or highlighting', 'Text or formatting', 'PDF or drawings',
                       'Opening a document', 'Other']
     description: str = Field(min_length=1, max_length=1500, pattern=r'^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+$')
-    edition: str | None = Field(default=None, pattern=r'^US[0-9]{1,12}(?:A[19]?|B[12])$')
+    edition: str | None = Field(default=None, pattern=r'^(?:US[0-9]{1,12}(?:A[19]?|B[12])|EP[0-9]{7}(?:A[12]|B1)|WO[0-9]{10}A[12])$')
 
 
 class DiagnosticReport(BaseModel):

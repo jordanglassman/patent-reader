@@ -278,9 +278,9 @@ export function documentIssue(doc: Manifest, tree?: DocumentTree): Issue | undef
 export function safeIdentifier(input: string) {
   const value = input.trim()
   const id =
-    value.match(/^https:\/\/patents\.google\.com\/patent\/(US[0-9A-Z]+)(?:\/|[?#]|$)/i)?.[1] ??
+    value.match(/^https:\/\/patents\.google\.com\/patent\/((?:US|EP|WO)[0-9A-Z]+)(?:\/|[?#]|$)/i)?.[1] ??
     value
-  return /^(?:US\s*)?[0-9][0-9 ,/]*(?:\s*[AB][129]?)?$/i.test(id)
+  return /^(?:(?:US|EP|WO)\s*)?[0-9][0-9 ,/-]*(?:\s*[AB][129]?)?$/i.test(id)
     ? id.slice(0, 50)
     : 'unrecognized input (omitted)'
 }

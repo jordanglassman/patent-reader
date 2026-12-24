@@ -234,17 +234,18 @@ export function ReaderInfo({ section, close, wo, european, offline }: { wo?: boo
           <>
             <p>
               Cited References is an independent patent reader designed to make reviewing and citing
-              U.S. patents and published patent applications faster and easier.
+               {wo ? 'US, EP and WO publications' : 'U.S. patents and published patent applications'} faster and easier.
             </p>
             <p>
               Read specifications and claims alongside drawings and original publication PDFs,
               navigate by column and line or paragraph number, and copy passages with formatted
               citations.
             </p>
+            {wo && <p>EP and WO reading includes source PDFs when verified. Printed citation links are limited to supported US documents. WO text may be OCR-derived or machine translated.</p>}
             <h3>Sources and accuracy</h3>
             <p>
               Document data comes from Google Patents and the United States Patent and Trademark
-              Office (USPTO).
+              Office (USPTO){wo && ', as well as the European Patent Office (EPO)'}.
             </p>
             <p>
               Text, formatting, drawings and citation mappings are processed automatically and may
@@ -261,8 +262,7 @@ export function ReaderInfo({ section, close, wo, european, offline }: { wo?: boo
             <h3>Document retrieval</h3>
             <p>
               Cited References retrieves public patent documents from third-party sources, including
-              Google Patents and the USPTO. These providers may receive the publication numbers
-              requested.
+              {wo ? 'Google Patents and the USPTO for US documents, the EPO for EP and Google Patents for WO. Uncached requests, retries and online private opens disclose the requested number and network address. EP and WO transfer limits store timing and sizes without document numbers.' : 'Google Patents and the USPTO. These providers may receive the publication numbers requested.'}
             </p>
             <h3>Regular reading</h3>
             <p>

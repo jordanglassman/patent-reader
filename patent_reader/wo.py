@@ -11,7 +11,7 @@ from lxml import html
 
 from . import epo, google_html, wo_drawings
 from .cache import Cache, digest
-from .epo_transport import BoundedClient
+from .epo_transport import BoundedClient, PublicationUnavailable
 from .pdf_pages import render_page
 from .service import Unresolved
 from .traffic import Limited
@@ -148,7 +148,7 @@ def verified(data: bytes, edition: str, published: str) -> bool:
 def retrieve(cache: Cache, client: Client, requested: str) -> dict:
     raw = client.page(requested)
     if not raw:
-        raise LookupError('WO publication unavailable')
+        raise PublicationUnavailable('WO publication unavailable')
     edition, metadata, target = inspect(raw, requested)
     at = datetime.now(timezone.utc).isoformat()
     record = dict(edition=edition, number=edition[:-2], processor=VERSION, metadata=metadata)

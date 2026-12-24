@@ -260,7 +260,18 @@ function App() {
   const [automatic, setAutomatic] = useState(false)
   const [wo, setWo] = useState(false)
   const [european, setEuropean] = useState(false)
+  const combined = wo && !european
   const [offline, setOffline] = useState(true)
+  const numberTip = combined
+    ? 'Open a US grant or application, an EP publication with kind A1, A2 or B1, or a WO publication by number or Google Patents URL'
+    : wo ? 'Enter an EP or WO publication number or its Google Patents URL'
+    : european ? offline ? 'Enter a saved European publication number or its Google Patents URL'
+      : 'Enter an EP publication number with kind A1, A2 or B1, or its Google Patents URL'
+    : 'Enter a US patent number, publication number or Google Patents URL'
+  const numberExample = combined ? 'US, EP or WO number or Google Patents URL'
+    : wo ? 'EP or WO publication number or URL'
+    : european ? 'European publication, e.g. EP 3 267 333 A1'
+    : 'US patent number, publication or Google Patents URL'
   const [doc, setDoc] = useState<Manifest>()
   const [tree, setTree] = useState<DocumentTree>()
   const [error, setError] = useState<Issue>()
@@ -450,7 +461,9 @@ function App() {
         if (pending.current) return
         const requested = linkedEdition()
         if (requested) void open(requested, 'open', !privateLibrary)
-        else if (/^#US/i.test(location.hash)) {
+        else if (woEnabled && /^#(EP|WO)/i.test(location.hash)) {
+          setError({ stage: 'Reader link', messages: ['Invalid publication link. Include the publication kind.'], action: 'Open a reader link.', expected: 'An EP or WO edition with kind code.', details: [] })
+        } else if (/^#US/i.test(location.hash)) {
           setError({ stage: 'Reader link', messages: ['Invalid US edition in this link.'], action: 'Open a reader link.', expected: 'A US edition with kind code.', details: [] })
         }
       })
@@ -485,11 +498,11 @@ function App() {
         >
           <input
             aria-label="Patent number or URL"
-            title={wo ? 'Enter an EP or WO publication number or its Google Patents URL' : european ? offline ? 'Enter a saved European publication number or its Google Patents URL' : 'Enter an EP publication number with kind A1, A2 or B1, or its Google Patents URL' : 'Enter a US patent number, publication number or Google Patents URL'}
+            title={numberTip}
             autoComplete="off"
             spellCheck={false}
             disabled={!available}
-            placeholder={wo ? 'EP or WO publication number or URL' : european ? 'European publication, e.g. EP 3 267 333 A1' : 'US patent number, publication or Google Patents URL'}
+            placeholder={numberExample}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             required
@@ -518,9 +531,9 @@ function App() {
         {!privateMode && hosted === false && (
           <label className="picker library">
             <FolderOpen />
-            {wo ? 'Library' : european ? 'EP library' : 'Cache'}
-            <select title={wo ? 'Open a cached EP or WO publication' : european ? 'Open a saved European publication' : 'Open a locally cached document'}
-                aria-label={wo ? 'Saved EP and WO publications' : european ? 'Saved European publications' : 'Cache'} value="" onChange={(e) => open(e.target.value, 'cached')}>
+            {european ? wo ? 'Library' : 'EP library' : 'Cache'}
+            <select title={combined ? 'Open a saved US, EP or WO publication without contacting its source' : wo ? 'Open a cached EP or WO publication' : european ? 'Open a saved European publication' : 'Open a locally cached document'}
+                aria-label={european ? wo ? 'Saved EP and WO publications' : 'Saved European publications' : 'Cache'} value="" onChange={(e) => open(e.target.value, 'cached')}>
               <option value="" disabled>
                 {european ? 'Choose a publication' : 'Cached documents'}
               </option>
@@ -582,8 +595,8 @@ function App() {
                   </p>
                   <p>
                     {offline
-                      ? european ? 'Offline · Enter a saved EP edition.' : 'Offline · Enter a cached US edition to read it without updating cache usage.'
-                      : wo ? 'Private · The EPO receives EP requests and Google Patents receives WO requests. Transfer usage is recorded without identifiers.' : european ? 'Private · The EPO receives the requested number. Only aggregate transfer usage is saved.'
+                      ? combined ? 'Offline · Open a saved US, EP or WO publication in memory.' : european ? 'Offline · Enter a saved EP edition.' : 'Offline · Enter a cached US edition to read it without updating cache usage.'
+                      : combined ? 'Private · US requests go to Google Patents and the USPTO, EP requests to the EPO and WO requests to Google Patents.' : wo ? 'Private · The EPO receives EP requests and Google Patents receives WO requests. Transfer usage is recorded without identifiers.' : european ? 'Private · The EPO receives the requested number. Only aggregate transfer usage is saved.'
                       : 'Online · Google Patents and the USPTO receive retrieval requests.'}
                   </p>
                   <p>
@@ -596,7 +609,11 @@ function App() {
               )
             ) : (
               <>
-                {offline
+                {combined ? <>
+                  <p>Enter a US grant or application, an EP publication with A1, A2 or B1, or a WO number such as WO 2020/012442.</p>
+                  <p>{offline ? 'Choose a saved publication from Cache. Online retrieval is disabled.'
+                    : 'Uncached requests go to Google Patents and the USPTO for US documents, the EPO for EP and Google Patents for WO. Regular opens are saved locally.'}</p>
+                </> : offline
                   ? european ? <>European publications · Offline preview
                     <p>Select a saved record from the EP library above. Some records contain only bibliographic details.</p>
                   </> : 'Enter a cached US edition. Online retrieval is disabled.'

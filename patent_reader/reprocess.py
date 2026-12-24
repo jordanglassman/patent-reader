@@ -77,6 +77,9 @@ def _analysis(cache: Cache, old: dict, record: dict) -> None:
 
 def rebuild(reader: service.Reader, edition: str) -> str:
     """Use only the latest saved inputs. Never enter the retrieval pipeline."""
+    # EP and WO have independent text, PDF and drawing versions.
+    if edition.startswith(('EP', 'WO')):
+        return 'skipped'
     cache = reader.cache
     with cache.guard():
         old = cache.find(edition)

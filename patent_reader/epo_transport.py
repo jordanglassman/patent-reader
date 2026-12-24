@@ -26,6 +26,10 @@ def url(edition: str, ext: str) -> str:
             edition[:9] + 'NW' + edition[9:] + '/document.' + ext)
 
 
+class PublicationUnavailable(LookupError):
+    """The public provider had no matching publication."""
+
+
 class Budget:
     """Account for in-flight and interrupted transfers without storing identifiers."""
     def __init__(self, path: Path, *, per_minute: int | None = None, allowance: int | None = None):

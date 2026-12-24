@@ -89,7 +89,7 @@ class PrivateReader(Reader):
         # Swap only after success. An in-flight asset can finish using the old snapshot.
         with jobs.job(self):
             cache = MemoryCache()
-            if self.offline or self.regular.ep_preview:
+            if self.offline or self.regular.ep_preview or getattr(self.regular, 'wo_enabled', False):
                 doc = self.regular.private_snapshot(cache, value, mode)
             else:
                 doc = Reader(cache, self.fetch).open(value, mode, before_fetch=before_fetch)

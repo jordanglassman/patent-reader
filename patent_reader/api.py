@@ -39,6 +39,7 @@ from .mail_quota import MailQuota
 from .bug_reports import DiagnosticReport, Mailbox, Report, automatic_enabled, send_once
 from .service import Reader, Unresolved, early_pdf, early_text
 from .sources import UnsupportedJurisdiction
+from .epo_transport import PublicationUnavailable
 
 
 # Only the pre-paint theme bootstrap in web/index.html runs inline.
@@ -160,9 +161,13 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
     local_reader = reader is None and access is None and local_host is None
     if reader is None:
         root = Path(os.environ.get('PATENT_READER_CACHE', 'runs/cache'))
-        reader = Reader(Cache(root), offline=os.environ.get('PATENT_READER_OFFLINE') == '1')
+        factory = Reader
+        if local_reader:
+            from .combined import CombinedReader
+            factory = CombinedReader
+        reader = factory(Cache(root), offline=os.environ.get('PATENT_READER_OFFLINE') == '1')
 
-    if access is not None and reader.ep_preview:
+    if access is not None and (reader.ep_preview or getattr(reader, 'wo_enabled', False)):
         raise RuntimeError('European preview is local only')
     if access is not None:
         from .odp_reader import PilotReader
@@ -395,9 +400,14 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         except Limited as exc:
             raise HTTPException(429, 'Usage limit reached', headers={'Retry-After': str(exc.seconds)}) from exc
         except UnsupportedJurisdiction as exc:
-            raise HTTPException(422, dict(code='non_us', publication=exc.publication)) from exc
+            detail: dict[str, str | bool] = dict(code='non_us', publication=exc.publication)
+            if getattr(reader, 'wo_enabled', False):
+                detail['international'] = True
+            raise HTTPException(422, detail) from exc
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
+        except PublicationUnavailable as exc:
+            raise HTTPException(404, 'Publication unavailable') from exc
         except LookupError as exc:
             raise HTTPException(404, 'Not cached') from exc
         except Unresolved as exc:

@@ -94,6 +94,8 @@ async function request(url: string, body?: object, signal?: AbortSignal, progres
       502: 'Could not verify this edition with the available sources.',
     }
     const detail = (await response.json().catch(() => null))?.detail
+    if (response.status === 404 && detail === 'Publication unavailable')
+      throw new RequestFailure('This publication was unavailable. Check the number and kind code.', 404, 'unavailable')
     if (detail?.wo === 'relationship_conflict')
       throw new RequestFailure('This WO publication does not match the EP reference.', 502, 'conflict')
     if (response.status === 422 && (detail === 'This WO publication does not match the EP reference.' ||
@@ -116,7 +118,8 @@ async function request(url: string, body?: object, signal?: AbortSignal, progres
         id +
           ' is ' +
           description +
-          '. Cited References currently supports only US patents and published US applications.',
+          (detail.international ? '. This reader supports US, EP and WO publications.'
+            : '. Cited References currently supports only US patents and published US applications.'),
         422,
         'non_us',
         id,

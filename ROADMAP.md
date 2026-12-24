@@ -213,3 +213,8 @@ The current fallback uses evidence about the file, with no publication date cuto
 - [x] Verify direct A1 and A2 retrieval, EP bibliography and grant links, independent cached editions, private navigation, Back, source labels and partial PDF recovery in the [local preview](LOCAL_API.md).
 - [x] Extract complete multi-sheet WO runs beyond the reviewed hash list. Validate page order, navigation, private reads, saved upgrades and PDF fallback against [additional scans](evidence/wo-margin-validation.json).
 - [ ] Investigate independent confirmation for single sheets and test additional irregular layouts, publications with no drawings and later corrections. Assess source reliability before considering hosted access.
+
+### Main local reader integration
+
+- [x] Combine US, EP and WO opens, caching, private navigation, source notices, offline recovery and related EP-to-WO navigation. Check mixed-library selection, restoration of US controls, tooltip coverage and unsupported authorities.
+- [ ] Validate packaging and deployment separately before enabling international retrieval on a hosted site. Include provider limits, privacy, rollback with mixed caches and the outstanding language and citation checks above.

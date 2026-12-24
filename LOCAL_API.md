@@ -241,3 +241,17 @@ The December 23 local sample included three bibliography-only EP links and two g
 Try [WO2023108697A1](http://127.0.0.1:18685/#WO2023108697A1) for sheets on PDF pages 20–23 and [WO2009065610A1](http://127.0.0.1:18685/#WO2009065610A1) for the single-sheet fallback. To replay the additional scans, set `WO_MARGINS` to the directory of edition-named PDFs and run `.venv/bin/python -m pytest -q test_wo_drawings.py`. The hashes and visually reviewed page intervals are in [the test manifest](evidence/wo-margin-validation.json). Keep the preview library idle during the browser suite because it compares the whole library before and after a private open.
 
 The local trial used the prior unpinned example plus 15 more anonymous Google Patents PDF downloads. WO2025207803A1 had no matching downloadable PDF link and was excluded from the drawing sample. The 16 comparison PDFs include A1 and A2 publications from 2004–2024, with Chinese and Japanese examples. Compare rendered page overviews with the first and last drawing, including adjacent claims and search pages. All 126 sheets across the 15 multi-sheet examples matched the reviewed ranges. The lone 1/1 marker on page 17 of WO2009065610A1 remained in PDF view. The original six hash-reviewed publications retained their 49 sheets. These examples informed detector tuning, so the results describe this sample only.
+
+### Combined US, EP and WO reader
+
+Use the normal local API factory with a dedicated cache. Build the web client first. From the repository root run the following command.
+
+```sh
+PATENT_READER_CACHE=runs/combined .venv/bin/python -m uvicorn patent_reader.api:create_app --factory --host 127.0.0.1 --port 18686 --no-access-log
+```
+
+Try [US12500000B2](http://127.0.0.1:18686/#US12500000B2), [EP3785419B1](http://127.0.0.1:18686/#EP3785419B1), [WO2023108697A1](http://127.0.0.1:18686/#WO2023108697A1) or [the EP bibliography with a related WO](http://127.0.0.1:18686/#EP3820579A1). Cache reopens saved documents. Online Random uses the existing US sample. Offline Random chooses from saved publications. Printed citation support is US-specific.
+
+Set PATENT_READER_OFFLINE=1 for cache-only use. Regular and private sessions report woEnabled without europeanPreview in the combined reader. The hosted API continues to advertise neither capability. The public providers receive uncached and private online requests. Mail delivery remains limited to the existing configured endpoints.
+
+The [offline integration checks](test_combined.py) replay sources using WO, EP and the M1 snapshot. Run `./node_modules/.bin/playwright test tests/combined.spec.ts` from web with the mixed sample in runs/m3-pair. The tests require US12500000B2, US20140019331A1, EP3785419B1, EP3820579A1, WO2020012442A1 and WO2023108697A1. No documents or credentials are included in Git.

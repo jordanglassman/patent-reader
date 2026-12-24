@@ -542,7 +542,7 @@ test('non-US input explains the limitation and strips search terms from the link
   await input.press('Enter')
   const warning = page.getByRole('alert')
   await expect(warning).toContainText('CN109797436B is a Chinese patent document')
-  await expect(warning).toContainText('only US patents')
+  await expect(warning).toContainText('supports US, EP and WO publications')
   await expect(warning.getByRole('link')).toHaveAttribute('href', url)
   await expect(page.locator('.bar strong')).toHaveAttribute('title', 'US12500000B2')
   await input.fill('US123456789')
