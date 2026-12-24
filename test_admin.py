@@ -273,3 +273,52 @@ def test_pilot_store_is_separate_and_restricts_operator_changes(tmp_path, monkey
     for origin in (ORIGIN, 'https://other.example'):
         with pytest.raises(RuntimeError, match='pilot mode'):
             Invitations(store.path, origin, pilot=origin != ORIGIN)
+
+
+def test_full_selector_keeps_pilot_paused_until_authorized_change(tmp_path, monkeypatch):
+    for key, value in [('PILOT', '1'), ('ACCESS_DB', str(tmp_path/'pilot')), ('ORIGIN', ORIGIN)]:
+        monkeypatch.setenv('PATENT_READER_'+key, value)
+    monkeypatch.delenv('PATENT_READER_ADMIN_LEVELS', raising=False)
+    store = Invitations.configured()
+    pair = store.redeem(store.issue().split('#')[1])
+    store.pause(True)
+    monkeypatch.setenv('PATENT_READER_ADMIN_LEVELS', 'yes')
+    with pytest.raises(RuntimeError, match='admin levels'):
+        Invitations.configured()
+    monkeypatch.setenv('PATENT_READER_ADMIN_LEVELS', '1')
+    store = Invitations.configured()
+    app = create_app(Reader(Cache(tmp_path/'cache'), offline=True), access=store)
+    operator = TestClient(app, base_url=ORIGIN)
+    guest = TestClient(app, base_url=ORIGIN)
+    activate(store, operator)
+    info = operator.get('/admin/status').json()
+    assert info['pilot'] and info['publicLevels'] and info['paused']
+    assert info['admission']['resume'] == 6 and store.recognize(*pair)
+    assert guest.get('/v1/library').status_code == 401
+    assert not store.admit(0, info['admission']['revision'])
+    body = dict(level=0, delay=5, revision=info['admission']['revision'])
+    def change(client, data, headers=HEADERS):
+        return client.post('/admin/admission', headers=headers, json=data).status_code
+    assert change(guest, body) in (401, 403)
+    assert change(operator, body, {'origin': 'https://other.example'}) == 403
+    assert change(operator, dict(body, level=4)) == 422
+    assert change(operator, dict(body, revision=0)) == 409
+    assert store.entrance()['level'] == 7
+    for level in (0, 7, 1, 2, 3, 6, 7):
+        revision = store.entrance()['revision']
+        assert change(operator, dict(body, level=level, revision=revision)) == 204
+        assert change(operator, dict(body, level=0, revision=revision)) == 409
+        reopened = Invitations.configured()
+        assert reopened.entrance()['level'] == level
+        if level == 0:
+            assert guest.get('/').status_code == 200
+            assert guest.get('/v1/library').json()['unrestricted']
+            assert guest.get('/admin/status').status_code == 401
+            assert change(guest, dict(body, revision=revision+1)) in (401, 403)
+            with pytest.raises(RuntimeError, match='invitation-only'):
+                Invitations(store.path, ORIGIN, pilot=True)
+        if level == 7:
+            assert not reopened.admit(0, revision+1)
+            assert guest.get('/v1/library').status_code == 200
+    assert store.recognize(*pair)
+    assert TestClient(app, base_url=ORIGIN).get('/v1/library').status_code == 401

@@ -12,7 +12,7 @@ async function sendDiagnostics(text: string) {
   // Keep the request below the server limit even for long lists of source paths.
   const encode = new TextEncoder()
   let diagnostics = text
-  while (diagnostics.length > 12000 || encode.encode(JSON.stringify({ diagnostics })).length > 16384) {
+  while (diagnostics.length > 12000 || encode.encode(JSON.stringify({ diagnostics })).length > 16000) {
     diagnostics = diagnostics.slice(0, Math.floor(diagnostics.length * 0.85)) + '\n[Diagnostics truncated]'
   }
   const response = await fetch(endpoint + '/automatic', {

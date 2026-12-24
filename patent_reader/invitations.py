@@ -31,12 +31,13 @@ def fingerprint(value: str) -> str:
 
 
 class Invitations:
-    def __init__(self, path: Path, origin: str, *, pilot: bool = False):
+    def __init__(self, path: Path, origin: str, *, pilot: bool = False, admin_levels: bool = False):
         url = urlsplit(origin)
         if (not url.hostname or not re.fullmatch(r'[a-z0-9.-]+', url.hostname)
                 or origin != 'https://' + url.hostname + (f':{url.port}' if url.port else '')):
             raise ValueError('Configure an exact HTTPS origin without a trailing slash')
         self.pilot = pilot
+        self.public_levels = not pilot or admin_levels
         self.odp = None
         self.traffic = Traffic()
         self.origin = origin
@@ -84,7 +85,9 @@ class Invitations:
                 CREATE TRIGGER IF NOT EXISTS redeemed AFTER UPDATE OF visitor ON admissions
                     BEGIN UPDATE roster SET version=version+1; END;
             ''')
-            if pilot and self.policy(db)['resume'] != 6:
+            if self.policy(db)['resume'] not in LEVELS[:-1]:
+                raise RuntimeError('Invalid saved admission level')
+            if not self.public_levels and self.policy(db)['resume'] != 6:
                 raise RuntimeError('Pilot requires invitation-only admission')
         self.prune()
 
@@ -112,8 +115,11 @@ class Invitations:
         mode = os.environ.get('PATENT_READER_PILOT', '0')
         if mode not in ('0', '1'):
             raise RuntimeError('Invalid pilot setting')
+        levels = os.environ.get('PATENT_READER_ADMIN_LEVELS', '0')
+        if levels not in ('0', '1'):
+            raise RuntimeError('Invalid admin levels setting')
         return cls(Path(os.environ['PATENT_READER_ACCESS_DB']), os.environ['PATENT_READER_ORIGIN'],
-                   pilot=mode == '1')
+                   pilot=mode == '1', admin_levels=levels == '1')
 
     @contextmanager
     def connection(self) -> Iterator[sqlite3.Connection]:
@@ -145,7 +151,7 @@ class Invitations:
         return dict(level=7 if paused else level, resume=level, delay=delay, revision=revision)
 
     def configure(self, level: int, delay: int, revision: int) -> bool:
-        if self.pilot and level not in (6, 7):
+        if not self.public_levels and level not in (6, 7):
             return False
         if level not in LEVELS or not 1 <= delay <= 300:
             raise ValueError('Invalid admission policy')
@@ -184,7 +190,7 @@ class Invitations:
         with self.connection() as db:
             db.execute('BEGIN IMMEDIATE')
             policy = self.policy(db)
-            if self.pilot or level not in (0, 1, 2, 3) or level != policy['level'] or revision != policy['revision']:
+            if not self.public_levels or level not in (0, 1, 2, 3) or level != policy['level'] or revision != policy['revision']:
                 return None
             now = time.time()
             if level in (2, 3):

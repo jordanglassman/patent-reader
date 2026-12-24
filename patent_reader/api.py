@@ -16,6 +16,7 @@ from typing import Literal
 
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.concurrency import run_in_threadpool
+from starlette.requests import ClientDisconnect
 from fastapi.staticfiles import StaticFiles
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -186,7 +187,7 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
     if local_reader and not reader.offline:
         mail = Mailbox.local()
     reports = Window(3600, 30, 5)
-    diagnostics = Window(3600, 20)
+    diagnostics = Window(3600, 20, 8 if access else None)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -258,15 +259,13 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
             with access.connection() as db:
                 unrestricted = access.policy(db)['level'] == 0
             result = dict(offline=reader.offline, editions=[], privateLibrary=True, unrestricted=unrestricted)
-            if getattr(reader, 'wo_enabled', False):
-                result['woEnabled'] = True
-            return result
-        result = dict(offline=reader.offline, editions=reader.cache.editions())
-        if reader.ep_preview:
-            result['europeanPreview'] = True
+        else:
+            result = dict(offline=reader.offline, editions=reader.cache.editions())
+            if reader.ep_preview:
+                result['europeanPreview'] = True
         if getattr(reader, 'wo_enabled', False):
             result['woEnabled'] = True
-        if local_reader and mail_available(request) and automatic_enabled():
+        if can_automate(request):
             result['automaticReports'] = True
         return result
 
@@ -282,10 +281,15 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
                 and request.client is not None and request.client.host == '127.0.0.1'
                 and request.headers.get('host') in ('127.0.0.1:8000', 'localhost:8000'))
 
+    def can_automate(request: Request) -> bool:
+        return (mail_available(request) and 'x-reader-session' not in request.headers
+                and (local_reader or bool(access and access.pilot))
+                and automatic_enabled(access is not None))
+
     @app.get('/v1/bug-reports')
     def report_status(request: Request) -> dict:
-        if local_reader and mail_available(request):
-            return {'enabled': True, 'automatic': automatic_enabled()}
+        if mail_available(request) and (local_reader or (access and access.pilot)):
+            return {'enabled': True, 'automatic': can_automate(request)}
         return {'enabled': mail_available(request)}
 
     @app.post('/v1/bug-reports/automatic')
@@ -294,17 +298,21 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         if mail is None or not mail_available(request):
             return Response(status_code=503)
         automatic = request.url.path.endswith('/automatic')
-        if automatic and (not local_reader or 'x-reader-session' in request.headers or not automatic_enabled()):
+        if automatic and not can_automate(request):
             return Response(status_code=403)
         if not access and request.headers.get('origin') != str(request.base_url).rstrip('/'):
             return Response(status_code=403)
         if request.headers.get('content-type', '').split(';')[0] != 'application/json':
             return Response(status_code=415)
         body = bytearray()
-        async for chunk in request.stream():
-            if len(body) + len(chunk) > (16384 if automatic else 8192):
-                return Response(status_code=413)
-            body.extend(chunk)
+        try:
+            async for chunk in request.stream():
+                if len(body) + len(chunk) > (16000 if automatic else 8192):
+                    return Response(status_code=413)
+                body.extend(chunk)
+        except ClientDisconnect:
+            # Caddy can terminate the stream when it rejects an oversized body.
+            return Response(status_code=400)
         try:
             report = (DiagnosticReport if automatic else Report).model_validate_json(body)
         except ValueError:

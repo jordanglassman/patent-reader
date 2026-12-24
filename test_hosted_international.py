@@ -119,3 +119,23 @@ def test_link_checks_and_budget_on_every_transfer(hosted, private):
     access.traffic.opens.per_browser = 1
     assert post('WO2020012442', related_ep=source).status_code == 429
     assert len(calls) == 5
+
+
+def test_combined_restart_preserves_unrestricted_pilot(tmp_path, monkeypatch):
+    for key, value in dict(ACCESS_DB=str(tmp_path/'access.db'), CACHE=str(tmp_path/'cache'),
+                           ORIGIN=ORIGIN, PILOT='1', ADMIN_LEVELS='1', OFFLINE='0',
+                           ODP_PERSISTENT='1').items():
+        monkeypatch.setenv('PATENT_READER_' + key, value)
+    monkeypatch.setattr('patent_reader.odp_controls.service_key', lambda *args: None)
+    monkeypatch.setattr('patent_reader.api.Mailbox.configured', lambda: Mock())
+    monkeypatch.setattr('patent_reader.api.automatic_enabled', lambda *args: True)
+    access = Invitations.configured()
+    assert access.configure(0, 5, access.entrance()['revision'])
+    before = access.entrance()
+    browser = TestClient(create_hosted_app(), base_url=ORIGIN, headers={'origin': ORIGIN})
+    assert browser.get('/v1/library').status_code == 401
+    assert browser.get('/').status_code == 200
+    library = browser.get('/v1/library').json()
+    assert library['unrestricted'] and library['woEnabled'] and library['automaticReports']
+    assert library['editions'] == [] and library['privateLibrary']
+    assert access.entrance() == before

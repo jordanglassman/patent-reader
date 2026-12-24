@@ -1365,13 +1365,14 @@
       el('policy').textContent = 'Live · Level ' + level + ' · ' + descriptions[level] +
         (level === 3 ? ' Delay of ' + delay + ' seconds.' : '') +
         (s.paused ? ' Resume restores level ' + resume + '.' : '')
+      const restricted = s.pilot && s.publicLevels !== true
       for (const option of el('level').options) {
-        option.disabled = Boolean(s.pilot) && Number(option.value) < 6
+        option.disabled = restricted && Number(option.value) < 6
       }
-      el('level').title = s.pilot
+      el('level').title = restricted
         ? 'Choose invitation only or suspend admissions during the pilot'
-        : 'Choose how new browsers gain access'
-      if (s.pilot) el('policy').textContent += ' Pilot mode restricts entry to invitations.'
+        : 'Choose a level, then review and confirm with Apply policy'
+      if (restricted) el('policy').textContent += ' Pilot mode restricts entry to invitations.'
       el('level').value = String(level)
       el('delay').value = delay
       el('inviteTools').hidden = level !== 6
@@ -1424,7 +1425,8 @@
     async function changeLevel(level, delay) {
       const { revision } = snapshot.admission
       const extra = level === 3 ? ' Wait time is ' + delay + ' seconds.' : ''
-      const explanation = descriptions[level] + extra + ' Recognized browsers keep access.'
+      const explanation = descriptions[level] + extra + ' Recognized browsers keep access.' +
+        (level < 6 ? ' This allows public entry without an invitation. Reader rate limits still apply.' : '')
       if (!(await ask('Apply level ' + level + '?', explanation, 'Confirm change'))) return
       run(async () => {
         await api('admission', {level, delay, revision})

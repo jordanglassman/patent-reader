@@ -118,7 +118,7 @@ def detect(png: bytes) -> list[dict]:
 
 def sheet_figures(cache: Cache, sha: str, png: bytes, *, numerals: bool = False) -> list[dict]:
     # Serialize expensive work across browser tabs. Failures remain retryable.
-    key = ('drawing-numerals-2' if numerals else VERSION) + ':' + sha
+    key = ('drawing-numerals-3' if numerals else VERSION) + ':' + sha
     cached = saved_analysis(cache, 'figure_maps', key)
     if cached is not None:
         return json.loads(cached)
@@ -198,7 +198,7 @@ def detect_numerals(png: bytes) -> list[dict]:
         image = source.convert('L')
     smaller = image.copy()
     smaller.thumbnail((1350, 1755))
-    image.thumbnail((2000, 2600))
+    image.thumbnail((1950, 2600))
     for angle in (0, 270, 90):
         view = image.rotate(angle, expand=True)
         primary = _candidates(recognize(view), view.size, angle)

@@ -118,3 +118,13 @@ def test_synthetic_scale_agreement_and_conflicting_labels():
     assert figures.combine_numerals([(96, first)], [(92, conflict)]) == []
     assert figures.combine_numerals([(96, first)], [(92, nearby), (90, separate)]) == [first, separate]
     assert figures.combine_numerals([(52, first)], [(82, separate)]) == []
+
+
+def test_reviewed_page_four_numerals():
+    # US12500000B2, reviewed labels on the second drawing sheet.
+    path = Path('runs/m3-pair/objects/f591f8a8e94000109c560a47087b5e30d7986f18ae7661b73cd85e6d22e31f6e')
+    if not path.is_file() or not shutil.which('tesseract'):
+        pytest.skip('Saved drawing and Tesseract required')
+    hits = figures.detect_numerals(path.read_bytes())
+    for label in ('200', '210', '218'):
+        assert sum(hit['label'] == label for hit in hits) == 1

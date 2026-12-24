@@ -1,4 +1,4 @@
-"""Manual reports and local reader diagnostics. The browser cannot choose mail headers or recipients."""
+"""Manual reports and opt-in reader diagnostics. The browser cannot choose mail headers or recipients."""
 from contextlib import closing
 from hashlib import sha256
 import sqlite3
@@ -33,21 +33,29 @@ class DiagnosticReport(BaseModel):
     diagnostics: str = Field(max_length=12000, pattern=r'^Cited References bug report[^\n]*\nStage: [^\n]+\nServer: online · Reader API v1\nReproduce: ')
 
 
+RUNTIME_MAIL = Path('/run/patent-reader-mail/report-mail')
+HOSTED_PAUSE = Path('/etc/patent-reader-pause-automatic-reports')
+
+
 class Mailbox(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    host: str = Field(pattern=r'^[a-zA-Z0-9.-]+$')
-    username: str = Field(min_length=1)
+    host: Literal['email-smtp.us-east-2.amazonaws.com']
+    username: str = Field(pattern=r"^[!-~]{1,128}$", repr=False)
     password: SecretStr = Field(min_length=1)
     sender: str = Field(pattern=r'^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+$')
     recipient: str = Field(pattern=r'^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+$')
 
     @classmethod
     def configured(cls) -> 'Mailbox | None':
-        directory = os.environ.get('CREDENTIALS_DIRECTORY')
-        if not directory:
+        if os.environ.get('PATENT_READER_REPORT_MAIL') != '1':
             return None
         try:
-            return cls.model_validate_json((Path(directory) / 'report-mail').read_bytes())
+            with os.fdopen(os.open(RUNTIME_MAIL, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as f:
+                info = os.fstat(f.fileno())
+                if (info.st_uid != os.getuid() or info.st_mode != stat.S_IFREG | 0o400
+                        or info.st_size > 4096):
+                    return None
+                return cls.model_validate_json(f.read(4097))
         except (OSError, ValueError):
             # Never surface validation details containing credentials.
             return None
@@ -95,7 +103,10 @@ class Mailbox(BaseModel):
         return reference
 
 
-def automatic_enabled() -> bool:
+def automatic_enabled(hosted: bool) -> bool:
+    if hosted:
+        return (os.environ.get('PATENT_READER_AUTOMATIC_REPORTS') == '1'
+                and not HOSTED_PAUSE.exists())
     return not (Path.home() / '.config' / 'citedref' / 'disable-automatic-reports').exists()
 
 

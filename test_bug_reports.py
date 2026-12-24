@@ -16,7 +16,7 @@ from patent_reader.mail_quota import MailQuota
 ORIGIN = 'https://reader.example'
 PATH = '/v1/bug-reports'
 REPORT = {'category': 'Other', 'description': 'Line one\nBcc: unrelated@example.invalid'}
-CONFIG = dict(host='smtp.example.invalid', sender='reports@example.invalid',
+CONFIG = dict(host='email-smtp.us-east-2.amazonaws.com', sender='reports@example.invalid',
               recipient='inbox@example.invalid', username='test', password='synthetic')
 
 
@@ -31,10 +31,13 @@ def spaced(monkeypatch):
 def setup(tmp_path, monkeypatch):
     store = Invitations(tmp_path/'access.db', ORIGIN)
     reader = Reader(Cache(tmp_path/'cache'))
-    monkeypatch.setenv('CREDENTIALS_DIRECTORY', str(tmp_path))
+    monkeypatch.setenv('PATENT_READER_REPORT_MAIL', '1')
+    monkeypatch.setattr('patent_reader.bug_reports.RUNTIME_MAIL', tmp_path/'report-mail')
+    monkeypatch.setattr('patent_reader.bug_reports.HOSTED_PAUSE', tmp_path/'pause')
     (tmp_path/'report-mail').write_text(json.dumps(CONFIG))
     smtp = MagicMock()
     monkeypatch.setattr(smtplib, 'SMTP_SSL', smtp)
+    (tmp_path/'report-mail').chmod(0o400)
     return reader, store, smtp
 
 
@@ -93,7 +96,9 @@ def test_disabled_without_mail_settings_or_online_admission(setup, tmp_path):
     reader.offline = True
     assert not admitted(reader, store).get(PATH).json()['enabled']
     reader.offline = False
+    (tmp_path/'report-mail').chmod(0o600)
     (tmp_path/'report-mail').write_text('{}')
+    (tmp_path/'report-mail').chmod(0o400)
     client = admitted(reader, store)
     assert not client.get(PATH).json()['enabled']
     assert client.post(PATH, json=REPORT).status_code == 503
@@ -204,6 +209,128 @@ def test_automatic_reservation_expiry_and_failure(tmp_path, monkeypatch):
     assert send() == 'success'
     assert mail.send.call_count == 3
     assert b'US1A' not in path.read_bytes()
+
+
+def test_hosted_pilot_delivery_controls(setup, tmp_path, monkeypatch, spaced):
+    reader, _, smtp = setup
+    store = Invitations(tmp_path/'pilot.db', ORIGIN, pilot=True)
+    client = admitted(reader, store)
+    path = PATH + '/automatic'
+    data = {'diagnostics': 'Cited References bug report\nStage: Reader link\nServer: online · Reader API v1\nReproduce: Open the link.'}
+    assert client.get(PATH).json() == {'enabled': True, 'automatic': False}
+    assert client.post(path, json=data).status_code == 403
+    monkeypatch.setenv('PATENT_READER_AUTOMATIC_REPORTS', '1')
+    store.pause(True)
+    assert client.get('/v1/library').json()['automaticReports']
+    assert client.get(PATH).json()['automatic']
+    assert client.post(path, headers={'Origin':'https://other.example'}, json=data).status_code == 403
+    assert client.post(path, headers={'X-Reader-Session':'private'}, json=data).status_code == 403
+    assert client.post(path, json=data | {'recipient':'bad'}).status_code == 422
+    assert client.post(path, content='x'*16001, headers={'Content-Type':'application/json'}).status_code == 413
+    pause = tmp_path/'pause'
+    pause.touch()
+    assert not client.get(PATH).json()['automatic']
+    assert 'automaticReports' not in client.get('/v1/library').json()
+    assert client.post(path, json=data).status_code == 403
+    smtp.assert_not_called()
+    assert client.post(PATH, json=REPORT).status_code == 204
+    pause.unlink()
+    for i in range(8):
+        payload = {'diagnostics': data['diagnostics'] + f'\nCode {i}'}
+        assert client.post(path, json=payload).status_code == 204
+    assert client.post(path, json=payload).status_code == 200
+    assert client.post(path, json=data).status_code == 429
+    assert smtp.call_count == 9
+    assert client.post('/access/forget').status_code == 204
+    assert client.post(path, json=data).status_code == 401
+
+
+def test_hosted_mail_rejects_insecure_files_and_other_relays(setup, tmp_path, monkeypatch):
+    from patent_reader.bug_reports import Mailbox
+    path = tmp_path/'report-mail'
+    assert Mailbox.configured()
+    path.chmod(0o644)
+    assert not Mailbox.configured()
+    path.write_text(json.dumps(CONFIG | {'host':'other.example'}))
+    path.chmod(0o400)
+    assert not Mailbox.configured()
+    path.rename(tmp_path/'target')
+    path.symlink_to(tmp_path/'target')
+    assert not Mailbox.configured()
+    path.unlink()
+    assert not Mailbox.configured()
+    (tmp_path/'target').rename(path)
+    monkeypatch.delenv('PATENT_READER_REPORT_MAIL')
+    assert not Mailbox.configured()
+
+
+def test_provisioning_prompt_and_restrictions(monkeypatch, tmp_path):
+    from deploy import encrypt_mail
+    from io import StringIO
+    from unittest.mock import Mock
+    stream = StringIO()
+    monkeypatch.setattr(stream, 'isatty', lambda: True)
+    monkeypatch.setattr(encrypt_mail.sys, 'stdin', stream)
+    target = tmp_path / 'mail.cred'
+    user, password = 'A'*20, 'B'*44
+    prompts = Mock(side_effect=[user, password, 'one', 'two',
+                                user, password, CONFIG['recipient'], CONFIG['recipient']])
+    monkeypatch.setattr(encrypt_mail.getpass, 'getpass', prompts)
+    with pytest.raises(ValueError, match='mismatch'):
+        encrypt_mail.read_mail()
+    config = json.loads(encrypt_mail.read_mail())
+    assert config == CONFIG | dict(sender='reports@citedref.com', username=user, password=password)
+    for change in (dict(host='elsewhere.example'), dict(recipient='a@example.org,b@example.org'),
+                   dict(sender='other@example.org'), dict(password='short'), dict(extra=1)):
+        with pytest.raises(ValueError, match='Invalid credential'):
+            encrypt_mail.install(json.dumps(config | change).encode(), target)
+    assert not target.exists()
+
+
+def test_shared_spacing_dedup_and_retry_after_restart(setup, tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    reader, _, smtp = setup
+    clock = Mock(return_value=1000.125)
+    monkeypatch.setattr('patent_reader.mail_quota.time', clock)
+    monkeypatch.setenv('PATENT_READER_AUTOMATIC_REPORTS', '1')
+    store = Invitations(tmp_path/'pilot.db', ORIGIN, pilot=True)
+    client = admitted(reader, store)
+    other = admitted(reader, store)
+    auto = PATH + '/automatic'
+    data = {'diagnostics': 'Cited References bug report\nStage: Reader link\nServer: online · Reader API v1\nReproduce: Open.'}
+
+    def blocked(response, seconds):
+        assert response.status_code == 429
+        assert response.headers['Retry-After'] == str(seconds)
+        assert not response.content and 'X-Report-Reference' not in response.headers
+
+    assert client.post(PATH, json=REPORT).status_code == 204
+    clock.return_value += 0.999
+    blocked(other.post(auto, json=data), 1)
+    clock.return_value = 1001.125
+    assert other.post(auto, json=data).status_code == 204
+    assert client.post(auto, json=data).status_code == 200
+    blocked(client.post(PATH, json=REPORT), 1)
+    # Simulate a service restart. Reuse the same admitted cookie and private directory.
+    fresh = TestClient(create_app(reader, access=store), base_url=ORIGIN,
+                       headers={'Origin': ORIGIN}, cookies=client.cookies)
+    blocked(fresh.post(PATH, json=REPORT), 1)
+    assert smtp.call_count == 2
+    clock.return_value += 1
+    smtp.side_effect = TimeoutError()
+    second = {'diagnostics': data['diagnostics'] + '\nObserved: Second issue.'}
+    assert fresh.post(auto, json=second).status_code == 502
+    smtp.side_effect = None
+    blocked(fresh.post(auto, json=second), 1)
+    clock.return_value += 1
+    assert fresh.post(auto, json=second).status_code == 204
+    assert smtp.call_count == 4
+    import sqlite3
+    from contextlib import closing
+    with closing(sqlite3.connect(tmp_path/'report-quota.sqlite3')) as db:
+        assert db.execute('SELECT * FROM attempts ORDER BY finished').fetchall() == [
+            (1000.125,), (1001.125,), (1002.125,), (1003.125,)]
 
 
 @pytest.mark.parametrize('hosted,daily,reserve', [(True, 150, 20), (False, 30, 5)])

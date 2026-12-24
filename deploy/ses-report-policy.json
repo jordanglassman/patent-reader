@@ -1,0 +1,26 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "ses:SendRawEmail",
+      "Resource": [
+        "arn:aws:ses:us-east-2:ACCOUNT_ID:identity/citedref.com",
+        "arn:aws:ses:us-east-2:ACCOUNT_ID:identity/APPROVED_RECIPIENT"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "ses:FromAddress": "reports@citedref.com"
+        },
+        "ForAllValues:StringEquals": {
+          "ses:Recipients": [
+            "APPROVED_RECIPIENT"
+          ]
+        },
+        "Null": {
+          "ses:Recipients": "false"
+        }
+      }
+    }
+  ]
+}
