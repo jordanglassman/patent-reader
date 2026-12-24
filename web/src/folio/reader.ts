@@ -4,10 +4,11 @@ import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import type { Manifest } from '../model'
 import { verifyMap, parse, type LineMap, type Line } from './citations.mjs'
 
-export type Mark = { page: number; left: string; top: string; width: string; height: string }
+export type Mark = { context?: boolean; page: number; left: string; top: string; width: string; height: string }
 export type Index = {
   text: string
   map: LineMap
+  mark: (line: Line) => Mark
   marks: (query: string) => Mark[]
   nodes: { node: Text; start: number; end: number }[]
 }
@@ -146,7 +147,7 @@ export async function loadIndex(
       )
       .map(mark)
   }
-  return { text, nodes, map, marks }
+  return { text, nodes, map, marks, mark }
 }
 
 export function offsets(index: Index, range: Range) {

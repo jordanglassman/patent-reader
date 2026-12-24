@@ -35,7 +35,7 @@ function anchors({ map, nodes }: Index) {
 }
 
 type Label = { col: number; line: number; top: number; first: boolean; approximate: boolean }
-export function MarginGuide({ index }: { index: Index }) {
+export function MarginGuide({ index, open }: { index: Index; open: (label: string) => void }) {
   const root = useRef<HTMLDivElement>(null)
   const points = useMemo(() => anchors(index), [index])
   const [labels, setLabels] = useState<Label[]>([])
@@ -64,9 +64,13 @@ export function MarginGuide({ index }: { index: Index }) {
     return () => observer.disconnect()
   }, [points])
   return (
-    <div className="marginGuide" ref={root} aria-hidden="true">
+    <div className="marginGuide" ref={root}>
       {labels.map(({ col, line, top, first, approximate }) => (
-        <span
+        <button
+          type="button"
+          aria-label={`Show ${approximate ? 'approximate ' : ''}${col}:${line} in PDF`}
+          title={`Highlight column ${col}, line ${line} in the PDF${approximate ? ' · Estimated line number. Check the printed margin.' : ''}`}
+          onClick={() => open(col + ':' + line)}
           key={col + ':' + line}
           className={first ? 'newColumn' : undefined}
           style={{ top }}

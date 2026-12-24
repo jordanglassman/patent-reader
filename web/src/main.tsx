@@ -177,7 +177,7 @@ function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; 
                 </div>
                 {i === 0 ? (
                   <FigureContext.Provider value={figureLinks}>
-                    <DocumentText doc={doc} tree={early?.tree ?? tree} early={early} index={index} guide={guide ? index : undefined} />
+                    <DocumentText doc={doc} tree={early?.tree ?? tree} early={early} index={index} />
                   </FigureContext.Provider>
                 ) : early && (i === 1 || !early.verifiedPdf) ? (
                   <div className="pendingPane" role="status">

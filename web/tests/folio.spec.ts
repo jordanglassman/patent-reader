@@ -208,6 +208,10 @@ test('margin labels follow printed anchors through reflow and stay outside selec
   await expect(marker).toBeAttached()
   await expect(page.locator('.marginGuide [data-column="1"][data-line="5"]')).toHaveCount(0)
   await expect(page.locator('article .marginGuide')).toHaveCount(0)
+  await marker.click()
+  await expect(page.locator('.folioMark')).toBeInViewport()
+  await expect(page.locator('.folio output')).toHaveText('col. 1, l. 20')
+  await page.getByRole('button', {name: 'PDF', exact: true}).click()
   await lookup(page, '1:20')
   async function aligned() {
     await expect(marker).toBeInViewport()
@@ -284,7 +288,13 @@ test('amber gaps explain unmapped text and navigate both ways across reflow', as
   await expect(first).toBeAttached()
   expect(await bars.count()).toBeGreaterThan(2)
   await expect(page.locator('article .gapBar')).toHaveCount(0)
+  await page.locator('.gapCount').click()
+  await expect(first).toHaveAttribute('data-active', 'true')
+  await expect(page.locator('.folio output')).toHaveCount(0)
   await first.locator('button').click()
+  await expect(page.locator('.folioMark[data-context]')).toBeInViewport()
+  await expect(help).toBeHidden()
+  await info.click()
   await expect(help).toContainText('Amber bars')
   await expect(first).toHaveAttribute('data-active', 'true')
   await expect(first.locator('button')).toHaveAttribute('title', /Check the original PDF/)
@@ -381,6 +391,8 @@ test('US8429346B1 page 9 distinguishes approximate positions from gaps', async (
       },
     }),
   )
+  await page.getByRole('button', {name:'Show approximate 2:15 in PDF'}).press('Enter')
+  await expect(page.locator('.folioMark')).toBeInViewport()
   await page.getByTitle('Copy citation').click()
   expect(await page.evaluate(() => (window as any).citation)).toBe('≈ col. 2, l. 15')
   await page.getByRole('button', { name: 'Show in PDF' }).click()

@@ -76,12 +76,18 @@
   pointer-events: none;
   user-select: none;
 }
-.marginGuide span {
+.marginGuide button {
+  gap: 0;
+  pointer-events: auto;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
   position: absolute;
   right: 0;
   transform: translateY(-50%);
 }
-:is(.marginGuide, .marginLegend) span {
+:is(.marginGuide button, .marginLegend span) {
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -93,12 +99,12 @@
   padding: 0 5px;
   border-right: 2px solid var(--edge, #c0d4d5);
 }
-:is(.marginGuide, .marginLegend) span::before {
+:is(.marginGuide button, .marginLegend span)::before {
   content: attr(data-column);
   color: var(--accent);
   font-weight: 700;
 }
-:is(.marginGuide, .marginLegend) span::after {
+:is(.marginGuide button, .marginLegend span)::after {
   content: ':' attr(data-line);
 }
 :is(.marginGuide, .marginLegend) .newColumn {
@@ -109,6 +115,7 @@
 }
 .folio .coverage {
   display: flex;
+  gap: 4px;
   align-items: center;
 }
 .folio .citationInfo {
@@ -188,23 +195,23 @@
 }
 
 .folio output.verified,
-:is(.marginGuide, .marginLegend) span:not([data-approximate]) {
+:is(.marginGuide button, .marginLegend span):not([data-approximate]) {
   color: var(--accent);
 }
 .folio output.approximate,
 .folio small,
-:is(.marginGuide, .marginLegend) span[data-approximate],
-:is(.marginGuide, .marginLegend) span[data-approximate]::before {
+:is(.marginGuide button, .marginLegend span)[data-approximate],
+:is(.marginGuide button, .marginLegend span)[data-approximate]::before {
   color: var(--muted, #52616b);
 }
 .folio small {
   font-size: 12px;
 }
-:is(.marginGuide, .marginLegend) span[data-approximate] {
+:is(.marginGuide button, .marginLegend span)[data-approximate] {
   background: var(--neutral, #eff1f3);
   border-color: var(--edge, #87949d);
 }
-:is(.marginGuide, .marginLegend) span[data-approximate]::before {
+:is(.marginGuide button, .marginLegend span)[data-approximate]::before {
   content: '≈' attr(data-column);
 }
 
@@ -240,4 +247,27 @@
   width: 3px;
   height: 20px;
   background: #e6a33b;
+}
+
+.marginGuide button:is(:hover, :focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.paper .folioMark[data-context] {
+  outline: 2px dashed #a05c00;
+  background: #ffb02030;
+}
+.gapBar button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  height: var(--gap-height);
+}
+
+.folio .gapCount {
+  color: inherit;
+  font: inherit;
+  padding: 2px 0;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
 }

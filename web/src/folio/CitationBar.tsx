@@ -7,7 +7,9 @@ import { cite, locate, parse, format, unavailable, CitationInputError } from './
 import { loadIndex, offsets, passage, type Index, type Mark } from './reader'
 import type { Manifest } from '../model'
 import { GapControls } from './GapControls'
-import { findGaps } from './gaps'
+import { createPortal } from 'react-dom'
+import { MarginGuide } from './MarginGuide'
+import { findGaps, gapContext } from './gaps'
 import './folio.css'
 
 type Props = {
@@ -40,6 +42,7 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
         Boolean(unknownPages?.length),
     }
   }, [index])
+  const [gapId, setGapId] = useState<number | null>(null)
   const [result, setResult] = useState('')
   const [note, setNote] = useState('')
   const [query, setQuery] = useState(link?.requested ?? '')
@@ -96,6 +99,7 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
       if (!document.querySelector('article')?.contains(range.commonAncestorContainer)) return
       lookupSelection.current = null
       link?.pin('')
+      setGapId(null)
       setManual('')
       const [a, b] = offsets(ready, range)
       const citation = a == null || b == null ? unavailable : cite(ready.text, ready.map, a, b)
@@ -115,10 +119,39 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
     const requested = link?.pending()
     if (index && requested) jump(requested, false)
   }, [index, link])
+  function inspectGap(id: number | null) {
+    if (!index || !coverage) return
+    if (id === null && gapId === null) return
+    if (id !== null) {
+      revealText()
+      const gap = coverage.gaps[id]
+      requestAnimationFrame(() => {
+        const pane = gap.startContainer.parentElement?.closest('.reading')
+        const first = gap.getClientRects()[0]
+        if (pane && first) {
+          pane.scrollTop += first.top - pane.getBoundingClientRect().top - 48
+          pane.dispatchEvent(new Event('scroll'))
+        }
+      })
+    }
+    setGapId(id)
+    link?.pin('')
+    setResult('')
+    setManual('')
+    CSS.highlights?.delete('folio')
+    const selection = getSelection()
+    if (selection?.rangeCount && selection.getRangeAt(0) === lookupSelection.current)
+      selection.removeAllRanges()
+    lookupSelection.current = null
+    const context = id === null ? undefined : gapContext(index, coverage.gaps[id])
+    setNote(id === null ? '' : (context?.note ?? 'Gap · No nearby PDF line could be located.'))
+    show(context ? [{ ...context.mark, context: true }] : [], true)
+  }
   function jump(value: string, openPdf = autoOpenPdf) {
     if (!index) return
     setManual('')
     link?.pin('')
+    setGapId(null)
     const selection = getSelection()
     if (selection?.rangeCount && selection.getRangeAt(0) === lookupSelection.current)
       selection.removeAllRanges()
@@ -186,18 +219,26 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
           aria-label="Column and line"
           disabled={!index}
           placeholder="3:45–47 or col. 3, ll. 45–47"
-          title={pendingTip ?? 'Paste one range, e.g. col. 4, l. 12 through col. 5, l. 7 or 4:12–5:7'}
+          title={
+            pendingTip ?? 'Paste one range, e.g. col. 4, l. 12 through col. 5, l. 7 or 4:12–5:7'
+          }
           onFocus={(e) => e.currentTarget.select()}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <button title={pendingTip ?? 'Select the passage at this column and line'} type="submit" disabled={!index}>
+        <button
+          title={pendingTip ?? 'Select the passage at this column and line'}
+          type="submit"
+          disabled={!index}
+        >
           Go
         </button>
       </form>
       <label
         className="guideToggle"
-        title={pendingTip ?? 'Show approximate positions of mapped PDF columns and lines, e.g. 3:45'}
+        title={
+          pendingTip ?? 'Show approximate positions of mapped PDF columns and lines, e.g. 3:45'
+        }
       >
         <input
           type="checkbox"
@@ -208,7 +249,10 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
         />
         Margin labels
       </label>
-      <label className="guideToggle" title={pendingTip ?? 'Open the PDF on successful citation lookups'}>
+      <label
+        className="guideToggle"
+        title={pendingTip ?? 'Open the PDF on successful citation lookups'}
+      >
         <input
           type="checkbox"
           title={pendingTip ?? 'Open the PDF on successful citation lookups'}
@@ -279,16 +323,36 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
       )}
       <span aria-live="polite">{note}</span>
       <span className="coverage">
-        {!doc ? 'Waiting for verification…' : coverage ? (
+        {!doc ? (
+          'Waiting for verification…'
+        ) : coverage ? (
           <>
-            {coverage.count.toLocaleString()} matched
+            <span title="Printed PDF rows linked to reader text with high confidence">
+              {coverage.count.toLocaleString()} PDF lines matched
+            </span>
             {' · '}
-            {coverage.approximate.toLocaleString()} approximate
-            {coverage.gaps.length || !coverage.partial
-              ? ' · ' +
-                coverage.gaps.length.toLocaleString() +
-                (coverage.gaps.length === 1 ? ' gap' : ' gaps')
-              : ' · Partial coverage'}
+            <span title="The text was located, but the printed line number may be off by one">
+              {coverage.approximate.toLocaleString()} approximate
+            </span>
+            {' · '}
+            {coverage.gaps.length ? (
+              <button
+                className="gapCount"
+                title={
+                  gapId === null
+                    ? 'Show the first unmapped passage and nearby PDF context'
+                    : 'Show the next unmapped passage and nearby PDF context'
+                }
+                onClick={() => inspectGap(((gapId ?? -1) + 1) % coverage.gaps.length)}
+              >
+                {coverage.gaps.length.toLocaleString() +
+                  (coverage.gaps.length === 1 ? ' gap' : ' gaps')}
+              </button>
+            ) : coverage.partial ? (
+              'Partial coverage'
+            ) : (
+              '0 gaps'
+            )}
             <HelpButton id="coverageHelp" label="Explain citation coverage" />
           </>
         ) : pdf === null ? (
@@ -297,6 +361,12 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
           status
         )}
       </span>
+      {guide &&
+        index &&
+        createPortal(
+          <MarginGuide index={index} open={(value) => jump(value, true)} />,
+          index.nodes[0].node.parentElement!.closest('.reading')!,
+        )}
       {coverage && (
         <div
           id="coverageHelp"
@@ -307,8 +377,10 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
         >
           <strong>Citation coverage</strong>
           <p>
-            Folio matched {coverage.count.toLocaleString()} printed PDF{' '}
-            {coverage.count === 1 ? 'line' : 'lines'} to the reader text with high confidence.
+            The reader linked {coverage.count.toLocaleString()} printed PDF{' '}
+            {coverage.count === 1 ? 'line' : 'lines'} to the text with high confidence. Another{' '}
+            {coverage.approximate.toLocaleString()} have estimated line numbers. These counts use
+            the rows printed in the patent, regardless of how text wraps on screen.
             {index?.map.headers && (
               <>
                 {' '}
@@ -319,8 +391,9 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
           </p>
           {coverage.partial && (
             <p>
-              <b>Partial coverage.</b> Some printed lines couldn’t be matched. For citations that
-              cross a gap, check the original PDF.
+              <b>Partial coverage.</b> Each gap is a stretch of reader text without a reliable
+              match. A single gap can span several PDF lines. For citations that cross a gap, check
+              the original PDF.
               {index?.map.unknownPages?.length
                 ? ' Unverified column headers on PDF ' +
                   (index.map.unknownPages.length === 1 ? 'page ' : 'pages ') +
@@ -332,7 +405,7 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
           <MarginLegend />
           <p>Even high-confidence matches can be wrong. Verify citations against the PDF.</p>
           {coverage.gaps.length > 0 && (
-            <GapControls gaps={coverage.gaps} guide={guide} revealText={revealText} />
+            <GapControls current={gapId} inspect={inspectGap} gaps={coverage.gaps} guide={guide} />
           )}
         </div>
       )}

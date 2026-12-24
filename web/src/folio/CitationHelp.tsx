@@ -69,12 +69,12 @@ export function MarginLegend() {
         <span aria-hidden="true" className="newColumn" data-column="2" data-line="1" />
         <div>The first label in a new column has a shaded background.</div>
         <span aria-hidden="true" data-column="1" data-line="55" data-approximate="true" />
-        <div>≈ means the position may be off by one printed line.</div>
+        <div>≈ means the text was found, but its line number may be one printed line higher or lower.</div>
         <div className="gapExample" aria-hidden="true">
           <CircleAlert />
         </div>
         <div>
-          Amber bars mark passages without a reliable citation. You can still read and copy them.
+          Amber bars mark passages without a reliable citation. Click to inspect nearby PDF text. A dashed outline shows context only.
         </div>
       </div>
     </>

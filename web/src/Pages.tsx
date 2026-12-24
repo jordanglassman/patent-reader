@@ -301,8 +301,8 @@ export function Pages({
                 <PdfPage doc={doc} pdf={pdf!} page={page} />
                 {marks
                   .filter((m) => m.page === page)
-                  .map(({ page, ...style }, k) => (
-                    <span aria-hidden="true" className="folioMark" key={k} style={style} />
+                  .map(({ page, context, ...style }, k) => (
+                    <span aria-hidden="true" className="folioMark" data-context={context} key={k} style={style} />
                   ))}
               </div>
             </div>

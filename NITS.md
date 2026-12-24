@@ -123,3 +123,5 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 - **Switching from US to EP or WO required another local reader.** The main loopback reader accepts all three. [Browser tests](web/tests/combined.spec.ts) switch editions in one workspace, follow an EP bibliography to WO in private mode and verify that US controls return.
 
 - **A verified release could omit WO and EP dependencies.** The archive builder and startup verifier now require the international adapters and both reviewed data files. [Package tests](test_package.py) check tampering and omissions. [Hosted tests](test_hosted_international.py) cover access, link validation and shared budgets.
+
+- **The line counts and amber bars did not explain which words needed checking.** The reader distinguishes printed rows from unmapped passages. Numbered labels show the PDF row. Amber markers show the reader passage with dashed PDF context. Checked against US9542677B1, PDF pages 8 and 9.

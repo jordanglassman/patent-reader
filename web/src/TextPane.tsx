@@ -8,7 +8,6 @@ import { FamilyDiagram } from './FamilyDiagram'
 import { relatedApplications } from './relatedApplications'
 import { privateMode } from './private'
 import { FigureJump } from './figures'
-import { MarginGuide } from './folio/MarginGuide'
 import type { Index } from './folio/reader'
 import { useMouseCopy } from './useMouseCopy'
 import { contentRange, formats, selectRange, writeFormats } from './clipboard'
@@ -352,13 +351,11 @@ export function TextPane({
   doc,
   early,
   tree,
-  guide,
   index,
 }: {
   doc?: Manifest
   early?: EarlyText
   tree?: DocumentTree
-  guide?: Index
   index?: Index
 }) {
   const { root: pane, remember } = useAnchor('h1,h2,h3,.paragraph,.claim,.table')
@@ -662,7 +659,6 @@ export function TextPane({
             </a>
           )}
         </article>
-        {guide && <MarginGuide index={guide} />}
       </div>
     </ReuseContext.Provider>
   )
