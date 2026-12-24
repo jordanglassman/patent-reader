@@ -57,7 +57,7 @@ export function UsageHelp() {
   )
 }
 
-export function MarginLegend() {
+export function MarginLegend({ hasGaps }: { hasGaps: boolean }) {
   return (
     <>
       <p>
@@ -70,12 +70,17 @@ export function MarginLegend() {
         <div>The first label in a new column has a shaded background.</div>
         <span aria-hidden="true" data-column="1" data-line="55" data-approximate="true" />
         <div>≈ means the text was found, but its line number may be one printed line higher or lower.</div>
-        <div className="gapExample" aria-hidden="true">
-          <CircleAlert />
-        </div>
-        <div>
-          Amber bars mark gaps. The wording may be correct even when the line numbers are uncertain. Click a bar to inspect nearby PDF text. A dashed outline shows context only.
-        </div>
+        {hasGaps && (
+          <>
+            <div className="gapExample" aria-hidden="true">
+              <CircleAlert />
+            </div>
+            <div>
+              Amber bars mark gaps where the reader couldn’t verify the printed line numbers.
+              Click a bar to check the original PDF. The dashed outline shows nearby text only.
+            </div>
+          </>
+        )}
       </div>
     </>
   )

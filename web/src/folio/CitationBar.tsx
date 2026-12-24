@@ -375,19 +375,16 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
               '0 gaps'
             )}
           </p>
-          {coverage.partial && (
+          {index?.map.unknownPages?.length ? (
             <p>
-              <b>Partial coverage.</b> Some printed line numbers could not be verified.
-              {index?.map.unknownPages?.length
-                ? ' Unverified column headers on PDF ' +
-                  (index.map.unknownPages.length === 1 ? 'page ' : 'pages ') +
-                  index.map.unknownPages.join(', ') +
-                  '.'
-                : ''}{' '}
-              For citations that cross a gap, check the original PDF.
+              Unverified column headers on PDF{' '}
+              {index.map.unknownPages.length === 1 ? 'page' : 'pages'}{' '}
+              {index.map.unknownPages.join(', ')}.
             </p>
-          )}
-          <MarginLegend />
+          ) : coverage.partial && !coverage.gaps.length ? (
+            <p>Some printed line numbers could not be verified.</p>
+          ) : null}
+          <MarginLegend hasGaps={coverage.gaps.length > 0} />
           <p>Even high-confidence matches can be wrong. Verify citations against the PDF.</p>
           {coverage.gaps.length > 0 && (
             <GapControls current={gapId} inspect={inspectGap} gaps={coverage.gaps} guide={guide} />
