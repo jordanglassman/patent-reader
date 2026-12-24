@@ -1,4 +1,4 @@
-"""Local publication routing. Keep US processing, streaming and source policy intact."""
+"""Local and hosted publication routing. Keep US processing, streaming and source policy intact."""
 from collections.abc import Callable
 import re
 
@@ -13,8 +13,10 @@ from .service import Reader
 class CombinedReader(Reader):
     wo_enabled = True
 
-    def __init__(self, cache: Cache, *, offline: bool = False, fetch: Callable = sources.download):
+    def __init__(self, cache: Cache, *, offline: bool = False, fetch: Callable = sources.download,
+                 us_reader: Reader | None = None):
         super().__init__(cache, fetch, offline)
+        self.us_reader = us_reader
         folder = cache.index.parent
         self.international = InternationalReader(
             cache, EpoClient(Budget(folder / 'ep-traffic.sqlite3')),
@@ -27,6 +29,8 @@ class CombinedReader(Reader):
 
     def open(self, value: str, mode: str = 'open', *, before_fetch: Callable | None = None) -> dict:
         if not self.foreign(value):
+            if self.us_reader is not None:
+                return self.us_reader.open(value, mode, before_fetch=before_fetch)
             return super().open(value, mode, before_fetch=before_fetch)
         with self.cache.guard():
             doc = self.international.open(value, 'cached' if self.offline else mode)

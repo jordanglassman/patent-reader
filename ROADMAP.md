@@ -218,3 +218,8 @@ The current fallback uses evidence about the file, with no publication date cuto
 
 - [x] Combine US, EP and WO opens, caching, private navigation, source notices, offline recovery and related EP-to-WO navigation. Check mixed-library selection, restoration of US controls, tooltip coverage and unsupported authorities.
 - [ ] Validate packaging and deployment separately before enabling international retrieval on a hosted site. Include provider limits, privacy, rollback with mixed caches and the outstanding language and citation checks above.
+
+### Combined hosted release candidate
+
+- [x] Include and verify the international adapter files and review manifests. Exercise hosted admission, private routing, per-transfer accounting, hidden inventory and EP relationship checks locally. Smoke test the extracted archive on Linux.
+- [ ] Repeat Linux staging through Caddy using the packaged hosted factory, including provider cooldowns, cached and private opens, performance and mixed-cache rollback.

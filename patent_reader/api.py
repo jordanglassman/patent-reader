@@ -39,7 +39,7 @@ from .mail_quota import MailQuota
 from .bug_reports import DiagnosticReport, Mailbox, Report, automatic_enabled, send_once
 from .service import Reader, Unresolved, early_pdf, early_text
 from .sources import UnsupportedJurisdiction
-from .epo_transport import PublicationUnavailable
+from .epo_transport import PublicationUnavailable, transfer_charge
 
 
 # Only the pre-paint theme bootstrap in web/index.html runs inline.
@@ -142,19 +142,19 @@ def create_hosted_app() -> FastAPI:
     configure_pdf_tools()
     access = Invitations.configured()
     if not access.pilot or os.environ.get('PATENT_READER_OFFLINE') == '1':
-        return create_app(access=access)
+        return create_app(access=access, hosted_international=True)
     from .odp_controls import Controls, service_key
     from .odp_reader import PilotReader
     cache = Cache(Path(os.environ['PATENT_READER_CACHE']))
     automatic = os.environ.get('PATENT_READER_ODP_PERSISTENT') == '1'
     key = service_key('/run/patent-reader-odp') if automatic else service_key()
     controls = Controls(access.path.with_name('odp-limits.sqlite3'), key, automatic=automatic)
-    return create_app(PilotReader(cache, controls), access=access)
+    return create_app(PilotReader(cache, controls), access=access, hosted_international=True)
 
 
 def create_app(reader: Reader | None = None, *, access: Invitations | None = None,
                static_root: Path | None = None, local_host: str | None = None,
-               session_tick: Callable[[], None] | None = None) -> FastAPI:
+               hosted_international: bool = False, session_tick: Callable[[], None] | None = None) -> FastAPI:
     if access is None and any(name in os.environ for name in (
             'PATENT_READER_ACCESS_DB', 'PATENT_READER_ORIGIN')):
         raise RuntimeError('Hosted settings require patent_reader.api:create_hosted_app')
@@ -177,6 +177,10 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
             access.odp = reader.provider
         elif getattr(reader, 'requires_pairing', False):
             raise RuntimeError('Personal fallback cannot serve hosted requests')
+        if hosted_international:
+            # Wrap only after validating the US provider and wiring its admin controls.
+            from .combined import CombinedReader
+            reader = CombinedReader(reader.cache, offline=reader.offline, fetch=reader.fetch, us_reader=reader)
     sessions = Sessions(reader)
     mail = Mailbox.configured() if access and not reader.offline else None
     if local_reader and not reader.offline:
@@ -253,7 +257,10 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         if access:
             with access.connection() as db:
                 unrestricted = access.policy(db)['level'] == 0
-            return dict(offline=reader.offline, editions=[], privateLibrary=True, unrestricted=unrestricted)
+            result = dict(offline=reader.offline, editions=[], privateLibrary=True, unrestricted=unrestricted)
+            if getattr(reader, 'wo_enabled', False):
+                result['woEnabled'] = True
+            return result
         result = dict(offline=reader.offline, editions=reader.cache.editions())
         if reader.ep_preview:
             result['europeanPreview'] = True
@@ -388,15 +395,22 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
             if access and not reader.offline and mode in ('cached', 'refresh'):
                 mode = 'open'
             with jobs.measure_open():
+                charge = None
                 if access:
                     key = owner(request)
                     access.traffic.opens.take(key)
-                    return active.open(body.identifier, mode, before_fetch=lambda count: access.traffic.fetches.take(key, count))
-                if body.related_ep is not None:
-                    if not getattr(reader, 'wo_enabled', False):
-                        raise ValueError('WO navigation unavailable')
-                    return reader.open_related(active, body.identifier, body.related_ep, mode)
-                return active.open(body.identifier, mode)
+                    charge = lambda count: access.traffic.fetches.take(key, count)
+                # The same international clients serve all tabs. Bind the owner
+                # to this request only, including related and private opens.
+                token = transfer_charge.set(charge)
+                try:
+                    if body.related_ep is not None:
+                        if not getattr(reader, 'wo_enabled', False):
+                            raise ValueError('WO navigation unavailable')
+                        return reader.open_related(active, body.identifier, body.related_ep, mode)
+                    return active.open(body.identifier, mode, before_fetch=charge)
+                finally:
+                    transfer_charge.reset(token)
         except Limited as exc:
             raise HTTPException(429, 'Usage limit reached', headers={'Retry-After': str(exc.seconds)}) from exc
         except UnsupportedJurisdiction as exc:

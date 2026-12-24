@@ -1,5 +1,7 @@
 """Anonymous, bounded European Publication Server client. No browser state or redirects."""
+from collections.abc import Callable
 from contextlib import closing
+from contextvars import ContextVar
 from datetime import timezone
 from email.utils import parsedate_to_datetime
 from math import ceil
@@ -12,6 +14,13 @@ import time
 import httpx
 
 from .traffic import Limited
+
+transfer_charge: ContextVar[Callable[[int], None] | None] = ContextVar('transfer_charge', default=None)
+
+
+class HostedLimit(Limited):
+    """A browser or site budget cannot be downgraded to a partial PDF result."""
+
 
 WEEK = 7 * 86400
 MAX_FILE = 64 * 1024**2
@@ -92,6 +101,12 @@ class BoundedClient:
         self.next_start = time.monotonic() + min(self.spacing, max(0, latest + self.spacing - time.time()))
 
     def _transfer(self, target: str) -> bytes | None:
+        charge = transfer_charge.get()
+        if charge is not None:
+            try:
+                charge(1)
+            except Limited as exc:
+                raise HostedLimit(exc.seconds) from exc
         with self.lock:
             time.sleep(max(0, self.next_start-time.monotonic()))
             ticket = self.budget.reserve(time.time())

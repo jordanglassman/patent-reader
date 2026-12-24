@@ -121,3 +121,5 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 - **Some WO publications open with no drawing pane.** In the local WO drawing preview, WO2023108697A1 now opens with four sheets. [Browser checks](web/tests/wo.live.ts) cover source-page identity, wraparound, reload and full PDF fallback for a single uncorroborated label.
 
 - **Switching from US to EP or WO required another local reader.** The main loopback reader accepts all three. [Browser tests](web/tests/combined.spec.ts) switch editions in one workspace, follow an EP bibliography to WO in private mode and verify that US controls return.
+
+- **A verified release could omit WO and EP dependencies.** The archive builder and startup verifier now require the international adapters and both reviewed data files. [Package tests](test_package.py) check tampering and omissions. [Hosted tests](test_hosted_international.py) cover access, link validation and shared budgets.

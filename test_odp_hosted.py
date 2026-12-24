@@ -16,8 +16,8 @@ from test_api import synthetic
 from test_odp_local import ED, KEY, transport
 
 
-@pytest.fixture
-def pilot(tmp_path, monkeypatch):
+@pytest.fixture(params=[False, True], ids=['us-only', 'combined'])
+def pilot(tmp_path, monkeypatch, request):
     monkeypatch.setattr('patent_reader.odp_local.time.sleep', lambda _: None)
     monkeypatch.setattr(sources, 'verify_pdf', lambda data, key, publication_date=None: data.decode())
     monkeypatch.setattr(sources, 'sheets', lambda *a, **kw: ([dict(data=b'x',page=2,printed=[1,1])], '', False))
@@ -25,7 +25,7 @@ def pilot(tmp_path, monkeypatch):
     controls = Controls(tmp_path/'budget.db', KEY, transport=httpx.MockTransport(transport))
     reader = PilotReader(Cache(tmp_path/'cache'), controls)
     reader.fetch = Mock(side_effect=OSError)
-    app = create_app(reader, access=store)
+    app = create_app(reader, access=store, hosted_international=request.param)
     operator, browser = (TestClient(app, base_url=ORIGIN, headers=HEADERS) for _ in range(2))
     activate(store, operator)
     store.pause(False)

@@ -24,6 +24,8 @@ def check_pdf(files: list[Path]) -> None:
 def build(target: Path) -> str:
     files = [Path(name) for name in (
         'requirements.txt', 'requirements-probe.txt', 'probe.py', 'detect.py', 'drawings.py',
+        'epo_preview.py', 'epo_live.py', 'wo_live.py',
+        'evidence/epo-preview.json', 'evidence/wo-sheets.json',
         'patent_reader/admin.html', 'patent_reader/admin_access.html',
         'patent_reader/admission.html', 'deploy/check_reader.py', 'deploy/logging.json',
         'deploy/requirements.lock', 'deploy/verify_release.py', 'web/dist/index.html')]

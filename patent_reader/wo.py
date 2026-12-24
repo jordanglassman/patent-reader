@@ -11,7 +11,7 @@ from lxml import html
 
 from . import epo, google_html, wo_drawings
 from .cache import Cache, digest
-from .epo_transport import BoundedClient, PublicationUnavailable
+from .epo_transport import BoundedClient, HostedLimit, PublicationUnavailable
 from .pdf_pages import render_page
 from .service import Unresolved
 from .traffic import Limited
@@ -173,6 +173,8 @@ def retrieve(cache: Cache, client: Client, requested: str) -> dict:
             return record
         record['pdf'] = dict(sha256=cache.put(pdf), at=at, url=target)
         extract_drawings(cache, record, pdf)
+    except HostedLimit:
+        raise
     except Limited:
         record['pdf_issue'] = 'wo_limited'
     except (OSError, httpx.HTTPError, subprocess.SubprocessError, ValueError):

@@ -611,8 +611,11 @@ function App() {
               <>
                 {combined ? <>
                   <p>Enter a US grant or application, an EP publication with A1, A2 or B1, or a WO number such as WO 2020/012442.</p>
-                  <p>{offline ? 'Choose a saved publication from Cache. Online retrieval is disabled.'
-                    : 'Uncached requests go to Google Patents and the USPTO for US documents, the EPO for EP and Google Patents for WO. Regular opens are saved locally.'}</p>
+                  <p>{offline
+                    ? hosted ? 'Enter a previously saved publication. Online retrieval is disabled.'
+                      : 'Choose a saved publication from Cache. Online retrieval is disabled.'
+                    : <>Uncached requests go to Google Patents and the USPTO for US documents, the EPO for EP and Google Patents for WO.
+                      {!hosted && ' Regular opens are saved locally.'}</>}</p>
                 </> : offline
                   ? european ? <>European publications · Offline preview
                     <p>Select a saved record from the EP library above. Some records contain only bibliographic details.</p>
