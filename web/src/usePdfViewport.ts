@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { adjacentIndex, limitZoom, wheelZoom, useRotations } from './ViewerControls'
+import { useLinkedPanes } from './folio/ColumnLink'
 import type { Index, Mark } from './folio/reader'
 
 // Keep a point on a PDF page aligned with a point in the pane. Fractions
@@ -13,6 +14,10 @@ export function usePdfViewport(
   index: Index | undefined,
   chooseColumn: (column: Index['columns'][number]) => void,
 ) {
+  const pair = useLinkedPanes()
+  const positioned = useRef({ top: 0, left: 0 })
+  const panned = useRef<Mark[] | undefined>(undefined)
+  const remainder = useRef(0)
   const root = useRef<HTMLDivElement>(null)
   const [current, setCurrent] = useState(1)
   const [view, setView] = useState({ zoom: 100, width: false, column: false })
@@ -44,7 +49,34 @@ export function usePdfViewport(
     if (!rect?.width) return
     el.scrollLeft += rect.left + rect.width * a.x - pane.left - el.clientWidth * a.u
     el.scrollTop += rect.top + rect.height * a.y - pane.top - el.clientHeight * a.v
+    positioned.current = { top: el.scrollTop, left: el.scrollLeft }
     remember()
+  }
+  // Scrollbar, keyboard, touch and drag move the physical PDF. Follow
+  // the nearest mapped row in the visible column without moving the PDF back.
+  function scroll() {
+    remember()
+    const el = root.current!
+    const { top, left } = positioned.current
+    if (!pair || !index || (top === el.scrollTop && left === el.scrollLeft)) return
+    positioned.current = { top: el.scrollTop, left: el.scrollLeft }
+    const { page, x } = anchor.current
+    if (turns[page]) return
+    const rect = el.children[page - 1]?.firstElementChild?.getBoundingClientRect()
+    if (!rect?.height) return
+    const active = marks.find(m => m.page === page)?.column
+    const column = index.columns.find(c => c.page === page &&
+      (rect.width <= el.clientWidth && active ? c.col === active : x >= c.left && x <= c.right))
+      ?? index.columns.find(c => c.page === page && c.col === active)
+      ?? index.columns.find(c => c.page === page)
+    if (!column) return
+    const y = 100 * (el.getBoundingClientRect().top + el.clientHeight * .09 - rect.top) / rect.height
+    const distance = (row: Index['columns'][number]) => Math.abs(parseFloat(row.marks[0].top) - y)
+    const row = index.readingRows.filter(r => r.col === column.col)
+      .reduce((a, b) => distance(a) <= distance(b) ? a : b)
+    pair.text?.jump(row)
+    panned.current = row.marks
+    return row
   }
   function step(delta: -1 | 1, from = current) {
     if (count > 1) go(adjacentIndex(from - 1, delta, count) + 1)
@@ -102,6 +134,9 @@ export function usePdfViewport(
   }, [count])
   useLayoutEffect(restore, [view, count, turns])
   useLayoutEffect(() => {
+    const manual = panned.current
+    panned.current = undefined
+    if (manual === marks) return
     const first = marks[0]
     if (!first || !count) return
     const el = root.current!
@@ -123,6 +158,27 @@ export function usePdfViewport(
   useLayoutEffect(() => {
     const el = root.current!
     function wheel(event: WheelEvent) {
+      if (pair && index) {
+        if (!event.deltaY || event.ctrlKey || event.metaKey || event.shiftKey ||
+            Math.abs(event.deltaX) > Math.abs(event.deltaY) || turns[current]) return
+        const rows = index.readingRows
+        const selected = marks.find(m => m.page === current)
+        const at = rows.findIndex(r => r.page === current && (!selected ||
+          (r.col === selected.column && r.marks[0].top === selected.top)))
+        if (at < 0) return
+        // Walk verified rows in reading order, even when both columns
+        // fit on screen. Accumulate fractional trackpad movement.
+        const delta = event.deltaY * (event.deltaMode === 1 ? 24 : event.deltaMode === 2 ? el.clientHeight : 1)
+        if (delta * remainder.current < 0) remainder.current = 0
+        const amount = remainder.current + delta
+        const steps = Math.trunc(amount / 24)
+        const next = Math.max(0, Math.min(rows.length - 1, at + steps))
+        if (next === at && steps) { remainder.current = 0; return }
+        event.preventDefault()
+        remainder.current = amount - steps * 24
+        if (steps) chooseColumn(rows[next])
+        return
+      }
       const paper = event.target instanceof Element && event.target.closest<HTMLElement>('.paper')
       if (!paper || paper.querySelector('.pageFailure')) return
       const zoom = wheelZoom(event, view.zoom)
@@ -140,7 +196,7 @@ export function usePdfViewport(
     }
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
-  }, [view])
+  }, [view, pair, index, current, marks, turns, chooseColumn])
   function zoomBy(delta: number) {
     // Toolbar zoom follows the active citation while it is in view.
     // A manual pan away from the citation takes precedence.
@@ -193,7 +249,8 @@ export function usePdfViewport(
     fit,
     fitColumn,
     view,
-    remember,
+    scroll,
+    linked: !!pair,
     zoomBy,
     turns,
     rotatePage(delta: number) {

@@ -138,7 +138,7 @@ export function Pages({
   const [focus, setFocus] = useState<{ column: Index['columns'][number]; prior: Mark[] }>()
   const column = focus?.prior === marks ? focus.column : undefined
   const displayed = column?.marks ?? marks
-  const { root, current, go, step, fit, fitColumn, view, zoomBy, remember, turns, rotatePage, paperEvents } =
+  const { root, current, go, step, fit, fitColumn, view, zoomBy, scroll, linked, turns, rotatePage, paperEvents } =
     usePdfViewport(count, displayed, index, target => navigate(target))
   const active = displayed.find(m => m.page === current)?.column
   const target = index?.columns.find(c => c.col === active)
@@ -310,7 +310,10 @@ export function Pages({
         className="scroll pages"
         ref={root}
         tabIndex={0}
-        onScroll={remember}
+        onScroll={() => {
+          const row = scroll()
+          if (row) setFocus({ column: row, prior: marks })
+        }}
         style={{ '--scale': view.zoom / 100 } as CSSProperties}
         data-width={view.width}
       >
@@ -322,7 +325,7 @@ export function Pages({
               {...paperEvents}
               title={
                 (count === 1 ? '' : page === count ? 'Click to wrap to Page 1 · ' : 'Click to advance · ') +
-                'Scroll to zoom · Drag to pan'
+                (linked ? 'Scroll to follow mapped lines in both panes · Drag to pan' : 'Scroll to zoom · Drag to pan')
               }
             >
               <div className="rotatedContent" style={{ rotate: (turns[page] ?? 0) * 90 + 'deg' }}>

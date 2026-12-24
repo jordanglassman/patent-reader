@@ -7,6 +7,7 @@ import { verifyMap, parse, type LineMap, type Line } from './citations.mjs'
 export type Mark = { context?: boolean; column: number; page: number; left: string; top: string; width: string; height: string }
 export type Index = {
   columns: { col: number; page: number; line: number; start: number; end: number; approximate: boolean; left: number; right: number; marks: Mark[] }[]
+  readingRows: Index['columns']
   text: string
   map: LineMap
   mark: (line: Line) => Mark
@@ -153,21 +154,24 @@ export async function loadIndex(
   // without pretending it is printed line one.
   const columns: Index['columns'] = []
   const rows = new Map(map.lines.filter(l => navigable(l)).map(l => [l.col + ':' + l.line, l]))
+  const readingRows: Index['columns'] = []
   for (const span of map.ranges) {
     const line = rows.get(span.col + ':' + span.line)
     if (!line) continue
     // Measure the entire mapped column, including rows wider than its heading.
     const width = pages[line.page - 1].width
     const left = line.x / width, right = (line.x + line.w) / width
+    const row = { ...span, left, right, approximate: line.status === 'approximate', marks: [mark(line)] }
+    readingRows.push(row)
     const last = columns.at(-1)
     if (last && last.col === line.col) {
       last.left = Math.min(last.left, left)
       last.right = Math.max(last.right, right)
     } else {
-      columns.push({ ...span, left, right, approximate: line.status === 'approximate', marks: [mark(line)] })
+      columns.push({ ...row })
     }
   }
-  return { text, nodes, map, marks, mark, columns }
+  return { text, nodes, map, marks, mark, columns, readingRows }
 }
 
 export function offsets(index: Index, range: Range) {

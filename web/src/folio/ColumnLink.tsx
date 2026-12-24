@@ -11,8 +11,11 @@ const ColumnLink = createContext<{
   toggle: () => void
 } | null>(null)
 
-// Only explicit column commands cross panes. Scrolling, zoom and position
-// restoration never dispatch another command.
+export function useLinkedPanes() {
+  const sync = useContext(ColumnLink)
+  return sync?.linked ? sync.pair : undefined
+}
+
 export function ColumnProvider({
   bothVisible,
   reveal,
@@ -49,8 +52,8 @@ export function LinkColumns({ index }: { index: Index }) {
       aria-pressed={linked}
       title={
         linked
-          ? 'Use the Text and PDF column controls independently'
-          : 'Show both panes and move them together when choosing a printed column'
+          ? 'Unlink scrolling and column navigation in Text and PDF'
+          : 'Sync scrolling and column navigation in both panes. The PDF wheel follows printed lines instead of zooming'
       }
       onClick={() => {
         toggle()

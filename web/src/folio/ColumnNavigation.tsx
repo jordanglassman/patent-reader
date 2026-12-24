@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { useColumnJump } from './ColumnLink'
+import { useColumnJump, useLinkedPanes } from './ColumnLink'
 import { passage, type Index } from './reader'
 import './columns.css'
 
@@ -81,6 +81,8 @@ export function TextColumns({
 }) {
   const [current, setCurrent] = useState<number>()
   const clear = useRef<number | undefined>(undefined)
+  const pair = useLinkedPanes()
+  const positioned = useRef<number | undefined>(undefined)
   const anchors = useMemo(
     () =>
       index.columns.map((c) => ({
@@ -91,6 +93,7 @@ export function TextColumns({
   )
   useLayoutEffect(() => {
     const el = pane.current!
+    let lastTop = el.scrollTop
     function update() {
       if (!el.clientWidth) return
       const top = el.getBoundingClientRect().top + 32
@@ -103,23 +106,43 @@ export function TextColumns({
       }
       setCurrent(anchors[lo - 1]?.column.col)
     }
+    // Scroll events are asynchronous. Ignore only the position we wrote,
+    // so the next user gesture can immediately reverse direction.
+    function follow(event: Event) {
+      update()
+      const prior = lastTop
+      lastTop = el.scrollTop
+      const expected = positioned.current
+      positioned.current = undefined
+      if (!event.isTrusted || !pair || expected === lastTop || prior === lastTop || !el.clientWidth) return
+      const top = el.getBoundingClientRect().top + 32
+      const rows = index.readingRows
+      let lo = 0, hi = rows.length
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1
+        const start = rows[mid].start
+        if (passage(index, start, start + 1).getBoundingClientRect().top <= top) lo = mid + 1
+        else hi = mid
+      }
+      if (lo) pair.pdf?.jump(rows[lo - 1])
+    }
     const observer = new ResizeObserver(update)
     observer.observe(el.querySelector('article')!)
-    el.addEventListener('scroll', update)
+    el.addEventListener('scroll', follow)
     return () => {
       observer.disconnect()
-      el.removeEventListener('scroll', update)
+      el.removeEventListener('scroll', follow)
       clearTimeout(clear.current)
       CSS.highlights?.delete('columnStart')
     }
-  }, [anchors, pane])
+  }, [anchors, pane, index, pair])
   function jump(c: Column) {
     const el = pane.current!
     const range = passage(index, c.start, c.end)
     const first = range.getClientRects()[0]
     if (!first) return
     el.scrollTop += first.top - el.getBoundingClientRect().top - 14
-    el.dispatchEvent(new Event('scroll'))
+    positioned.current = el.scrollTop
     setCurrent(c.col)
     CSS.highlights?.set('columnStart', new Highlight(range))
     clearTimeout(clear.current)
