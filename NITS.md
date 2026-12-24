@@ -127,3 +127,4 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 - **The line counts and amber bars did not explain which words needed checking.** The reader distinguishes printed rows from unmapped passages. Numbered labels show the PDF row. Amber markers show the reader passage with dashed PDF context. Checked against US9542677B1, PDF pages 8 and 9.
 
 - **Comparing printed columns required repeated zooming and navigation.** Link columns pairs Text and PDF scrolling and column selections. The linked PDF wheel follows mapped lines in reading order. Fit column follows the selected column. Independent navigation remains the default. [Browser checks](web/tests/folio.spec.ts) cover both directions.
+- **US20260363976A1 flagged its sole drawing for review.** Paragraph [0013] introduces the figure and [0014] identifies Fig. 1. [Offline replay](test_unnumbered.py) verifies PDF page 2 without assigning a printed sheet number or changing the source inputs.

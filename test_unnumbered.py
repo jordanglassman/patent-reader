@@ -134,3 +134,47 @@ def test_reported_revision_upgrades_without_refresh(tmp_path: Path) -> None:
     assert cache.find(EDITION, REPORTED)['drawings'] == old['drawings']
     assert reprocess.rebuild(reader, EDITION) == 'unchanged'
     reader.fetch.assert_not_called()
+
+
+# Synthetic markup for a singular introduction followed by one numbered description.
+def test_singular_introduction_does_not_mask_extra_figures():
+    source = b'''<description-of-drawings><heading>Brief description of the figure</heading>
+    <li><div>The accompanying FIGURE illustrates the example.</div></li>
+    <li><div><figref>FIG. <b>1</b></figref> shows examples 1a and 1b.</div></li></description-of-drawings>'''
+    assert unnumbered.described_figures(source) == ['1']
+    for conflict in (b'Figure 2', b'Figures', b'Sheet two', b'<figref>FIG. 2</figref>'):
+        assert not unnumbered.described_figures(source.replace(b'the example', conflict))
+    assert not unnumbered.described_figures(source.replace(b'1', b'2'))
+    assert not unnumbered.described_figures(source.replace(b'shows', b'and Fig. 2 show'))
+    assert not unnumbered.described_figures(source.replace(b'shows', b'and 2 show'))
+
+
+def test_us20260363976a1_saved_revision(tmp_path):
+    import json
+
+    edition = 'US20260363976A1'
+    revision = 'c787bb27d7095bac0f69369b820d7b7a68320a6de0e50d6a1ca731644a214409'
+    snapshot = Path('runs') / edition / revision
+    if not (snapshot / 'manifest.json').exists():
+        pytest.skip('Requires the private saved revision')
+    old = json.loads((snapshot / 'manifest.json').read_bytes())
+    cache = Cache(tmp_path)
+    sheet, = old['drawings']['sheets']
+    for artifact in (old['html'], old['text'], old['pdf'], sheet):
+        key = artifact['sha256']
+        assert cache.put((snapshot / key).read_bytes()) == key
+    assert cache.publish(old) == revision
+    reader = Reader(cache, Mock(side_effect=AssertionError), offline=True)
+    assert reader.status(old)['drawings'] == 'review'
+    opened = reader.open(edition, mode='cached')
+    assert opened['complete'] and opened['status']['drawings'] == 'ready'
+    new = cache.find(edition)
+    assert reader.status(new)['drawings'] == 'ready'
+    assert new['drawings']['sheets'] == [sheet]
+    assert sheet['page'] == 2 and sheet['printed'] is None
+    assert not new['drawings']['warning']
+    for kind in ('html', 'pdf', 'metadata', 'text'):
+        assert new[kind] == old[kind]
+    assert cache.find(edition, revision)['drawings'] == old['drawings']
+    assert reprocess.rebuild(reader, edition) == 'unchanged'
+    reader.fetch.assert_not_called()

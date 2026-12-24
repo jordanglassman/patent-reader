@@ -10,7 +10,31 @@ from PIL import Image
 from detect import read_band
 from . import figures, paragraph_labels
 
-VERSION = 'single-drawing-1'
+VERSION = 'single-drawing-2'
+
+
+def singular_intro(section, lines: list) -> bool:
+    """Allow a singular preamble only when the sole reference is in the next item."""
+    if len(lines) != 2 or len(section.xpath('.//figref')) != 1:
+        return False
+    headings = section.xpath('./heading')
+    if len(headings) != 1 or ' '.join(headings[0].text_content().lower().split()) != (
+            'brief description of the figure'):
+        return False
+    refs = lines[1].xpath('./div/figref')
+    if len(refs) != 1:
+        return False
+    intro = ' '.join(lines[0].text_content().split())
+    if not re.match(r'^The accompanying figure\b', intro, re.I) or re.search(r'\d', intro):
+        return False
+    # The caption can contain numbers such as formulation examples 1a and 1b.
+    # Reject extra figure references, plurals and sheet references.
+    caption = ' '.join(lines[1].xpath('.//text()[not(ancestor::figref)]')).strip()
+    if re.search(r'\b(?:figs?|figures?|sheets?)\b', caption, re.I):
+        return False
+    if re.match(r'(?:and\b|to\b|through\b|[,/&–-])\s*\d', caption, re.I):
+        return False
+    return not re.search(r'\b(?:figs?|figures|sheets?)\b|\bfigure\s+[a-z]\b', intro, re.I)
 
 
 def described_figures(source: bytes) -> list[str]:
@@ -20,6 +44,8 @@ def described_figures(source: bytes) -> list[str]:
     if len(sections) != 1:
         return []
     lines = sections[0].xpath('./li')
+    if singular_intro(sections[0], lines):
+        lines = lines[1:]
     if len(lines) != len(sections[0].xpath('.//figref')):
         return []
     labels = []
