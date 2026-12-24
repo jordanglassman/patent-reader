@@ -4,8 +4,9 @@ import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import type { Manifest } from '../model'
 import { verifyMap, parse, type LineMap, type Line } from './citations.mjs'
 
-export type Mark = { context?: boolean; page: number; left: string; top: string; width: string; height: string }
+export type Mark = { context?: boolean; column: number; page: number; left: string; top: string; width: string; height: string }
 export type Index = {
+  columns: { col: number; page: number; line: number; start: number; end: number; approximate: boolean; marks: Mark[] }[]
   text: string
   map: LineMap
   mark: (line: Line) => Mark
@@ -130,6 +131,7 @@ export async function loadIndex(
     const { width, height } = pages[l.page - 1]
     return {
       page: l.page,
+      column: l.col,
       left: (l.x / width) * 100 + '%',
       top: ((height - l.y - l.h) / height) * 100 + '%',
       width: (l.w / width) * 100 + '%',
@@ -147,7 +149,16 @@ export async function loadIndex(
       )
       .map(mark)
   }
-  return { text, nodes, map, marks, mark }
+  // A column can start with an unmapped heading. Use its first supported row,
+  // without pretending it is printed line one.
+  const columns: Index['columns'] = []
+  const rows = new Map(map.lines.filter(l => navigable(l)).map(l => [l.col + ':' + l.line, l]))
+  for (const span of map.ranges) {
+    if (columns.at(-1)?.col === span.col) continue
+    const line = rows.get(span.col + ':' + span.line)
+    if (line) columns.push({ ...span, approximate: line.status === 'approximate', marks: [mark(line)] })
+  }
+  return { text, nodes, map, marks, mark, columns }
 }
 
 export function offsets(index: Index, range: Range) {

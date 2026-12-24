@@ -1,5 +1,6 @@
 import { privateMode, ReaderImage, sessionHeaders } from './private'
-import type { Mark } from './folio/reader'
+import { ColumnNavigation } from './folio/ColumnNavigation'
+import type { Index, Mark } from './folio/reader'
 import { IssueBanner } from './IssueBanner'
 import type { Issue } from './issues'
 import { usePdfViewport } from './usePdfViewport'
@@ -121,18 +122,23 @@ export function Pages({
   doc,
   offer,
   marks,
+  index,
   onReady,
 }: {
   doc?: Manifest
   offer?: VerifiedPdf
+  index?: Index
   marks: Mark[]
   onReady: (pdf: PDFDocumentProxy | null) => void
 }) {
   const [pdf, setPdf] = useState<PDFDocumentProxy>()
   const [error, setError] = useState<Issue>()
   const count = pdf?.numPages ?? 0
+  const [focus, setFocus] = useState<{ column: Index['columns'][number]; prior: Mark[] }>()
+  const column = focus?.prior === marks ? focus.column : undefined
+  const displayed = column?.marks ?? marks
   const { root, current, go, step, fit, view, zoomBy, remember, turns, rotatePage, paperEvents } =
-    usePdfViewport(count, marks)
+    usePdfViewport(count, displayed)
   const link = useContext(ReaderLink)
   useEffect(() => {
     if (count && link?.initial.page) go(link.initial.page)
@@ -246,6 +252,11 @@ export function Pages({
             </>
           )}
         </label>
+        {index && count > 0 && (
+          <ColumnNavigation index={index} page={current}
+            current={displayed.find(m => m.page === current)?.column}
+            jump={target => setFocus({column: {...target, marks: [...target.marks]}, prior: marks})} />
+        )}
         <span className="grow" />
         <button title="Zoom out" disabled={!count || view.zoom <= 50} onClick={() => zoomBy(-25)}>
           <Minus />
@@ -299,10 +310,10 @@ export function Pages({
             >
               <div className="rotatedContent" style={{ rotate: (turns[page] ?? 0) * 90 + 'deg' }}>
                 <PdfPage doc={doc} pdf={pdf!} page={page} />
-                {marks
+                {displayed
                   .filter((m) => m.page === page)
-                  .map(({ page, context, ...style }, k) => (
-                    <span aria-hidden="true" className="folioMark" data-context={context} key={k} style={style} />
+                  .map(({ page, context, column: _col, ...style }, k) => (
+                    <span aria-hidden="true" className={column ? "folioMark columnStart" : "folioMark"} data-context={context} key={k} style={style} />
                   ))}
               </div>
             </div>

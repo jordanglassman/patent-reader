@@ -8,6 +8,7 @@ import { FamilyDiagram } from './FamilyDiagram'
 import { relatedApplications } from './relatedApplications'
 import { privateMode } from './private'
 import { FigureJump } from './figures'
+import { TextColumns } from './folio/ColumnNavigation'
 import type { Index } from './folio/reader'
 import { useMouseCopy } from './useMouseCopy'
 import { contentRange, formats, selectRange, writeFormats } from './clipboard'
@@ -510,6 +511,7 @@ export function TextPane({
           </Fragment>
         ))}
         <span className="grow" />
+        {index && <TextColumns index={index} pane={pane} />}
         {!!sections.length && (
           <button type="button" className="copyAll" disabled={!!early}
               title={early ? 'Copy all text after verification' : 'Copy front matter and all available sections as plain text for pasting into an LLM'}

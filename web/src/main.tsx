@@ -187,7 +187,7 @@ function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; 
                 ) : i === 1 ? (
                   doc && <Drawings doc={doc} figures={figures} request={request} />
                 ) : (
-                  <DocumentPages doc={doc} offer={early?.verifiedPdf} marks={marks} onReady={setPdf} />
+                  <DocumentPages index={index} doc={doc} offer={early?.verifiedPdf} marks={marks} onReady={setPdf} />
                 )}
               </div>
               {shown && visible.at(-1) !== i && (

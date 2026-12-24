@@ -1,0 +1,71 @@
+.tools .columnNav {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: 30px;
+  border: 1px solid var(--edge, #b8cacc);
+  background: var(--surface);
+  color: var(--accent);
+  border-radius: 6px;
+}
+.tools .columnNav button {
+  padding: 0;
+  height: 28px;
+  min-width: 25px;
+  font: inherit;
+}
+.tools .columnNav svg {
+  width: 15px;
+  height: 15px;
+}
+.columnNav label {
+  position: relative;
+  min-width: 48px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 26px;
+  white-space: nowrap;
+}
+.columnNav label:focus-within {
+  outline: 2px solid var(--accent);
+}
+.columnNav label:hover {
+  background: var(--tint);
+}
+.tools .columnNav select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+::highlight(columnStart) {
+  background: #bdece5;
+  color: #132b2d;
+}
+.paper .folioMark.columnStart {
+  background: #19b8a947;
+  outline: 1px solid #087669;
+}
+.tabs:has(.columnNav),
+.pdfViewer .tools:has(.columnNav) {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.pdfViewer .tools:has(.columnNav) > * {
+  flex-shrink: 0;
+}
+@container (max-width: 445px) {
+  .pdfViewer .tools:has(.columnNav) button span {
+    display: none;
+  }
+  .tools .columnNav button {
+    min-width: 22px;
+  }
+  .columnNav label {
+    min-width: 43px;
+  }
+}
