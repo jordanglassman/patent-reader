@@ -9,7 +9,7 @@ import subprocess
 import httpx
 from lxml import html
 
-from . import epo, google_html
+from . import epo, google_html, wo_drawings
 from .cache import Cache, digest
 from .epo_transport import BoundedClient
 from .pdf_pages import render_page
@@ -172,14 +172,32 @@ def retrieve(cache: Cache, client: Client, requested: str) -> dict:
             record['pdf_issue'] = 'unverified_wo'
             return record
         record['pdf'] = dict(sha256=cache.put(pdf), at=at, url=target)
-        pin = REVIEWS.get(edition, {})
-        if pin.get('pdf') == digest(pdf):
-            sheets = [dict(page=p, printed=None, sha256=cache.put(render_page(pdf,p)))
-                      for p in range(pin['first'], pin['last']+1)]
-            record['drawings'] = dict(version='wo-reviewed-1:'+digest(pdf), sheets=sheets, warning='')
+        extract_drawings(cache, record, pdf)
     except Limited:
         record['pdf_issue'] = 'wo_limited'
     except (OSError, httpx.HTTPError, subprocess.SubprocessError, ValueError):
         if 'pdf' not in record:
             record['pdf_issue'] = 'unverified_wo'
     return record
+
+
+def extract_drawings(cache: Cache, record: dict, pdf: bytes) -> None:
+    checksum = record['pdf']['sha256']
+    if digest(pdf) != checksum:
+        raise ValueError('WO PDF checksum mismatch')
+    pin = REVIEWS.get(record['edition'], {})
+    reviewed = pin.get('pdf') == checksum
+    pages = (list(range(pin['first'], pin['last']+1)) if reviewed else wo_drawings.detect(pdf))
+    if pages:
+        sheets = []
+        remaining = 80 * 1024**2
+        for index, page in enumerate(pages, 1):
+            image = render_page(pdf, page)
+            remaining -= len(image)
+            if remaining < 0:
+                raise ValueError('WO drawing limit reached')
+            sheets.append(dict(page=page, printed=None if reviewed else [index, len(pages)],
+                               sha256=cache.put(image)))
+        version = 'wo-reviewed-1' if reviewed else wo_drawings.VERSION
+        record['drawings'] = dict(version=version+':'+checksum, sheets=sheets, warning='')
+    record['wo_drawing_check'] = wo_drawings.VERSION+':'+checksum

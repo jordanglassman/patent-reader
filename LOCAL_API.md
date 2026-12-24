@@ -228,10 +228,16 @@ The seven-edition local trial used three concurrent opens per publication. Each 
 
 ### Local EP and WO preview
 
-Build with `(cd web && npm run build)` and start `.venv/bin/python wo_live.py` with Poppler and Tesseract on PATH. Open [EP3820579A1](http://127.0.0.1:18684/#EP3820579A1) and choose **Open WO2020012442**, or enter **WO 2003/079141 A2** directly. This entry point handles EP and WO only.
+Build with `(cd web && npm run build)` and start `.venv/bin/python wo_live.py` with Poppler and Tesseract on PATH. Open [EP3820579A1](http://127.0.0.1:18685/#EP3820579A1) and choose **Open WO2020012442**, or enter **WO 2003/079141 A2** directly. This entry point handles EP and WO only.
 
 Regular opens reuse runs/library. Google requests have a local ceiling of 12 transfers per minute and 1 GB per rolling week, spaced at least two seconds apart in the single server process. HTML and PDF each count. Upstream cooldowns survive restarts. EPO limits remain separate. Each checkout has its own ledgers. Avoid simultaneous bulk trials in different checkouts.
 
 Run `WO="$PWD/runs" EP=/path/to/epo .venv/bin/python -m pytest -q test_wo.py` to replay saved local sources. Without the variables the source-dependent tests skip. The opt-in browser suite `(cd web && ./node_modules/.bin/playwright test -c wo-live.config.ts)` starts its own server on the same port and can make anonymous public requests. Stop this preview first.
 
 The December 23 local sample included three bibliography-only EP links and two grants. Six reviewed WO PDFs provided 49 drawing sheets. WO2023108697A1 exercised automatic cover verification and the whole-PDF view. All seven have text review notices. The checks establish navigation, identity and structural coverage. They do not establish word-by-word accuracy or general availability.
+
+### Testing the WO drawing preview
+
+Try [WO2023108697A1](http://127.0.0.1:18685/#WO2023108697A1) for sheets on PDF pages 20–23 and [WO2009065610A1](http://127.0.0.1:18685/#WO2009065610A1) for the single-sheet fallback. To replay the additional scans, set `WO_MARGINS` to the directory of edition-named PDFs and run `.venv/bin/python -m pytest -q test_wo_drawings.py`. The hashes and visually reviewed page intervals are in [the test manifest](evidence/wo-margin-validation.json). Keep the preview library idle during the browser suite because it compares the whole library before and after a private open.
+
+The local trial used the prior unpinned example plus 15 more anonymous Google Patents PDF downloads. WO2025207803A1 had no matching downloadable PDF link and was excluded from the drawing sample. The 16 comparison PDFs include A1 and A2 publications from 2004–2024, with Chinese and Japanese examples. Compare rendered page overviews with the first and last drawing, including adjacent claims and search pages. All 126 sheets across the 15 multi-sheet examples matched the reviewed ranges. The lone 1/1 marker on page 17 of WO2009065610A1 remained in PDF view. The original six hash-reviewed publications retained their 49 sheets. These examples informed detector tuning, so the results describe this sample only.

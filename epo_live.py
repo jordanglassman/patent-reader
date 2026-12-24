@@ -162,6 +162,9 @@ class LiveReader(Reader):
     def processor(self, edition: str) -> str:
         return VERSION
 
+    def cached_record(self, record: dict) -> dict:
+        return self.describe(record, {})
+
     def open(self, value: str, mode: str = 'open', *, before_fetch: Callable | None = None) -> dict:
         edition = self.identifier(value)
 
@@ -173,7 +176,7 @@ class LiveReader(Reader):
 
         previous = saved()
         if previous and (mode == 'cached' or (mode == 'open' and previous.get('processor') == self.processor(edition))):
-            return self.describe(previous, {})
+            return self.cached_record(previous)
         if mode == 'cached':
             raise LookupError('Not cached')
         lane = edition[:12] if edition.startswith('WO') else edition

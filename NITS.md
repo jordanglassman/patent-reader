@@ -117,3 +117,5 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 - **An EP package can contain only a bibliographic record.** Check EP3820579A1 without inferring a missing PDF is a different WO edition. Keep EP3668146B1's equation warning visible. Private EP requests must not populate the saved library or bypass a cooldown.
 
 - **An EP bibliography can leave readers without the application text.** The WO preview opens a separate publication after checking the EP reference. Try EP3820579A1, open WO2020012442 and use Back. [Browser regression](web/tests/wo.live.ts) also checks that OCR and machine translation warnings survive Copy All.
+
+- **Some WO publications open with no drawing pane.** In the local WO drawing preview, WO2023108697A1 now opens with four sheets. [Browser checks](web/tests/wo.live.ts) cover source-page identity, wraparound, reload and full PDF fallback for a single uncorroborated label.

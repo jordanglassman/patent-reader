@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/*', route => {
-    if (new URL(route.request().url()).origin !== 'http://127.0.0.1:18684')
+    if (new URL(route.request().url()).origin !== 'http://127.0.0.1:18685')
       throw Error('Unexpected external browser request')
     return route.continue()
   })
@@ -66,8 +66,22 @@ test('private EP link stays private', async ({ page, request }) => {
   expect(await (await request.get('/v1/library')).json()).toEqual(before)
 })
 
-test('unreviewed sheets open alongside the verified PDF', async ({ page }) => {
+test('automatically extracted sheets link to the correct pages and wrap', async ({ page }) => {
   await page.goto('/#WO2023108697A1')
+  const gallery = page.getByRole('region', { name: 'Drawings' })
+  await expect(gallery.getByAltText('Drawing from page 20')).toBeVisible()
+  await expect(gallery.locator('figcaption')).toContainText('Sheet 1 of 4')
+  await gallery.getByRole('button', {name:'Previous Sheet'}).click()
+  await expect(gallery.getByAltText('Drawing from page 23')).toBeVisible()
+  await expect(page).toHaveURL(/drawing=23/)
+  await page.reload()
+  await expect(gallery.getByAltText('Drawing from page 23')).toBeVisible()
+  await gallery.getByRole('button', {name:'Next Sheet'}).click()
+  await expect(gallery.getByAltText('Drawing from page 20')).toBeVisible()
+})
+
+test('uncorroborated single sheet keeps the PDF open', async ({ page }) => {
+  await page.goto('/#WO2009065610A1')
   await expect(page.getByLabel('Jump to PDF page')).toBeVisible()
   await expect(page.getByText(/Drawing sheets have not been verified separately/)).toBeVisible()
 })

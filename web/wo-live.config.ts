@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test'
 
 // Explicit opt-in. The loopback reader can contact the EPO and Google Patents.
-const baseURL = 'http://127.0.0.1:18684'
+const baseURL = 'http://127.0.0.1:18685'
 export default defineConfig({
   testDir: 'tests',
   testMatch: ['wo.live.ts'],

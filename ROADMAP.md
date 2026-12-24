@@ -211,4 +211,5 @@ The current fallback uses evidence about the file, with no publication date cuto
 ### International reader · WO
 
 - [x] Verify direct A1 and A2 retrieval, EP bibliography and grant links, independent cached editions, private navigation, Back, source labels and partial PDF recovery in the [local preview](LOCAL_API.md).
-- [ ] Broaden language and historical coverage, validate drawing segmentation beyond reviewed PDFs and assess source reliability before considering hosted access.
+- [x] Extract complete multi-sheet WO runs beyond the reviewed hash list. Validate page order, navigation, private reads, saved upgrades and PDF fallback against [additional scans](evidence/wo-margin-validation.json).
+- [ ] Investigate independent confirmation for single sheets and test additional irregular layouts, publications with no drawings and later corrections. Assess source reliability before considering hosted access.
