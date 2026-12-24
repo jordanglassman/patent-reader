@@ -88,7 +88,7 @@ test('grant selection, independent preferences, links and reload', async ({ page
   expect((await copy(page)).plain).toBe(phrase + ' (U.S. Patent No. 12,500,000 B2, col. 1, l. 20).')
   await style(page, 'compact')
   await page.reload()
-  await expect(page.locator('.coverage')).toContainText('matched')
+  await expect(page.getByRole('button', { name: 'Explain citation coverage' })).toBeVisible()
   await select(page, '#description-body', phrase)
   const compact = await copy(page)
   expect(compact.plain).toBe(phrase + ' (US 12,500,000 B2, 1:20).')

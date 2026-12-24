@@ -264,8 +264,11 @@
   height: var(--gap-height);
 }
 
+.coverage .citationInfo:only-child {
+  color: var(--muted, #536976);
+}
 .folio .gapCount {
-  color: inherit;
+  color: var(--warning-ink, #84550b);
   font: inherit;
   padding: 2px 0;
   text-decoration: underline dotted;

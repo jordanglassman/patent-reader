@@ -74,7 +74,7 @@ export function MarginLegend() {
           <CircleAlert />
         </div>
         <div>
-          Amber bars mark passages without a reliable citation. Click to inspect nearby PDF text. A dashed outline shows context only.
+          Amber bars mark gaps. The wording may be correct even when the line numbers are uncertain. Click a bar to inspect nearby PDF text. A dashed outline shows context only.
         </div>
       </div>
     </>

@@ -16,11 +16,12 @@ export function GapControls({ gaps, guide, current, inspect }: Props) {
   const controls = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const help = controls.current!.closest<HTMLElement>('[popover]')!
-    function close() {
-      if (!help.matches(':popover-open')) inspect(null)
+    // A delayed toggle event can clear the new marker clicked outside the panel.
+    function close(event: Event) {
+      if ((event as ToggleEvent).newState === 'closed') inspect(null)
     }
-    help.addEventListener('toggle', close)
-    return () => help.removeEventListener('toggle', close)
+    help.addEventListener('beforetoggle', close)
+    return () => help.removeEventListener('beforetoggle', close)
   }, [inspect])
   useLayoutEffect(() => {
     if (current === null) return

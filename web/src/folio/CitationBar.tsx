@@ -327,31 +327,8 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
           'Waiting for verification…'
         ) : coverage ? (
           <>
-            <span title="Printed PDF rows linked to reader text with high confidence">
-              {coverage.count.toLocaleString()} PDF lines matched
-            </span>
-            {' · '}
-            <span title="The text was located, but the printed line number may be off by one">
-              {coverage.approximate.toLocaleString()} approximate
-            </span>
-            {' · '}
-            {coverage.gaps.length ? (
-              <button
-                className="gapCount"
-                title={
-                  gapId === null
-                    ? 'Show the first unmapped passage and nearby PDF context'
-                    : 'Show the next unmapped passage and nearby PDF context'
-                }
-                onClick={() => inspectGap(((gapId ?? -1) + 1) % coverage.gaps.length)}
-              >
-                {coverage.gaps.length.toLocaleString() +
-                  (coverage.gaps.length === 1 ? ' gap' : ' gaps')}
-              </button>
-            ) : coverage.partial ? (
-              'Partial coverage'
-            ) : (
-              '0 gaps'
+            {!!index?.map.unknownPages?.length && (
+              <span role="status">Some PDF pages lack verified column numbers.</span>
             )}
             <HelpButton id="coverageHelp" label="Explain citation coverage" />
           </>
@@ -377,29 +354,37 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
         >
           <strong>Citation coverage</strong>
           <p>
-            The reader linked {coverage.count.toLocaleString()} printed PDF{' '}
-            {coverage.count === 1 ? 'line' : 'lines'} to the text with high confidence. Another{' '}
-            {coverage.approximate.toLocaleString()} have estimated line numbers. These counts use
-            the rows printed in the patent, regardless of how text wraps on screen.
-            {index?.map.headers && (
-              <>
-                {' '}
-                It found printed column numbers on {index.map.headers.length} PDF{' '}
-                {index.map.headers.length === 1 ? 'page' : 'pages'}.
-              </>
+            {coverage.count.toLocaleString()} printed PDF lines matched with high confidence
+            {' · '}
+            {coverage.approximate.toLocaleString()} approximate
+            {' · '}
+            {coverage.gaps.length ? (
+              <button
+                className="gapCount"
+                title={
+                  gapId === null
+                    ? 'Show the first gap and nearby PDF context'
+                    : 'Show the next gap and nearby PDF context'
+                }
+                onClick={() => inspectGap(((gapId ?? -1) + 1) % coverage.gaps.length)}
+              >
+                {coverage.gaps.length.toLocaleString() +
+                  (coverage.gaps.length === 1 ? ' gap' : ' gaps')}
+              </button>
+            ) : (
+              '0 gaps'
             )}
           </p>
           {coverage.partial && (
             <p>
-              <b>Partial coverage.</b> Each gap is a stretch of reader text without a reliable
-              match. A single gap can span several PDF lines. For citations that cross a gap, check
-              the original PDF.
+              <b>Partial coverage.</b> Some printed line numbers could not be verified.
               {index?.map.unknownPages?.length
                 ? ' Unverified column headers on PDF ' +
                   (index.map.unknownPages.length === 1 ? 'page ' : 'pages ') +
                   index.map.unknownPages.join(', ') +
                   '.'
-                : ''}
+                : ''}{' '}
+              For citations that cross a gap, check the original PDF.
             </p>
           )}
           <MarginLegend />

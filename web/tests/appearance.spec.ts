@@ -92,7 +92,7 @@ test('inverted PDF keeps the same Folio highlight geometry and original canvas',
   page,
 }) => {
   await page.goto('/#US12500000B2')
-  await expect(page.locator('.coverage')).toContainText(/matched/)
+  await expect(page.getByRole('button', { name: 'Explain citation coverage' })).toBeVisible()
   await page.getByLabel('Auto-open PDF').check()
   const lookup = page.getByLabel('Column and line')
   await lookup.fill('1:20')
