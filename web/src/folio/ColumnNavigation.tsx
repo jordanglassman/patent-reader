@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useColumnJump } from './ColumnLink'
 import { passage, type Index } from './reader'
 import './columns.css'
 
@@ -124,5 +125,6 @@ export function TextColumns({
     clearTimeout(clear.current)
     clear.current = window.setTimeout(() => CSS.highlights?.delete('columnStart'), 2400)
   }
-  return <ColumnNavigation index={index} current={current} jump={jump} />
+  const navigate = useColumnJump('text', current, jump)
+  return <ColumnNavigation index={index} current={current} jump={navigate} />
 }

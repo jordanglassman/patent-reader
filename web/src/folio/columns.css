@@ -69,3 +69,51 @@
     min-width: 43px;
   }
 }
+
+.folio .linkColumns,
+.pdfViewer .fitColumn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  border: 1px solid var(--edge, #b8cacc);
+  border-radius: 6px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 550;
+}
+.folio .linkColumns svg,
+.pdfViewer .fitColumn svg {
+  width: 16px;
+  height: 16px;
+}
+.folio .linkColumns[aria-pressed='true'],
+.pdfViewer .fitColumn[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+@container (max-width: 490px) {
+  .pdfViewer .tools .fitColumn span {
+    display: none;
+  }
+}
+@container (max-width: 445px) {
+  .pdfViewer .tools:has(.fitColumn) {
+    padding-inline: 4px;
+    gap: 1px;
+  }
+}
+@media (max-width: 1360px) {
+  .tabs:has(.columnNav) {
+    padding-inline: 4px;
+    gap: 4px;
+  }
+  .tabs:has(.columnNav) .picker {
+    margin-left: -9px;
+  }
+  .tabs:has(.columnNav) > button {
+    padding-inline: 3px;
+  }
+}

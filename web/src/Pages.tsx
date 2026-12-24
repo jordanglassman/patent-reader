@@ -1,4 +1,5 @@
 import { privateMode, ReaderImage, sessionHeaders } from './private'
+import { useColumnJump } from './folio/ColumnLink'
 import { ColumnNavigation } from './folio/ColumnNavigation'
 import type { Index, Mark } from './folio/reader'
 import { IssueBanner } from './IssueBanner'
@@ -8,7 +9,7 @@ import { ViewerNavigation } from './ViewerControls'
 import './pages.css'
 import { ReaderLink } from './readerLink'
 import { useContext, type CSSProperties, useEffect, useRef, useState } from 'react'
-import { Maximize, Minus, Plus, ExternalLink } from 'lucide-react'
+import { BetweenHorizontalStart, Maximize, Minus, Plus, ExternalLink } from 'lucide-react'
 import {
   getDocument,
   GlobalWorkerOptions,
@@ -137,8 +138,13 @@ export function Pages({
   const [focus, setFocus] = useState<{ column: Index['columns'][number]; prior: Mark[] }>()
   const column = focus?.prior === marks ? focus.column : undefined
   const displayed = column?.marks ?? marks
-  const { root, current, go, step, fit, view, zoomBy, remember, turns, rotatePage, paperEvents } =
-    usePdfViewport(count, displayed)
+  const { root, current, go, step, fit, fitColumn, view, zoomBy, remember, turns, rotatePage, paperEvents } =
+    usePdfViewport(count, displayed, index, target => navigate(target))
+  const active = displayed.find(m => m.page === current)?.column
+  const target = index?.columns.find(c => c.col === active)
+    ?? index?.columns.find(c => c.page >= current) ?? index?.columns.at(-1)
+  const navigate = useColumnJump('pdf', active, target =>
+    setFocus({column: {...target, marks: [...target.marks]}, prior: marks}))
   const link = useContext(ReaderLink)
   useEffect(() => {
     if (count && link?.initial.page) go(link.initial.page)
@@ -254,10 +260,21 @@ export function Pages({
         </label>
         {index && count > 0 && (
           <ColumnNavigation index={index} page={current}
-            current={displayed.find(m => m.page === current)?.column}
-            jump={target => setFocus({column: {...target, marks: [...target.marks]}, prior: marks})} />
+            current={active} jump={navigate} />
         )}
         <span className="grow" />
+        {target && (
+          <button type="button" className="fitColumn" aria-pressed={view.column}
+            aria-label="Fit column" disabled={!view.column && !!turns[target.page]}
+            title={!view.column && turns[target.page] ? 'Rotate the PDF page upright to fit a printed column' : view.column ? 'Return to full-page PDF view' : 'Fit printed column ' + target.col + ' to the PDF pane and follow column changes'}
+            onClick={() => {
+              if (view.column) return fit()
+              if (!active) navigate(target)
+              fitColumn(target, displayed.find(m => m.page === current && m.column === target.col))
+            }}>
+            <BetweenHorizontalStart /><span>Fit column</span>
+          </button>
+        )}
         <button title="Zoom out" disabled={!count || view.zoom <= 50} onClick={() => zoomBy(-25)}>
           <Minus />
         </button>

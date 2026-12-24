@@ -8,6 +8,7 @@ import { loadIndex, offsets, passage, type Index, type Mark } from './reader'
 import type { Manifest } from '../model'
 import { GapControls } from './GapControls'
 import { createPortal } from 'react-dom'
+import { LinkColumns } from './ColumnLink'
 import { MarginGuide } from './MarginGuide'
 import { findGaps, gapContext } from './gaps'
 import './folio.css'
@@ -262,6 +263,7 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
         />
         Auto-open PDF
       </label>
+      {index && <LinkColumns index={index} />}
       {result && (
         <>
           <output className={result.startsWith('≈') ? 'approximate' : 'verified'}>{result}</output>

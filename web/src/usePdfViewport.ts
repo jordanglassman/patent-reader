@@ -1,16 +1,21 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { adjacentIndex, limitZoom, wheelZoom, useRotations } from './ViewerControls'
-import type { Mark } from './folio/reader'
+import type { Index, Mark } from './folio/reader'
 
 // Keep a point on a PDF page aligned with a point in the pane. Fractions
 // survive pane resizing and asynchronous changes to a page's aspect ratio.
 type Anchor = { page: number; x: number; y: number; u: number; v: number }
 const centered = (page: number): Anchor => ({ page, x: 0.5, y: 0.5, u: 0.5, v: 0.5 })
 
-export function usePdfViewport(count: number, marks: Mark[]) {
+export function usePdfViewport(
+  count: number,
+  marks: Mark[],
+  index: Index | undefined,
+  chooseColumn: (column: Index['columns'][number]) => void,
+) {
   const root = useRef<HTMLDivElement>(null)
   const [current, setCurrent] = useState(1)
-  const [view, setView] = useState({ zoom: 100, width: false })
+  const [view, setView] = useState({ zoom: 100, width: false, column: false })
   const { turns, rotate } = useRotations()
   const anchor = useRef(centered(1))
   const drag = useRef({ x: 0, y: 0, left: 0, top: 0, moved: false })
@@ -46,6 +51,13 @@ export function usePdfViewport(count: number, marks: Mark[]) {
   }
   function go(page: number) {
     if (!Number.isInteger(page) || page < 1 || page > count) return
+    if (view.column) {
+      const first = index?.columns.find((c) => c.page === page)
+      if (first && !turns[page]) return chooseColumn(first)
+      anchor.current = centered(page)
+      setView({ zoom: 100, width: false, column: false })
+      return
+    }
     anchor.current = centered(page)
     if (view.zoom > 100 || view.width) {
       // Start enlarged pages at their upper left, without hiding small pages.
@@ -58,13 +70,27 @@ export function usePdfViewport(count: number, marks: Mark[]) {
     }
     restore()
   }
+  function fitColumn(column: Index['columns'][number], row = column.marks[0]) {
+    const span = column.right - column.left
+    if (!(span > 0) || turns[column.page]) return
+    // Width mode scales with the pane. Preserve space for the printed margin.
+    const zoom = Math.min(400, Math.floor(94 / span))
+    anchor.current = {
+      page: column.page,
+      x: (column.left + column.right) / 2,
+      y: parseFloat(row.top) / 100,
+      u: 0.5,
+      v: 0.09,
+    }
+    setView({ zoom, width: true, column: true })
+  }
   function fit(width = false) {
     anchor.current = centered(current)
     const el = root.current!
     const box = el.children[current - 1].firstElementChild!.getBoundingClientRect()
     if (width && (el.clientWidth - 24) * box.height > el.clientHeight * box.width)
       Object.assign(anchor.current, { y: 0, v: 12 / el.clientHeight })
-    setView({ zoom: 100, width })
+    setView({ zoom: 100, width, column: false })
   }
   useLayoutEffect(() => {
     if (!count) return
@@ -79,6 +105,11 @@ export function usePdfViewport(count: number, marks: Mark[]) {
     const first = marks[0]
     if (!first || !count) return
     const el = root.current!
+    if (view.column) {
+      const target = index?.columns.find((c) => c.col === first.column && c.page === first.page)
+      if (target && !turns[first.page]) return fitColumn(target, first)
+      setView({ zoom: 100, width: false, column: false })
+    }
     const paper = el.children[first.page - 1].firstElementChild!
     const rect = paper.getBoundingClientRect()
     const mark = paper.querySelector('.folioMark')!.getBoundingClientRect()
@@ -105,7 +136,7 @@ export function usePdfViewport(count: number, marks: Mark[]) {
         u: (event.clientX - pane.left) / el.clientWidth,
         v: (event.clientY - pane.top) / el.clientHeight,
       }
-      setView({ ...view, zoom })
+      setView({ ...view, column: false, zoom })
     }
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
@@ -131,7 +162,7 @@ export function usePdfViewport(count: number, marks: Mark[]) {
         y: (mark.top + mark.height / 2 - box.top) / box.height,
       }
     }
-    setView({ ...view, zoom: limitZoom(view.zoom + delta) })
+    setView({ ...view, column: false, zoom: limitZoom(view.zoom + delta) })
   }
   function down(e: PointerEvent<HTMLDivElement>) {
     if (!e.isPrimary || e.button !== 0 || e.currentTarget.querySelector('.pageFailure')) return
@@ -160,6 +191,7 @@ export function usePdfViewport(count: number, marks: Mark[]) {
     go,
     step,
     fit,
+    fitColumn,
     view,
     remember,
     zoomBy,

@@ -6,6 +6,7 @@ import { ReaderLink, readerLink, linkedEdition } from './readerLink'
 import { ForgetBrowser } from './ForgetBrowser'
 import { privateMode, beginPrivate, endPrivate } from './private'
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { ColumnProvider } from './folio/ColumnLink'
 import { Citations } from './folio/CitationBar'
 import type { Index, Mark } from './folio/reader'
 import { Fragment, memo, useCallback, useLayoutEffect, useMemo, useEffect, useRef, useState } from 'react'
@@ -116,6 +117,8 @@ function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; 
       if (doc?.drawings?.sheets.length) setVisible(v => (v ?? defaults).includes(1) ? v : [...(v ?? defaults), 1].sort())
     }}>
     <ReaderLink.Provider value={link}>
+    <ColumnProvider bothVisible={visible.includes(0) && visible.includes(2)}
+      reveal={() => setVisible(visible.includes(1) ? [0, 1, 2] : [0, 2])}>
       <div className="bar">
         <EditionTools edition={edition} pending={pending} />
         <span className="short">{early?.preview.title ?? doc?.metadata?.title}</span>
@@ -221,6 +224,7 @@ function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; 
           )
         })}
       </main>
+    </ColumnProvider>
     </ReaderLink.Provider>
     </NumeralProvider>
   )
