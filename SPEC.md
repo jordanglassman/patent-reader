@@ -127,3 +127,7 @@ Display source OCR and translation notices in the reader and Copy All. Withhold 
 ### Combined local and hosted reader
 
 R1–R4 also cover EP and WO in the combined reader. One number field, library, document workspace and private tab accept US grants and applications, EP A1/A2/B1 and WO A1/A2. Require the EP kind and resolve kindless WO input only when unambiguous. Retain US progressive opens and citation tools. Do not imply printed citation support for EP or WO. Show source and translation warnings with the corresponding document. Retain the last successful view after a failed request. Hosted access must keep the shared library hidden, enforce admission and account for every international transfer under both hosted and provider limits. Apply EP relationship checks and private isolation to all hosted opens.
+
+## Offline validation acceptance
+
+Rebuild saved US HTML and PDF pairs in isolation. Preserve input hashes, separate review findings from failures, and support resume and individual retry. Require rendered output and reviewed citation checks independent of cache equality. See [offline validation](DOCUMENT_VALIDATION.md).

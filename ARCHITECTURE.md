@@ -342,3 +342,7 @@ One private tab can change authorities. A successful open atomically replaces th
 The wrapper delegates regular US calls to the configured US reader, preserving the pilot controls. Online private US opens use only the anonymous fetch client. International clients share provider ledgers across regular and private opens. A request-scoped callback reserves one site and browser fetch before each international transport attempt, including package fallbacks and PDF requests. This reservation precedes the provider ledger check, so a provider cooldown may consume a hosted attempt. Cache hits consume the open allowance only. Context reset runs on success and failure.
 
 Hosted limits return HTTP 429 with Retry-After. A hosted denial during WO PDF retrieval cannot publish a partial revision. A provider-only PDF cooldown retains the existing text-only behavior. Related opens use the regular or private EP revision, with publication number, date and PCT checks before use. The hosted library advertises capability without revealing cached document IDs.
+
+## Offline validation
+
+[Document validation](DOCUMENT_VALIDATION.md) freezes verified objects into a private run directory. Separate workers use a saved-input adapter and independent caches. The browser checks intercept requests locally. This design spends extra disk space to isolate failures and prevent validation from changing reader data or sending mail.
