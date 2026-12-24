@@ -1,4 +1,4 @@
-import { OpenFamily } from './FamilyNavigation'
+import { WoEnabled, OpenFamily } from './FamilyNavigation'
 import { NumeralProvider } from './Numerals'
 import { ReaderFooter, ReaderInfo, type InfoSection } from './ReaderFooter'
 import { Appearance } from './Appearance'
@@ -50,12 +50,13 @@ function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; 
   const link = early ? null : layout
   const [selection, setVisible] = useState<number[]>()
   const defaults = useMemo(() => {
-    if (doc?.edition.startsWith('EP')) {
+    if (doc && /^(EP|WO)/.test(doc.edition)) {
       const allowed = [true, !!doc.drawings?.sheets.length, !!doc.pdf]
       const requested = layout?.visible.filter(i => allowed[i])
       if (requested?.length) return requested
       if (layout?.initial.page && doc.pdf) return [0, 2]
-      return doc.drawings?.sheets.length ? [0, 1] : [0]
+      if (doc.drawings?.sheets.length) return [0, 1]
+      return doc.edition.startsWith('WO') && doc.pdf ? [0, 2] : [0]
     }
     if (layout?.visible.length) return layout.visible
     if (layout?.initial.page) return layout.initial.drawing ? [0, 1, 2] : [0, 2]
@@ -121,7 +122,7 @@ function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; 
         <div className="toggles">
           {names.map((name, i) => {
             const Icon = icons[i]
-            const unavailable = edition.startsWith('EP') && ((i === 1 && !doc?.drawings?.sheets.length) || (i === 2 && !doc?.pdf))
+            const unavailable = /^(EP|WO)/.test(edition) && ((i === 1 && !doc?.drawings?.sheets.length) || (i === 2 && !doc?.pdf))
             const pendingPdf = i === 2 && early && !early.verifiedPdf
             return (
               <button
@@ -257,6 +258,7 @@ function App() {
   const [saved, setSaved] = useState<string[]>([])
   const [info, showInfo] = useState<InfoSection>()
   const [automatic, setAutomatic] = useState(false)
+  const [wo, setWo] = useState(false)
   const [european, setEuropean] = useState(false)
   const [offline, setOffline] = useState(true)
   const [doc, setDoc] = useState<Manifest>()
@@ -321,7 +323,8 @@ function App() {
         if (!shown) setWorkspaceKey((key) => key + 1)
         shown = preview
         setEarly(preview)
-      })
+      }, wo && doc?.edition.startsWith('EP') && identifier === doc.metadata?.related_wo
+        ? doc.edition + '@' + doc.revision : undefined)
       if (controller.signal.aborted) return
       let t: DocumentTree | undefined
       if (shown && d.text?.sha256 === shown.preview.sha256) {
@@ -375,7 +378,7 @@ function App() {
             'Submit the requested identifier using POST /v1/documents with mode ' + mode + '.',
           messages: [
             european && e instanceof RequestFailure && e.status === 404
-              ? offline ? 'This publication is outside the saved EPO collection.' : 'This EP edition was unavailable. Check the number and kind code.'
+              ? offline ? 'This publication is outside the saved EPO collection.' : 'This publication was unavailable. Check the number and kind code.'
               : e instanceof RequestFailure
               ? e.message
               : 'The reader could not open this document. Check that the local server is running.',
@@ -412,7 +415,7 @@ function App() {
           'Private session ended after 30 minutes without a request. Reload to start again.',
         )
         void endPrivate()
-      }, setEuropean)
+      }, (ep, enabled) => { setEuropean(ep); setWo(enabled) })
         .then((offline) => {
           setOffline(offline)
           setAvailable(true)
@@ -434,8 +437,9 @@ function App() {
     }
     const navigate = () => location.reload()
     window.addEventListener('popstate', navigate)
-    read<{ europeanPreview?: boolean; automaticReports?: boolean; offline: boolean; editions: string[]; privateLibrary?: boolean; unrestricted?: boolean }>('/v1/library')
-      .then(({ europeanPreview, offline, editions, privateLibrary, unrestricted, automaticReports }) => {
+    read<{ woEnabled?: boolean; europeanPreview?: boolean; automaticReports?: boolean; offline: boolean; editions: string[]; privateLibrary?: boolean; unrestricted?: boolean }>('/v1/library')
+      .then(({ woEnabled, europeanPreview, offline, editions, privateLibrary, unrestricted, automaticReports }) => {
+        setWo(woEnabled === true)
         setEuropean(europeanPreview === true)
         setAutomatic(!offline && automaticReports === true)
         setHosted(!!privateLibrary)
@@ -462,7 +466,7 @@ function App() {
     return () => window.removeEventListener('popstate', navigate)
   }, [])
   return (
-    <Offline.Provider value={offline}>
+    <WoEnabled.Provider value={wo}><Offline.Provider value={offline}>
       <header className={privateMode ? 'privateHeader' : undefined}>
         <a
           className="brand"
@@ -481,11 +485,11 @@ function App() {
         >
           <input
             aria-label="Patent number or URL"
-            title={european ? offline ? 'Enter a saved European publication number or its Google Patents URL' : 'Enter an EP publication number with kind A1, A2 or B1, or its Google Patents URL' : 'Enter a US patent number, publication number or Google Patents URL'}
+            title={wo ? 'Enter an EP or WO publication number or its Google Patents URL' : european ? offline ? 'Enter a saved European publication number or its Google Patents URL' : 'Enter an EP publication number with kind A1, A2 or B1, or its Google Patents URL' : 'Enter a US patent number, publication number or Google Patents URL'}
             autoComplete="off"
             spellCheck={false}
             disabled={!available}
-            placeholder={european ? 'European publication, e.g. EP 3 267 333 A1' : 'US patent number, publication or Google Patents URL'}
+            placeholder={wo ? 'EP or WO publication number or URL' : european ? 'European publication, e.g. EP 3 267 333 A1' : 'US patent number, publication or Google Patents URL'}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             required
@@ -514,9 +518,9 @@ function App() {
         {!privateMode && hosted === false && (
           <label className="picker library">
             <FolderOpen />
-            {european ? 'EP library' : 'Cache'}
-            <select title={european ? 'Open a saved European publication' : 'Open a locally cached document'}
-                aria-label={european ? 'Saved European publications' : 'Cache'} value="" onChange={(e) => open(e.target.value, 'cached')}>
+            {wo ? 'Library' : european ? 'EP library' : 'Cache'}
+            <select title={wo ? 'Open a cached EP or WO publication' : european ? 'Open a saved European publication' : 'Open a locally cached document'}
+                aria-label={wo ? 'Saved EP and WO publications' : european ? 'Saved European publications' : 'Cache'} value="" onChange={(e) => open(e.target.value, 'cached')}>
               <option value="" disabled>
                 {european ? 'Choose a publication' : 'Cached documents'}
               </option>
@@ -579,7 +583,7 @@ function App() {
                   <p>
                     {offline
                       ? european ? 'Offline · Enter a saved EP edition.' : 'Offline · Enter a cached US edition to read it without updating cache usage.'
-                      : european ? 'Private · The EPO receives the requested number. Only aggregate transfer usage is saved.'
+                      : wo ? 'Private · The EPO receives EP requests and Google Patents receives WO requests. Transfer usage is recorded without identifiers.' : european ? 'Private · The EPO receives the requested number. Only aggregate transfer usage is saved.'
                       : 'Online · Google Patents and the USPTO receive retrieval requests.'}
                   </p>
                   <p>
@@ -596,7 +600,10 @@ function App() {
                   ? european ? <>European publications · Offline preview
                     <p>Select a saved record from the EP library above. Some records contain only bibliographic details.</p>
                   </> : 'Enter a cached US edition. Online retrieval is disabled.'
-                  : european ? <>European publications · Live EPO retrieval
+                  : wo ? <>European and international publications
+                    <p>Enter an EP number with A1, A2 or B1, or a WO number such as WO 2020/012442.</p>
+                    <p>Uncached EP requests go to the EPO and WO requests go to Google Patents. Regular opens are saved locally.</p>
+                  </> : european ? <>European publications · Live EPO retrieval
                     <p>Include A1, A2 or B1. The European Patent Office receives uncached publication numbers. Regular opens save documents locally.</p>
                   </> : 'Enter a US grant number, publication number or Google Patents URL above.'}
                 <p>The reader keeps no personal reading history. Your browser may remember document URLs, citation names and figure labels.</p>
@@ -620,9 +627,9 @@ function App() {
           </div>
         )
       )}
-      {info && <ReaderInfo european={european} offline={offline} section={info} close={() => showInfo(undefined)} />}
+      {info && <ReaderInfo wo={wo} european={european} offline={offline} section={info} close={() => showInfo(undefined)} />}
       <ReaderFooter showInfo={showInfo} edition={privateMode || busy || error || early ? undefined : doc?.edition} />
-    </Offline.Provider>
+    </Offline.Provider></WoEnabled.Provider>
   )
 }
 createRoot(document.getElementById('root')!).render(<App />)

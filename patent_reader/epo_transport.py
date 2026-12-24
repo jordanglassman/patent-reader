@@ -28,7 +28,9 @@ def url(edition: str, ext: str) -> str:
 
 class Budget:
     """Account for in-flight and interrupted transfers without storing identifiers."""
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, *, per_minute: int | None = None, allowance: int | None = None):
+        self.per_minute = per_minute
+        self.allowance = allowance
         self.path = path
         with closing(sqlite3.connect(path)) as db, db:
             db.execute('''CREATE TABLE IF NOT EXISTS transfers
@@ -43,9 +45,9 @@ class Budget:
             wait = db.execute('SELECT max(cooldown) FROM transfers').fetchone()[0] or 0
             count, first = db.execute('SELECT count(*),min(started) FROM transfers WHERE started>?',
                                       (now-60,)).fetchone()
-            if count >= PER_MINUTE:
+            if count >= (self.per_minute or PER_MINUTE):
                 wait = max(wait, first + 60)
-            remaining = BUDGET - MAX_FILE
+            remaining = (self.allowance or BUDGET) - MAX_FILE
             for expires, size in db.execute(
                     'SELECT expires,bytes FROM transfers WHERE expires>? ORDER BY expires DESC', (now,)):
                 remaining -= size
@@ -74,22 +76,23 @@ def retry_seconds(value: str) -> int:
         return 300
 
 
-class EpoClient:
+class BoundedClient:
+    spacing = 1.0
+
     def __init__(self, budget: Budget, transport: httpx.BaseTransport | None = None):
         self.budget = budget
         self.transport = transport
         self.lock = Lock()
         with closing(sqlite3.connect(budget.path)) as db:
             latest = db.execute('SELECT max(started) FROM transfers').fetchone()[0] or 0
-        self.next_start = time.monotonic() + min(1, max(0, latest + 1 - time.time()))
+        self.next_start = time.monotonic() + min(self.spacing, max(0, latest + self.spacing - time.time()))
 
-    def get(self, edition: str, ext: str) -> bytes | None:
-        target = url(edition, ext)
+    def _transfer(self, target: str) -> bytes | None:
         with self.lock:
             time.sleep(max(0, self.next_start-time.monotonic()))
             ticket = self.budget.reserve(time.time())
             start = time.monotonic()
-            self.next_start = start + 1
+            self.next_start = start + self.spacing
             cooldown = 0
             size = MAX_FILE
             try:
@@ -100,21 +103,26 @@ class EpoClient:
                         if status != 200:
                             # No error body is consumed. Allow for bytes already buffered.
                             size = min(MAX_FILE, max(65536, int(reply.headers.get('content-length', str(MAX_FILE)))))
-                        if status in (403, 429, 503):
+                        if status in (401, 403, 429, 503):
                             cooldown = retry_seconds(reply.headers.get('Retry-After', ''))
                             raise Limited(cooldown)
                         if status in (404, 410, 500):
                             return None
                         if status != 200 or reply.headers.get('content-encoding','identity') != 'identity':
-                            raise ValueError('Unexpected EPO response')
+                            raise ValueError('Unexpected publication response')
                         if int(reply.headers.get('content-length', '0')) > MAX_FILE:
-                            raise ValueError('Oversized EPO response')
+                            raise ValueError('Oversized publication response')
                         buf = bytearray()
                         for block in reply.iter_raw():
                             if len(buf)+len(block) > MAX_FILE or time.monotonic()-start > 60:
-                                raise ValueError('EPO transfer limit exceeded')
+                                raise ValueError('publication transfer limit exceeded')
                             buf.extend(block)
                         size = len(buf)
                         return bytes(buf)
             finally:
                 self.budget.finish(ticket, size, time.time(), cooldown)
+
+
+class EpoClient(BoundedClient):
+    def get(self, edition: str, ext: str) -> bytes | None:
+        return self._transfer(url(edition, ext))

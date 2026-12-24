@@ -36,6 +36,8 @@ class Drawings(BaseModel):
 
 
 class Metadata(BaseModel):
+    wo_source: str | None = None
+    wo_translation: str | None = None
     epo_language: Literal['en', 'fr', 'de'] | None = None
     epo_bibliography_only: bool = False
     proprietors: list[str] = []

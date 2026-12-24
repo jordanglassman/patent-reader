@@ -1,5 +1,5 @@
 import { plainNumerals } from './plainNumerals'
-import { FamilyNavigation } from './FamilyNavigation'
+import { FamilyNavigation, OpenFamily, WoEnabled } from './FamilyNavigation'
 import { documentCopy } from './documentCopy'
 import { Numeral } from './Numerals'
 import { CopyWithCitation } from './CopyWithCitation'
@@ -491,9 +491,11 @@ export function TextPane({
   }
   const [familyOpen, setFamilyOpen] = useState(false)
   const related = useMemo(
-    () => tree?.edition.startsWith('EP') ? [] : relatedApplications(tree?.sections.find((s) => s.kind === 'description')),
+    () => tree && /^(EP|WO)/.test(tree.edition) ? [] : relatedApplications(tree?.sections.find((s) => s.kind === 'description')),
     [tree],
   )
+  const openRelated = useContext(OpenFamily)
+  const woEnabled = useContext(WoEnabled)
   const offline = useContext(Offline)
   const language = ({ en: 'English', de: 'German', fr: 'French' })[doc?.metadata?.epo_language ?? 'en']
   const meta = early?.preview.metadata ?? doc?.metadata
@@ -518,7 +520,7 @@ export function TextPane({
             Copy all
           </button>
         )}
-        {tree && !edition.startsWith('EP') && <CopyWithCitation pending={!!early} inventor={meta?.inventors?.[0]} tree={tree} anchors={anchors.byId} index={index} notify={setFeedback} />}
+        {tree && edition.startsWith('US') && <CopyWithCitation pending={!!early} inventor={meta?.inventors?.[0]} tree={tree} anchors={anchors.byId} index={index} notify={setFeedback} />}
         <button title={'Text size · ' + (size === 22 ? 'Reset to 16 px' : 'Increase to ' + (size + 2) + ' px')} onClick={() => setSize(size === 22 ? 16 : size + 2)}>
           Aa
         </button>
@@ -607,15 +609,21 @@ export function TextPane({
           {doc?.text?.version.startsWith('redbook-') && (
             <p>Offline preview · USPTO XML text · Bibliography from saved Google Patents HTML</p>
           )}
+          {edition.startsWith('WO') && <p>International publication · Google Patents · {meta?.wo_source}
+            {meta?.wo_translation && ' · Machine translated from ' + meta.wo_translation} · Printed citations unavailable</p>}
           {edition.startsWith('EP') && <>
             <p>European Patent Office · {offline ? 'Offline preview' : 'Local reader'}
               {tree ? ' · ' + language + ' text · Printed citations unavailable'
                 : meta?.epo_bibliography_only || (offline && !doc?.text) ? ' · Bibliographic record only · No saved text, drawings or PDF' : ' · Structured text unavailable'}</p>
             {doc?.status.drawings === 'confirmed_absent' && <p>No drawing sheets in this edition.</p>}
-            {meta?.related_wo && <p>Related international publication · <strong>{meta.related_wo}</strong> · {offline ? 'Not available offline' : 'WO retrieval unavailable'}</p>}
+            {meta?.related_wo && <p>Related international publication · {woEnabled && /^WO\d{10}$/.test(meta.related_wo)
+              ? <button type="button" className="woLink" disabled={!openRelated}
+                  title={openRelated ? 'Check the PCT application and publication date, then open ' + meta.related_wo : 'Wait for the current publication to finish opening'}
+                  onClick={() => openRelated?.(meta.related_wo!)}>Open {meta.related_wo}</button>
+              : <><strong>{meta.related_wo}</strong> · {offline ? 'Not available offline' : 'WO retrieval unavailable'}</>}</p>}
           </>}
           {meta && <Bibliography meta={meta} />}
-          {(related.length > 0 || doc?.html || early) && (
+          {edition.startsWith('US') && (related.length > 0 || doc?.html || early) && (
             <details className="relatedApplications" onToggle={e => setFamilyOpen(e.currentTarget.open)}>
               <summary title="Show or hide family publications and application relationships">Related applications</summary>
               {familyOpen && doc?.html && <FamilyNavigation key={doc.revision} doc={doc} />}

@@ -4,6 +4,8 @@ import { useContext, useEffect, useState } from 'react'
 import { Copy, ExternalLink, Share2 } from 'lucide-react'
 
 export function formattedNumber(edition: string) {
+  const wo = /^WO(\d{4})(\d{6})(A[12])?$/.exec(edition)
+  if (wo) return 'WO ' + wo[1] + '/' + wo[2] + (wo[3] ? ' ' + wo[3] : '')
   const european = /^EP(\d)(\d{3})(\d{3})(A[12]|B1)$/.exec(edition)
   if (european) return 'EP ' + european.slice(1).join(' ')
   const publication = /^US(\d{4})(\d{6,7})(A\d)$/.exec(edition)

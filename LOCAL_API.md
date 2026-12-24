@@ -225,3 +225,13 @@ Open [the local EP reader](http://127.0.0.1:18683/) and enter a complete identif
 For offline tests run `.venv/bin/python -m pytest -q test_epo_live.py test_epo.py` with the EP fixture directory configured as described above. The opt-in browser check `cd web && ./node_modules/.bin/playwright test -c epo-live.config.ts` starts the service itself on a free port 18683 and contacts the EPO.
 
 The seven-edition local trial used three concurrent opens per publication. Each group made one package request. Median elapsed time was 1.37 s for the group and 5 ms for a fresh reader reopening its disk cache, before browser rendering. Six records included verified PDFs and 38 drawing images in total. EP3820579A1 had only bibliography. EP3668146B1 retained a math-layout warning. Live browser checks additionally opened EP3785419B1 and a private EP2278894B1. All live samples were English. Other publication languages need independent live review.
+
+### Local EP and WO preview
+
+Build with `(cd web && npm run build)` and start `.venv/bin/python wo_live.py` with Poppler and Tesseract on PATH. Open [EP3820579A1](http://127.0.0.1:18684/#EP3820579A1) and choose **Open WO2020012442**, or enter **WO 2003/079141 A2** directly. This entry point handles EP and WO only.
+
+Regular opens reuse runs/library. Google requests have a local ceiling of 12 transfers per minute and 1 GB per rolling week, spaced at least two seconds apart in the single server process. HTML and PDF each count. Upstream cooldowns survive restarts. EPO limits remain separate. Each checkout has its own ledgers. Avoid simultaneous bulk trials in different checkouts.
+
+Run `WO="$PWD/runs" EP=/path/to/epo .venv/bin/python -m pytest -q test_wo.py` to replay saved local sources. Without the variables the source-dependent tests skip. The opt-in browser suite `(cd web && ./node_modules/.bin/playwright test -c wo-live.config.ts)` starts its own server on the same port and can make anonymous public requests. Stop this preview first.
+
+The December 23 local sample included three bibliography-only EP links and two grants. Six reviewed WO PDFs provided 49 drawing sheets. WO2023108697A1 exercised automatic cover verification and the whole-PDF view. All seven have text review notices. The checks establish navigation, identity and structural coverage. They do not establish word-by-word accuracy or general availability.

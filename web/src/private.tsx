@@ -5,12 +5,12 @@ export const privateMode =
 
 let token = ''
 let timer: number
-export async function beginPrivate(expire: () => void, preview?: (active: boolean) => void): Promise<boolean> {
+export async function beginPrivate(expire: () => void, preview?: (active: boolean, wo: boolean) => void): Promise<boolean> {
   const response = await fetch('/v1/private', { method: 'POST', cache: 'no-store' })
   if (!response.ok) throw Error('Private mode unavailable')
   const session = await response.json()
   if (!/^[\w-]{43}$/.test(session.token) || typeof session.offline !== 'boolean') throw Error()
-  preview?.(session.europeanPreview === true)
+  preview?.(session.europeanPreview === true, session.woEnabled === true)
   token = session.token
   const reset = () => {
     window.clearTimeout(timer)

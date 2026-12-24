@@ -208,7 +208,7 @@ function ReportDialog({ edition, close }: { edition?: string; close: () => void 
 
 export type InfoSection = 'About' | 'Privacy'
 
-export function ReaderInfo({ section, close, european, offline }: { european?: boolean; offline?: boolean; section: InfoSection; close: () => void }) {
+export function ReaderInfo({ section, close, wo, european, offline }: { wo?: boolean; european?: boolean; offline?: boolean; section: InfoSection; close: () => void }) {
   const info = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     info.current?.showModal()
@@ -224,9 +224,9 @@ export function ReaderInfo({ section, close, european, offline }: { european?: b
       <div className="infoBody" tabIndex={0}>
         {european ? (
           <>
-            <p>This local preview reads European Patent Office publications in their source language. Check the original PDF before citing. Printed reference links are unavailable.</p>
+            <p>{wo ? 'This local reader uses the European Patent Office for EP publications and Google Patents for WO publications. Electronic text can include recognition and translation errors.' : 'This local preview reads European Patent Office publications in their source language.'} Check the original PDF before citing. Printed reference links are unavailable.</p>
             {section === 'Privacy' && <>
-              <p>{offline ? 'Only saved files are used.' : 'The EPO receives publication numbers and the network address on uncached requests, retries and private opens. Regular documents are cached on this computer.'}</p>
+              <p>{offline ? 'Only saved files are used.' : wo ? 'The EPO receives EP publication numbers and Google receives WO publication numbers, along with the network address, on uncached requests, retries and private opens. Following a related publication link requests that document. Regular documents are saved locally.' : 'The EPO receives publication numbers and the network address on uncached requests, retries and private opens. Regular documents are cached on this computer.'}</p>
               <p>Private mode keeps one document in memory. The shared rate limiter stores transfer times, sizes and cooldowns without publication numbers. Browser history can retain regular document URLs. Automatic email reporting is disabled.</p>
             </>}
           </>

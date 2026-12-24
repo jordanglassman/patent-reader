@@ -3,6 +3,7 @@ import { formattedNumber } from './EditionTools'
 import { read, type Manifest } from './model'
 import { privateMode } from './private'
 
+export const WoEnabled = createContext(false)
 export const OpenFamily = createContext<((edition: string) => void) | null>(null)
 
 const groups = {

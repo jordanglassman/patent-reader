@@ -207,3 +207,8 @@ The current fallback uses evidence about the file, with no publication date cuto
 
 - [x] Implement [automatic hosted fallback](ODP-AUTOMATIC.md), persistent stop, renewable budgets and encrypted credential provisioning locally.
 - [x] [Rehearse isolated systemd cold boot, credential failure, rotation and rollback](ODP-REBOOT-2026-12-22.md). Production deployment requires separate approval.
+
+### International reader · WO
+
+- [x] Verify direct A1 and A2 retrieval, EP bibliography and grant links, independent cached editions, private navigation, Back, source labels and partial PDF recovery in the [local preview](LOCAL_API.md).
+- [ ] Broaden language and historical coverage, validate drawing segmentation beyond reviewed PDFs and assess source reliability before considering hosted access.

@@ -52,6 +52,7 @@ READER_CSP = (
 
 class OpenRequest(BaseModel):
     identifier: str = Field(min_length=1, max_length=1024)
+    related_ep: str | None = Field(default=None, pattern=r'^EP[0-9]{7}(A[12]|B1)@[0-9a-f]{64}$')
     mode: Literal['open', 'cached', 'retry', 'refresh'] = 'open'
 
 
@@ -251,6 +252,8 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         result = dict(offline=reader.offline, editions=reader.cache.editions())
         if reader.ep_preview:
             result['europeanPreview'] = True
+        if getattr(reader, 'wo_enabled', False):
+            result['woEnabled'] = True
         if local_reader and mail_available(request) and automatic_enabled():
             result['automaticReports'] = True
         return result
@@ -314,6 +317,8 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
             result = dict(token=sessions.start(owner(request)), offline=reader.offline)
             if reader.ep_preview:
                 result['europeanPreview'] = True
+            if getattr(reader, 'wo_enabled', False):
+                result['woEnabled'] = True
             return result
         except Capacity:
             raise HTTPException(429, 'Too many private tabs')
@@ -382,6 +387,10 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
                     key = owner(request)
                     access.traffic.opens.take(key)
                     return active.open(body.identifier, mode, before_fetch=lambda count: access.traffic.fetches.take(key, count))
+                if body.related_ep is not None:
+                    if not getattr(reader, 'wo_enabled', False):
+                        raise ValueError('WO navigation unavailable')
+                    return reader.open_related(active, body.identifier, body.related_ep, mode)
                 return active.open(body.identifier, mode)
         except Limited as exc:
             raise HTTPException(429, 'Usage limit reached', headers={'Retry-After': str(exc.seconds)}) from exc
@@ -401,7 +410,9 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         record = cache.find(edition, revision)
         if record is None:
             raise HTTPException(404)
-        if edition.startswith('EP') and asset in ('folio', 'representative'):
+        if edition.startswith(('EP', 'WO')) and asset in ('folio', 'representative'):
+            raise HTTPException(404)
+        if asset == 'family' and edition.startswith('WO'):
             raise HTTPException(404)
         if asset == 'family':
             if not record.get('html'):

@@ -23,6 +23,11 @@ function frontMatter({ edition, metadata: m }: Manifest) {
 export function documentCopy(doc: Manifest, tree: DocumentTree) {
   const blocks = [frontMatter(doc)]
   const notes: string[] = []
+  if (doc.edition.startsWith('WO')) {
+    notes.push('International publication via Google Patents. Verify text against the original PDF.')
+    if (doc.metadata?.wo_source === 'WIPO-OCR') notes.push('Source text is OCR-derived.')
+    if (doc.metadata?.wo_translation) notes.push('Machine translated from ' + doc.metadata.wo_translation + '.')
+  }
   if (doc.edition.startsWith('EP')) {
     const language = ({ en: 'English', de: 'German', fr: 'French' })[doc.metadata?.epo_language ?? 'en']
     notes.push('EPO ' + language + ' text only. Printed citations unavailable.')

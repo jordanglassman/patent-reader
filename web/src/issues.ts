@@ -13,6 +13,8 @@ export type Issue = {
 }
 
 const explanations: Record<string, string> = {
+  wo_ocr: 'The source used OCR for this WO publication. Check wording and numbering against the PDF.',
+  wo_translation: 'This is a machine translation. Check the original language in the published PDF before quoting.',
   missing_structure_image:
     'The source references chemical structure images missing from this text. Check the PDF before quoting or copying.',
   historical_transcription:
@@ -192,6 +194,8 @@ export function documentIssue(doc: Manifest, tree?: DocumentTree): Issue | undef
   }
   const pdfErrors: Record<string, string> = {
     ConflictingEdition: `The reader couldn’t match the number and date on the PDF cover to ${doc.edition}. The PDF and drawings are hidden to avoid showing the wrong document.`,
+    wo_limited: 'PDF retrieval was rate limited. Retry later to check for the PDF.',
+    unverified_wo: 'The WO PDF cover could not be matched to the publication number, kind and date. The PDF is withheld.',
     unverified_ep: 'The EPO PDF cover could not be matched to this edition and date. PDF and drawings are withheld.',
     InvalidPdf: 'The downloaded file is not a complete PDF.',
     UnrecognizedHeader:
@@ -207,6 +211,7 @@ export function documentIssue(doc: Manifest, tree?: DocumentTree): Issue | undef
     metadata: 'Bibliographic details are unavailable. Check the cover page.',
     pdf: pdfErrors[pdfProblem] ?? 'The reader could not obtain a verified PDF for this edition.',
     drawings:
+      doc.edition.startsWith('WO') ? 'Drawing sheets have not been verified separately. View them in the PDF pane.' :
       doc.errors.drawings === 'UnsupportedDrawingLayout'
         ? 'The PDF page layout is unsupported for drawing extraction. View the drawings in the PDF pane.'
         : 'The reader could not obtain verified drawing sheets. This does not establish that the document has no drawings.',

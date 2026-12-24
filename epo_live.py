@@ -146,13 +146,24 @@ class LiveReader(Reader):
             errors['drawings'] = 'epo_images'
         return super().describe(record, errors)
 
-    def open(self, value: str, mode: str = 'open', *, before_fetch: Callable | None = None) -> dict:
+    def identifier(self, value: str) -> str:
         try:
             edition = key(value)
         except ValueError:
             raise ValueError('Enter an EP number with kind A1, A2 or B1.') from None
         if len(edition) != 11 or edition[2:9] == '0000000':
             raise ValueError('Include the EP publication kind A1, A2 or B1.')
+
+        return edition
+
+    def download(self, edition: str) -> dict:
+        return retrieve(self.cache, self.client, edition)
+
+    def processor(self, edition: str) -> str:
+        return VERSION
+
+    def open(self, value: str, mode: str = 'open', *, before_fetch: Callable | None = None) -> dict:
+        edition = self.identifier(value)
 
         def saved() -> dict | None:
             previous = self.cache.find(edition)
@@ -161,16 +172,17 @@ class LiveReader(Reader):
             return None
 
         previous = saved()
-        if previous and (mode == 'cached' or (mode == 'open' and previous.get('processor') == VERSION)):
+        if previous and (mode == 'cached' or (mode == 'open' and previous.get('processor') == self.processor(edition))):
             return self.describe(previous, {})
         if mode == 'cached':
             raise LookupError('Not cached')
-        with jobs.job(('live-ep', edition)):
+        lane = edition[:12] if edition.startswith('WO') else edition
+        with jobs.job(('live-publication', lane)):
             current = saved()
             if current and (not previous or previous['revision'] != current['revision']):
                 return self.describe(current, {})
             try:
-                record = retrieve(self.cache, self.client, edition)
+                record = self.download(edition)
                 if current and (any(k in current and k not in record for k in ('pdf','text','drawings'))
                                 or (current.get('text') and not current['text']['warnings']
                                     and record['text']['warnings'])
@@ -188,7 +200,7 @@ class LiveReader(Reader):
                     return self.describe(current, {'refresh': 'failed'})
                 if isinstance(exc, LookupError) and not isinstance(exc, KeyError):
                     raise
-                raise Unresolved({'epo':'unavailable'}) from exc
+                raise Unresolved({'wo' if edition.startswith('WO') else 'epo': 'unavailable'}) from exc
 
 
 def local_app(folder: Path):

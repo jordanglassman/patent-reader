@@ -27,6 +27,8 @@ export interface Manifest {
   errors: Record<string, string>
   metadata?: {
     proprietors?: string[]
+    wo_source?: string | null
+    wo_translation?: string | null
     epo_language?: 'en' | 'de' | 'fr'
     epo_bibliography_only?: boolean
     related_wo?: string | null
@@ -92,7 +94,11 @@ async function request(url: string, body?: object, signal?: AbortSignal, progres
       502: 'Could not verify this edition with the available sources.',
     }
     const detail = (await response.json().catch(() => null))?.detail
-    if (response.status === 422 && (detail === 'Enter an EP number with kind A1, A2 or B1.' ||
+    if (detail?.wo === 'relationship_conflict')
+      throw new RequestFailure('This WO publication does not match the EP reference.', 502, 'conflict')
+    if (response.status === 422 && (detail === 'This WO publication does not match the EP reference.' ||
+      detail === 'Enter a WO publication number with a four-digit year and six-digit serial, optionally followed by A1 or A2.' ||
+      detail === 'Enter an EP number with kind A1, A2 or B1.' ||
       detail === 'Include the EP publication kind A1, A2 or B1.' || detail === 'Enter a saved EP number with kind A1, A2 or B1.' ||
       detail === 'Multiple cached editions. Include the kind code.'))
       throw new RequestFailure(detail, 422, 'invalid')
@@ -145,9 +151,10 @@ export async function openDocument(
   mode: string,
   signal: AbortSignal,
   show: (early: EarlyText) => void,
+  related_ep?: string,
 ): Promise<Manifest> {
   const url = privateMode ? '/v1/private/documents' : '/v1/documents'
-  const response = await request(url, { identifier, mode }, signal, mode === 'open')
+  const response = await request(url, { identifier, mode, related_ep }, signal, mode === 'open')
   if (!response.headers.get('content-type')?.startsWith('application/x-ndjson'))
     return response.json()
   const stream = response.body?.pipeThrough(new TextDecoderStream()).getReader()

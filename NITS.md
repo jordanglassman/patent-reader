@@ -115,3 +115,5 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 - **EP drawing numbers can look like page numbers.** Show standalone drawing order separately and open the whole PDF without guessing a page. In EP0066899B1, check five claims, continuation of claim 1, and the absence of invented paragraph labels. For EP3820579A1 retain the original edition and show the related WO number as unavailable offline.
 
 - **An EP package can contain only a bibliographic record.** Check EP3820579A1 without inferring a missing PDF is a different WO edition. Keep EP3668146B1's equation warning visible. Private EP requests must not populate the saved library or bypass a cooldown.
+
+- **An EP bibliography can leave readers without the application text.** The WO preview opens a separate publication after checking the EP reference. Try EP3820579A1, open WO2020012442 and use Back. [Browser regression](web/tests/wo.live.ts) also checks that OCR and machine translation warnings survive Copy All.

@@ -1091,3 +1091,10 @@ header.privateHeader {
   color: var(--muted, #506672);
   font-size: 12px;
 }
+
+.woLink {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  font-weight: 600;
+}

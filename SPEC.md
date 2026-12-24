@@ -114,3 +114,9 @@ An opt-in loopback reader accepts saved EP A1, A2 and B1 publications and corres
 ### Live European publications · Local only
 
 The opt-in loopback service accepts exact EP A1, A2 and B1 identifiers, including formatted numbers and Google Patents publication links. Require a kind code even when one local edition exists. Only use anonymous EPO requests. Retain publication-language XML text, drawing order, source digests and publication dates. Withhold conflicting assets and keep explicit uncertainty on partial publications. Reuse intact local editions across restarts without contacting the EPO. Coordinate concurrent misses and keep prior usable revisions on failed updates. Private opens retrieve fresh data in memory and share only transfer accounting with regular opens.
+
+### Local WO preview
+
+Accept WO publication years with six-digit serials, optionally followed by A1 or A2. Resolve to a single explicit edition. On eligible EP records, offer a keyboard-accessible action to open the related WO separately. Verify the EP reference against the WO publication number, publication date and PCT application before navigating. Preserve the EP revision and allow Back in regular mode. Preserve private mode throughout a private open.
+
+Display source OCR and translation notices in the reader and Copy All. Withhold unverified PDFs. When individual sheets lack review, open verified PDFs alongside the text. Keep printed citation links disabled.

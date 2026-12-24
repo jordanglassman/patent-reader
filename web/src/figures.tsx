@@ -28,7 +28,7 @@ export function useCover(doc: Manifest) {
   useEffect(() => {
     const pdf = doc.pdf,
       sheets = doc.drawings?.sheets
-    if (doc.edition.startsWith('EP') || !pdf || !sheets?.length) {
+    if (/^(EP|WO)/.test(doc.edition) || !pdf || !sheets?.length) {
       setCover(null)
       return
     }

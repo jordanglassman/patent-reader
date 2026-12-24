@@ -95,6 +95,13 @@ def build_node(element: html.HtmlElement, key: str, doc: Document,
             kind = 'claim'
     if math and tag in MATH:
         kind = 'math_element'
+    if doc.edition.startswith('WO'):
+        if tag == 'claim':
+            kind = 'claim'
+        if tag in ('claims', 'description', 'claim-text', 'invention-title'):
+            kind = {'claim-text': 'claim_part', 'invention-title': 'heading'}.get(tag, 'group')
+        if tag in ('ol', 'li') and key.startswith('claims.'):
+            kind = 'group'
     node = Node(kind, key, path)
     if tag in BLOCKED:
         doc.warn('blocked_content', path)
@@ -246,7 +253,8 @@ def split_inline_claim(section: Node, doc: Document) -> None:
     doc.warn('inline_claim_boundary', marker.source_path)
 
 
-def normalize(raw: bytes | None, expected: str, *, pdf_sha256: str | None = None) -> Document:
+def normalize(raw: bytes | None, expected: str, *, pdf_sha256: str | None = None,
+              international: bool = False) -> Document:
     """Require a resolved edition. Never substitute a related grant or application."""
     data = raw or b''
     digest = hashlib.sha256(data).hexdigest() if data else None
@@ -261,7 +269,8 @@ def normalize(raw: bytes | None, expected: str, *, pdf_sha256: str | None = None
         doc.warn('malformed_html', expected)
         return doc
     ids = root.xpath('//dd[@itemprop="publicationNumber"]')
-    if (not re.fullmatch(r'US[0-9]+(?:A[19]?|B[12])', expected)
+    pattern = r'WO[0-9]{10}A[12]' if international else r'US[0-9]+(?:A[19]?|B[12])'
+    if (not re.fullmatch(pattern, expected)
             or len(ids) != 1 or ids[0].text_content().strip() != expected):
         doc.warn('identity_conflict', expected)
         return doc
@@ -269,6 +278,15 @@ def normalize(raw: bytes | None, expected: str, *, pdf_sha256: str | None = None
             or any(err.type_name in {'ERR_TAG_NAME_MISMATCH', 'ERR_TAG_NOT_FINISHED',
                                      'ERR_INVALID_ENCODING'} for err in parser.error_log)):
         doc.warn('malformed_html', expected)
+    if international:
+        # Google places hidden original words next to a translation. Keep the
+        # translated tail separate from the original, retained in the raw file.
+        translated = bool(root.xpath('//section//*[@itemprop="translatedLanguage"]'))
+        for src in root.xpath('//section//span[@class="google-src-text"]'):
+            if src.tail and src.tail.strip() and translated:
+                src.drop_tree()
+            else:
+                doc.warn('hidden_content', src.getroottree().getpath(src))
     sections = [s for s in root.xpath('//section[@itemprop]') if s.get('itemprop') in SECTIONS]
     counts = Counter(s.get('itemprop') for s in sections)
     for name in SECTIONS:
@@ -297,7 +315,20 @@ def normalize(raw: bytes | None, expected: str, *, pdf_sha256: str | None = None
                 node.attributes['declared_count'] = count
             if not claims or (count and str(len(claims)) != count):
                 doc.warn('claim_count_conflict', name)
-            if blocks[0].xpath('.//*[@class="claim-text" and not(ancestor::*[@class="claim" and @num])]'):
+            parent = 'ancestor::*[@class="claim" and @num]'
+            if international:
+                parent += ' or ancestor::claim[@num]'
+                ocr = blocks[0].xpath('descendant-or-self::*[@load-source="WIPO-OCR"]')
+                for claim in claims:
+                    text = claim.content().strip()
+                    label = claim.label or ''
+                    if (re.fullmatch(r'[1-9][0-9]{0,4}', label) and text
+                            and not re.match(r'[0-9]+\s*[.)]', text)
+                            and not ocr):
+                        part = next(claim.walk('claim_part'), claim)
+                        part.children.insert(0, Node('text', claim.id + '.num', claim.source_path + '/@num',
+                                                     text=label + '. '))
+            if blocks[0].xpath(f'.//*[@class="claim-text" and not({parent})]'):
                 doc.warn('orphan_claim_text', name)
             if (expected, digest, pdf_sha256) == INLINE_CLAIM_PAIR:
                 split_inline_claim(node, doc)
