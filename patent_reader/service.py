@@ -26,6 +26,8 @@ DRAWING_VERSION = 'scanned-pages-2'
 # RETRIEVAL.md documents the full-PDF visual reviews. Never infer absence
 # from a zero count, or carry this decision over to a changed PDF.
 NO_SHEETS = {
+    'dfe2b7ba10a99e3e1de6a4904f7fa0df6e1d5b14d33104a2310c63cee1d91136': 'US11597701B2',
+    '0dc10de9ca24beb2315a6b9942ab938b1f0dd347f008e2c1bee0a6b8f7f4d3e5': 'US20260382726A1',
     '9577f7b32731e13063843ba426cf4dca32ef206aa47b9e7538129211b4dad94f': 'US20010000001A1',
     '40a4583aedb8ff3fc2ec930ba3f481224bdbae8c953d3b1ff2f1162b03fc7693': 'US7067468B2',
 }

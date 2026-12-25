@@ -406,6 +406,9 @@ def test_reviewed_no_drawings_requires_both_edition_and_digest(tmp_path: Path, m
         ('US7067468B2', pdf, 'confirmed_absent'),
         ('US7067468B2', '0' * 64, 'review'),
         ('US1234567B2', pdf, 'review'),
+        ('US11597701B2', '0' * 64, 'review'),
+        ('US20260382726A1', '0' * 64, 'review'),
+        ('US20260382726A1', pdf, 'review'),
     ):
         record = {'pdf': {'sha256': key}}
         reader._drawings(record, edition, b'', 'cached', {})
@@ -413,20 +416,24 @@ def test_reviewed_no_drawings_requires_both_edition_and_digest(tmp_path: Path, m
         assert bool(record['drawings']['warning']) == (expected == 'review')
 
 
-def test_us7067468_saved_drawing_warning(tmp_path: Path) -> None:
+@pytest.mark.parametrize('edition,revision', [
+    ('US7067468B2', '0b79e63591f4c513431e62340d62229695c9c9a6a1841112d0eed99a4903197b'),
+    ('US11597701B2', 'c53284440516910efb2cff6335e1ad6203c78161d594bd915d8eb7440f925fcc'),
+    ('US20260382726A1', '6ed07c5cc05eeb811e7ae745fbe57ed869da6d06d567d2a5ab79d04d56e9c288'),
+])
+def test_saved_drawing_warning(tmp_path: Path, edition: str, revision: str) -> None:
     """Replay the reported revision in isolation with its original, digest-checked inputs."""
     import json
     import sqlite3
     from contextlib import closing
 
     root = Path('runs/m3-pair')
-    revision = '0b79e63591f4c513431e62340d62229695c9c9a6a1841112d0eed99a4903197b'
     if not (root / 'index.sqlite3').exists():
-        pytest.skip('requires local US7067468B2 snapshot')
+        pytest.skip('requires local reviewed snapshot')
     with closing(sqlite3.connect(f'file:{root}/index.sqlite3?mode=ro', uri=True)) as db:
         row = db.execute('SELECT manifest FROM revisions WHERE revision=?', (revision,)).fetchone()
     if not row:
-        pytest.skip('reported US7067468B2 revision not retained')
+        pytest.skip('reported revision not retained')
     cache = Cache(tmp_path)
     record = json.loads(row[0])
     assert cache.publish(record) == revision
@@ -435,14 +442,19 @@ def test_us7067468_saved_drawing_warning(tmp_path: Path) -> None:
         assert cache.put((root / 'objects' / key).read_bytes()) == key
     reader = Reader(cache, Mock(side_effect=AssertionError), offline=True)
     assert reader.status(record)['drawings'] == 'review'
-    updated = reader.open('US7067468B2', 'cached')
-    assert updated['complete'] and updated['status']['drawings'] == 'confirmed_absent'
+    updated = reader.open(edition, 'cached')
+    assert updated['status']['drawings'] == 'confirmed_absent'
+    if edition == 'US7067468B2':
+        assert updated['complete']
+    else:
+        assert not updated['complete'] and updated['status']['text'] == 'review'
+        assert 'missing_structure_image' in updated['text']['warnings']
     assert not updated['drawings']['sheets'] and not updated['drawings']['warning']
-    saved = cache.find('US7067468B2')
+    saved = cache.find(edition)
     for kind in ('html', 'pdf', 'metadata', 'text'):
         assert saved[kind] == record[kind]
-    assert cache.find('US7067468B2', revision)['drawings'] == record['drawings']
-    assert reader.open('US7067468B2', 'cached') == updated
+    assert cache.find(edition, revision)['drawings'] == record['drawings']
+    assert reader.open(edition, 'cached') == updated
 
 
 def test_hosted_retrieval_limits_across_tabs_and_cache(reader, tmp_path):

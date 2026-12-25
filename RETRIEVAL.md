@@ -255,3 +255,9 @@ Visually checked all five PDF pages. The cover identifies US 7,067,468 B2, June 
 The [offline regression](test_no_drawings.py) disables the manual exception for US7067468B2. On the 2560 × 3300 bilevel cover the isolated right-column line reads “26 Claims, No Drawings” in both segmentation modes. The 26 numbered HTML claims agree. The following four scans have printed pairs 1–2, 3–4, 5–6 and 7–8. The automatic result is `confirmed_absent`. A conflicting figure reference or an unreadable pair restores review in synthetic variants.
 
 Scope is limited to B1/B2 grants with the supported scan geometry, a detected cover and a matching structured edition. Unsupported layouts, extra front matter, uncertain printed headers and incomplete evidence continue to require review. One positive replay does not establish general accuracy.
+
+## Chemistry publications without separate drawing sheets
+
+The reviewed PDF for US11597701B2 declares “24 Claims, No Drawings” on the cover. PDF page 2 continues the references. Pages 3–204 account for consecutive column pairs 1–404. The reviewed US20260382726A1 PDF has a cover and 66 consecutive numbered body pages, verified from the page headers on PDF pages 2–67. Neither file contains a separate drawing sheet. Chemical images are interleaved with text, including the claims.
+
+The reviewed no-sheet decision requires both edition and exact PDF digest in service.NO_SHEETS. A different scan is evaluated independently. The saved revision replay in test_api.py checks that the earlier warning remains in the previous revision and that the HTML, text diagnostics, metadata and PDF stay intact.
