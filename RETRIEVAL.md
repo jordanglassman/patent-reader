@@ -261,3 +261,21 @@ Scope is limited to B1/B2 grants with the supported scan geometry, a detected co
 The reviewed PDF for US11597701B2 declares “24 Claims, No Drawings” on the cover. PDF page 2 continues the references. Pages 3–204 account for consecutive column pairs 1–404. The reviewed US20260382726A1 PDF has a cover and 66 consecutive numbered body pages, verified from the page headers on PDF pages 2–67. Neither file contains a separate drawing sheet. Chemical images are interleaved with text, including the claims.
 
 The reviewed no-sheet decision requires both edition and exact PDF digest in service.NO_SHEETS. A different scan is evaluated independently. The saved revision replay in test_api.py checks that the earlier warning remains in the previous revision and that the HTML, text diagnostics, metadata and PDF stay intact.
+
+## US documents without separate drawing sheets
+
+The nine-edition chemistry replay uses saved HTML and PDF inputs. Set NO_SHEETS_CACHE to the local cache directory and run `python -m pytest -q test_no_drawings.py`. The test copies inputs to temporary caches, disables reviewed PDF exceptions and forces fresh drawing extraction. It checks a second cached open, prior revision retention and preservation of the other artifacts.
+
+| Edition | Printed evidence | Expected separate sheets |
+|---|---|---:|
+| US11878977B2 | 5 Claims, No Drawings on the cover, front matter through page 3 | 0 |
+| US10899736B2 | 43 Claims, No Drawings on the cover, front matter through page 18 | 0 |
+| US12286443B2 | 20 Claims, No Drawings on the second front page | 0 |
+| US20190233392A1 | Body pages 1–28 immediately after the cover | 0 |
+| US20200369669A1 | Body pages 1–96, with grouped canceled claims in the electronic record | 0 |
+| US20240300963A1 | Body pages 1–64 immediately after the cover | 0 |
+| US20260367509A1 | Body pages 1–79, with drawing used as a lithography operation | 0 |
+| US20260382516A1 | Printed sheet labels and figure references | 12 |
+| US20260358288A1 | Printed sheet labels and figure references | 3 |
+
+This evidence covers the tested US portrait scan layout. Missing or conflicting page evidence, figure references and ambiguous digits leave absence unconfirmed. The detector does not determine whether a publication's inline chemical images are available.

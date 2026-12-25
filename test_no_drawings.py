@@ -1,5 +1,9 @@
 """Synthetic conflict cases and an independent replay of a reviewed cover."""
+from contextlib import closing
+import json
+import os
 from pathlib import Path
+import sqlite3
 from unittest.mock import Mock
 
 from PIL import Image, ImageDraw
@@ -64,7 +68,9 @@ def test_synthetic_candidates_and_ocr_failure_keep_warning(tmp_path: Path, monke
     monkeypatch.setattr('patent_reader.paragraph_labels.page_labels', lambda image: [])
     result = inspect_scans([path, path], path, tmp_path/'sparse', verify_absent=check)
     assert result['warning'] and result['sheets'][0]['page'] == 2
-    check.assert_not_called()
+    # Without sheet labels, the full-sequence verifier may inspect sparse
+    # candidates. Its failure must leave the original candidate intact.
+    check.assert_called_once()
 
 
 def test_synthetic_identity_and_page_sequence(tmp_path: Path, monkeypatch) -> None:
@@ -121,4 +127,88 @@ def test_real_grant_without_manual_exception(tmp_path: Path, monkeypatch) -> Non
     monkeypatch.setattr(no_drawings, 'VERSION', 'changed')
     cache.publish(record)
     assert reader.open(edition)['status']['drawings'] == 'review'
+    reader.fetch.assert_not_called()
+
+
+def test_synthetic_front_matter_must_match_number_and_page(tmp_path, monkeypatch):
+    scan = tmp_path/'page.pbm'
+    Image.new('1', (2560, 3300), 1).save(scan)
+    for band, expected in [(b'US 1,234,567 B2\nPage 2', True),
+                           (b'US 1,234,568 B2\nPage 2', False),
+                           (b'US 1,234,567 B2\nPage 3', False),
+                           (b'US 1,234,567 B2\nSheet 2', False)]:
+        monkeypatch.setattr(no_drawings.folio_headers, 'header', Mock(side_effect=[None, 1]))
+        monkeypatch.setattr(no_drawings, 'read_band', Mock(return_value=band))
+        assert no_drawings.grant_pages([scan, scan], EDITION, 2, True) is expected
+    monkeypatch.setattr(no_drawings.folio_headers, 'header', lambda _: None)
+    assert not no_drawings.grant_pages([scan], EDITION, 2, True)
+
+
+APP = 'US20200000001A1'
+
+
+def test_synthetic_application_evidence(tmp_path, monkeypatch):
+    scan = tmp_path/'page.pbm'
+    image = Image.new('1', (2560, 3300), 1)
+    image.save(scan)
+    assert no_drawings.printed_page(image) is None
+    monkeypatch.setattr(no_drawings, 'read_band', Mock(return_value=b'US 2020/0000001 A1 Jan. 2, 2020'))
+    monkeypatch.setattr(no_drawings.paragraph_labels, 'page_labels', lambda _: ['[0001]', '[0002]'])
+    for numbers in ([1, 2], [2, 3], [1, 1], [1, 3], [1, None]):
+        monkeypatch.setattr(no_drawings, 'printed_page', Mock(side_effect=numbers))
+        assert no_drawings.application_pages([scan, scan], APP) == (numbers == [1, 2])
+    other = tmp_path/'other.pbm'
+    image.putpixel((450, 210), 0)
+    image.save(other)
+    monkeypatch.setattr(no_drawings, 'printed_page', Mock(side_effect=[1, 2]))
+    assert not no_drawings.application_pages([scan, other], APP)
+    monkeypatch.setattr(no_drawings, 'printed_page', lambda _: 1)
+    monkeypatch.setattr(no_drawings.paragraph_labels, 'page_labels', lambda _: [])
+    assert not no_drawings.application_pages([scan], APP)
+
+
+def test_synthetic_grouped_cancellations_and_drawing_conflict():
+    source = HTML.replace(EDITION.encode(), APP.encode()).replace(b'00002">B', b'02-04">02.-04. (canceled)')
+    assert no_drawings.claim_count(source, APP) == 2
+    process = source.replace(b'Example', b'Drawing (light exposure) was carried out on a resist film.')
+    assert no_drawings.claim_count(process, APP) == 2
+    assert no_drawings.claim_count(process.replace(b'film.', b'film. See Fig. 2.'), APP) is None
+    for bad in [source.replace(b'04. (', b'05. ('), source.replace(b'canceled', b'active'),
+                source.replace(b'Example', b'Accompanying drawing'), source + b'<figref/>']:
+        assert no_drawings.claim_count(bad, APP) is None
+
+
+@pytest.mark.skipif(not os.getenv('NO_SHEETS_CACHE'), reason='Requires local nine-edition cache')
+@pytest.mark.parametrize('edition,expected', [
+    ('US11878977B2', 0), ('US10899736B2', 0), ('US12286443B2', 0),
+    ('US20190233392A1', 0), ('US20200369669A1', 0), ('US20240300963A1', 0),
+    ('US20260367509A1', 0), ('US20260382516A1', 12), ('US20260358288A1', 3),
+])
+def test_nine_saved_editions(tmp_path, monkeypatch, edition, expected):
+    root = Path(os.environ['NO_SHEETS_CACHE'])
+    with closing(sqlite3.connect(f'file:{root}/index.sqlite3?mode=ro', uri=True)) as db:
+        row = db.execute('SELECT manifest FROM revisions WHERE edition=? ORDER BY rowid DESC LIMIT 1',
+                         (edition,)).fetchone()
+    record = json.loads(row[0])
+    original = record.pop('drawings')
+    cache = Cache(tmp_path)
+    for kind in ('html', 'pdf', 'text'):
+        key = record[kind]['sha256']
+        assert cache.put((root/'objects'/key).read_bytes()) == key
+    # Force fresh processing even for already approved drawing sheets.
+    record['drawings'] = dict(original, version='outdated')
+    before = cache.publish(record)
+    monkeypatch.setattr(service, 'NO_SHEETS', {})
+    reader = service.Reader(cache, Mock(side_effect=AssertionError), offline=True)
+    doc = reader.open(edition, 'cached')
+    assert doc['status']['drawings'] == ('ready' if expected else 'confirmed_absent')
+    assert not doc['drawings']['warning']
+    assert len(doc['drawings']['sheets']) == expected
+    saved = cache.find(edition)
+    if expected:
+        assert saved['drawings']['sheets'] == original['sheets']
+    for kind in ('pdf', 'html', 'text', 'metadata'):
+        assert saved[kind] == record[kind]
+    assert cache.find(edition, before)['drawings'] == record['drawings']
+    assert reader.open(edition, 'cached') == doc
     reader.fetch.assert_not_called()

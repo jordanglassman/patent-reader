@@ -130,9 +130,13 @@ def inspect_scans(scans, pdf, dest, *, verify_single=None, verify_absent=None):
             pages, warning = classify(labels, densities, cover)
     # Check before any paragraph-boundary filtering can hide a candidate.
     confirmed_absent = False
-    if verify_absent and warning and cover and not pages and not any(labels):
+    # Density alone can misclassify sparse front matter and chemical
+    # formulas. Only a verified full page sequence may override candidates.
+    if verify_absent and warning and cover and not any(labels):
         try:
             confirmed_absent = verify_absent(scans)
+            if confirmed_absent:
+                pages = []
         except (ValueError, OSError, subprocess.SubprocessError):
             pass  # Keep the original warning when corroboration fails.
     if warning and cover and pages and not any(labels):
@@ -145,7 +149,7 @@ def inspect_scans(scans, pdf, dest, *, verify_single=None, verify_absent=None):
                     if page_labels(image)[:2] == ['[0001]', '[0002]']:
                         pages = pages[:i]
                         break
-    if (verify_single and cover and warning and not any(labels) and len(scans) >= 3
+    if (verify_single and not confirmed_absent and cover and warning and not any(labels) and len(scans) >= 3
             and pages in ([], [2])):
         try:
             if verify_single(scans[1], scans[2]):

@@ -231,3 +231,4 @@ The current fallback uses evidence about the file, with no publication date cuto
 - [x] Validate inline US chemical images, omission markers, access denial and reviewed claim PDF navigation against the paired chemistry records.
 - [ ] Evaluate other sources for denied images and additional verified page associations. Investigate the two unverified body pages.
 - [x] Confirm the absence of separate drawing sheets for the two reviewed chemistry PDFs without clearing the text warnings.
+- [x] Generalize US no-sheet verification across grants with continued front matter and consecutively numbered A1 applications. Retain labeled sheets in the nine-edition replay.

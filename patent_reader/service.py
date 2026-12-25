@@ -292,11 +292,13 @@ class Reader:
         if corroborate:
             candidate_version += f':{unnumbered.VERSION}:{source}'
 
-        check_absence = bool(source and edition.endswith(('B1', 'B2')))
+        check_absence = bool(source and edition.endswith(('B1', 'B2', 'A1')))
         absence_version = f'{candidate_version}:{no_drawings.VERSION}:{source}'
+        if check_absence and edition.endswith('A1'):
+            absence_version += ':' + digit_version(no_drawings.FONT)
 
         def sheet_version(sheets: list[dict], warning: str) -> str:
-            if not sheets and check_absence:
+            if check_absence and (not sheets or warning):
                 return absence_version
             if warning or (corroborate and any(s['printed'] is None for s in sheets)):
                 return candidate_version
