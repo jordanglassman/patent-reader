@@ -15,8 +15,15 @@ type Entry = {
   width: number
   height: number
   page: number | null
+  excerpt?: boolean
+  excerptEnd?: number
 }
-type Result = { entry?: Entry; src?: string; pending?: boolean }
+type Result = {
+  fromPdf?: boolean
+  entry?: Entry
+  src?: string
+  pending?: boolean
+}
 type Item = { path: string; update: (state: Result) => void }
 
 // One visible asset at a time. Drop queued items on scroll, without cancelling
@@ -88,6 +95,32 @@ class Queue {
               this.stopped = true
             }
           }
+          // A provider denial stops upstream transfers. The PDF is already local.
+          if (
+            !result.src &&
+            entry?.excerpt &&
+            entry.page &&
+            /^EMI-C\d{5}$/.test(entry.token) &&
+            !signal.aborted
+          ) {
+            update({ entry, pending: true })
+            const url = this.base + entry.token + '/pdf'
+            try {
+              const response = await fetch(url, {
+                headers: sessionHeaders(url),
+                signal,
+                redirect: 'error',
+              })
+              if (response.ok && response.headers.get('content-type') === 'image/png') {
+                const blob = await response.blob()
+                if (signal.aborted) return
+                result.src = URL.createObjectURL(blob)
+                result.fromPdf = true
+              }
+            } catch {
+              // Retain the reviewed page link and explicit omission.
+            }
+          }
           this.finished.set(path, result)
         }
         if (this.items.get(el) === item) update(result)
@@ -147,6 +180,8 @@ export function ChemicalImage({ path, symbol }: { path: string; symbol: boolean 
   }, [path, queue])
   const label = symbol ? 'Chemical symbol' : 'Chemical structure'
   const page = state.entry?.page
+  const end = state.entry?.excerptEnd
+  const pages = end && page && end > page ? page + '–' + end : page
   const message = state.pending
     ? 'Loading ' + label.toLowerCase() + '…'
     : label + ' unavailable' + (page ? '' : ' · Check PDF')
@@ -154,7 +189,7 @@ export function ChemicalImage({ path, symbol }: { path: string; symbol: boolean 
     state.src && state.entry ? (
       <img
         src={state.src}
-        alt={label}
+        alt={state.fromPdf ? label + ' from PDF' : label}
         onError={() => update({ entry: state.entry })}
         style={symbol ? { height: '1em' } : { width: (state.entry.width * 96) / 300 + 'px' }}
       />
@@ -166,12 +201,25 @@ export function ChemicalImage({ path, symbol }: { path: string; symbol: boolean 
       {page && ctx ? (
         <button
           type="button"
-          title={'Open the original ' + label.toLowerCase() + ' on PDF page ' + page}
+          title={
+            (state.fromPdf ? 'PDF excerpt · ' : '') +
+            'Open the original ' +
+            label.toLowerCase() +
+            ' on PDF page ' +
+            page
+          }
           aria-label={label + ' · Open PDF page ' + page}
           data-page={page}
           onClick={() => ctx.open(page)}
         >
           {content}
+          {state.fromPdf && (
+            <span
+              className="chemicalSource"
+              aria-hidden="true"
+              data-label={'PDF · ' + (pages === page ? 'p. ' : 'pp. ') + pages}
+            />
+          )}
         </button>
       ) : (
         content

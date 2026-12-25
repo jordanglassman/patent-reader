@@ -1105,3 +1105,4 @@ header.privateHeader {
   text-underline-offset: 0.2em;
   font-weight: 600;
 }
+.chemicalSource::after { content: attr(data-label); display: block; color: currentColor; font: 12px/1.5 sans-serif; }

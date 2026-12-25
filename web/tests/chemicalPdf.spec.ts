@@ -1,0 +1,60 @@
+import { test, expect } from '@playwright/test'
+
+test.skip(!process.env.CHEMICAL_PDF_REPLAY, 'Requires an offline copy of the nine-document cache')
+
+for (const [edition, pages] of [
+  ['US20260382516A1', [97, 97, 97, 98, 98, 98]],
+  ['US20260367509A1', [79, 79]],
+  ['US20260358288A1', [13]],
+] as const) {
+  test(edition + ' uses reviewed PDF excerpts after one denial', async ({ page }) => {
+    let transfers = 0
+    await page.route('**/chemistry/*', async (route) => {
+      if (route.request().method() === 'GET') return route.continue()
+      transfers++
+      await route.fulfill({ status: 403 })
+    })
+    await page.goto('/#' + edition + '?view=text')
+    const items = page.locator('#claims-body .structure')
+    for (const [i, number] of pages.entries()) {
+      const item = items.nth(i)
+      await item.scrollIntoViewIfNeeded()
+      await expect(item.getByAltText('Chemical structure from PDF')).toBeVisible()
+      await expect(item.getByRole('button')).toHaveAttribute(
+        'title',
+        new RegExp('PDF page ' + number),
+      )
+    }
+    if (pages.length === 6) {
+      await items.nth(6).scrollIntoViewIfNeeded()
+      await expect(items.nth(6).locator('.missingStructure')).toHaveAttribute(
+        'aria-label',
+        /unavailable/,
+      )
+    }
+    expect(transfers).toBe(1)
+    await items.first().getByRole('button').press('Enter')
+    await expect(page.getByLabel('Page number', { exact: true })).toHaveValue(String(pages[0]))
+  })
+}
+
+for (const edition of [
+  'US11878977B2',
+  'US10899736B2',
+  'US12286443B2',
+  'US20190233392A1',
+  'US20200369669A1',
+  'US20240300963A1',
+]) {
+  test(edition + ' retains the saved claim image', async ({ page }) => {
+    const excerpts: string[] = []
+    page.on('request', (req) => {
+      if (/\/chemistry\/[^/]+\/pdf$/.test(req.url())) excerpts.push(req.url())
+    })
+    await page.goto('/#' + edition + '?view=text')
+    const item = page.locator('#claims-body .structure').first()
+    await item.scrollIntoViewIfNeeded()
+    await expect(item.getByAltText('Chemical structure', { exact: true })).toBeVisible()
+    expect(excerpts).toEqual([])
+  })
+}

@@ -444,8 +444,21 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         record = cache.find(edition, revision)
         if not record or record['edition'] != edition:
             raise HTTPException(404)
-        return {asset.path: dict(token=token, width=asset.width, height=asset.height, page=asset.page)
+        return {asset.path: dict(token=token, width=asset.width, height=asset.height,
+                                 page=asset.page, excerpt=asset.excerpt_end is not None,
+                                 excerptEnd=asset.excerpt_end)
                 for token, asset in images.entries(cache, record).items()}
+
+    @documents.get('/documents/{edition}/{revision}/chemistry/{token}/pdf')
+    def chemistry_excerpt(edition: str, revision: str, token: str,
+                          cache: Cache = Depends(protected_cache)) -> Response:
+        record = cache.find(edition, revision)
+        if not record or record['edition'] != edition or token not in images.entries(cache, record):
+            raise HTTPException(404)
+        png = images.excerpts.load(cache, record, token)
+        if not png:
+            raise HTTPException(404, 'PDF excerpt unavailable')
+        return Response(png, media_type='image/png', headers={'Cache-Control': 'no-store'})
 
     @documents.post('/documents/{edition}/{revision}/chemistry/{token}')
     def chemical_image(request: Request, edition: str, revision: str, token: str,

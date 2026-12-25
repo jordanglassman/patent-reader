@@ -232,3 +232,5 @@ The current fallback uses evidence about the file, with no publication date cuto
 - [ ] Evaluate other sources for denied images and additional verified page associations. Investigate the two unverified body pages.
 - [x] Confirm the absence of separate drawing sheets for the two reviewed chemistry PDFs without clearing the text warnings.
 - [x] Generalize US no-sheet verification across grants with continued front matter and consecutively numbered A1 applications. Retain labeled sheets in the nine-edition replay.
+- [x] Verify nine reviewed claim image fallbacks across three denied applications and preserve saved images on six controls. Replay test_chemical_pdf.py with CHEMICAL_PDF_CACHE pointing to a disposable nine-document cache copy. Run chemicalPdf.spec.ts with CHEMICAL_PDF_REPLAY=1 against that offline server.
+- [ ] Extend verified localization beyond curated regions without inferring structure identity from dimensions alone.

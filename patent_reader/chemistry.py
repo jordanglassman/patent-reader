@@ -15,6 +15,7 @@ from lxml import html
 from PIL import Image
 
 from .cache import Cache, digest
+from .chemical_pdf import REGIONS, Excerpts
 
 HOST = 'patentimages.storage.googleapis.com'
 LIMIT = 4_000_000
@@ -37,6 +38,7 @@ class Asset:
     width: int
     height: int
     page: int | None
+    excerpt_end: int | None = None
 
 
 def catalog(source: bytes, edition: str, pdf: str) -> dict[str, Asset]:
@@ -46,7 +48,9 @@ def catalog(source: bytes, edition: str, pdf: str) -> dict[str, Asset]:
     root = html.fromstring(source, parser=html.HTMLParser(encoding='utf-8', no_network=True, remove_comments=True))
     if [a.text_content().strip() for a in root.xpath('//dd[@itemprop="publicationNumber"]')] != [edition]:
         return {}
-    pages = REVIEWED.get((digest(source), pdf), {})
+    pair = (digest(source), pdf)
+    pages = REVIEWED.get(pair, {})
+    regions = REGIONS.get(pair, {})
     prefix = edition if match[2].startswith('A') and len(match[2]) > 1 else 'US' + match[1]
     result = {}
     for node in root.xpath('//section//chemistry//img | //section//img[@img-content="character"]'):
@@ -68,7 +72,9 @@ def catalog(source: bytes, edition: str, pdf: str) -> dict[str, Asset]:
             continue
         if token in result or len(result) >= 2000:
             return {}
-        result[token] = Asset(node.getroottree().getpath(node), url, w, h, pages.get(token))
+        parts = regions.get(token)
+        page = parts[0][0] if parts else pages.get(token)
+        result[token] = Asset(node.getroottree().getpath(node), url, w, h, page, parts[-1][0] if parts else None)
     return result
 
 
@@ -114,6 +120,7 @@ class Images:
     def __init__(self) -> None:
         self.lock = Lock()
         self.transfer = Lock()
+        self.excerpts = Excerpts()
         self.catalogs: WeakKeyDictionary = WeakKeyDictionary()
         self.private: WeakKeyDictionary = WeakKeyDictionary()
         self.denied: WeakKeyDictionary = WeakKeyDictionary()
