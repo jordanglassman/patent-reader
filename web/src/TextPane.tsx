@@ -1,3 +1,4 @@
+import { ChemicalImage } from './Chemistry'
 import { plainNumerals } from './plainNumerals'
 import { FamilyNavigation, OpenFamily, WoEnabled } from './FamilyNavigation'
 import { documentCopy } from './documentCopy'
@@ -135,15 +136,9 @@ function renderBlock(n: Block, mode: 'plain' | 'literal' | 'grouped' | 'preview'
   if (n.kind === 'illustration' && n.attributes.png)
     return <img key={n.id} alt="Abstract drawing" style={{ display: 'block', maxWidth: '100%' }}
       src={'data:image/png;base64,' + n.attributes.png} />
-  if (n.attributes.missing_structure === 'true')
-    return (
-      <span
-        key={n.id}
-        className="missingStructure"
-        role="img"
-        aria-label="Chemical structure missing from text. Check the published PDF."
-      />
-    )
+  const symbol = n.kind === 'unsupported' && n.attributes.id?.startsWith('CUSTOM-CHARACTER-')
+  if (n.attributes.missing_structure === 'true' || symbol)
+    return <ChemicalImage key={n.id} path={n.source_path} symbol={!!symbol} />
   if (n.kind === 'math') return renderMath(n)
   if (mode === 'description' && n.kind === 'text') return descriptionText(n, previous)
   if (n.kind === 'text')

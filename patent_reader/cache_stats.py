@@ -12,6 +12,7 @@ from .cache import Cache, digest
 DERIVATIVES = (
     ('folio_maps', 'blob', 'folio'),
     ('figure_maps', 'digest', 'figures'),
+    ('chemistry_images', 'digest', 'figures'),
     ('cover_matches', 'digest', 'figures'),
 )
 

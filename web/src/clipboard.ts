@@ -85,7 +85,11 @@ export function formats(
   }
   for (const img of box.querySelectorAll('img[alt="Abstract drawing"]'))
     img.replaceWith('[Abstract drawing omitted]')
-  const missingStructure = !!box.querySelector('.missingStructure')
+  const missingStructure = !!box.querySelector('.chemical, .missingStructure')
+  for (const image of box.querySelectorAll<HTMLElement>('.chemical')) {
+    const label = image.dataset.kind === 'Chemical symbol' ? 'Chemical symbol' : 'Chemical structure'
+    image.replaceWith('[' + label + ' omitted — see PDF]')
+  }
   if (wholeDocument) {
     for (const gap of box.querySelectorAll('.missingStructure'))
       gap.replaceWith('[Chemical structure omitted — see PDF]')
@@ -135,11 +139,11 @@ export function formats(
     return {
       missingStructure,
       html: box.outerHTML,
-      plain: (quotes ? '“' : '') + selectedText + separator + citation + ending,
+      plain: (quotes ? '“' : '') + selectedText + (missingStructure ? ' [Chemical image omitted — see PDF]' : '') + separator + citation + ending,
     }
   }
   const html = box.outerHTML
-  if (selectedText !== undefined) return { missingStructure, html, plain: selectedText }
+  if (selectedText !== undefined && !missingStructure) return { missingStructure, html, plain: selectedText }
   for (const n of box.querySelectorAll('math')) {
     const text = document.createElement('span')
     text.style.whiteSpace = 'pre-wrap'

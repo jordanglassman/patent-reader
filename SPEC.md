@@ -135,3 +135,7 @@ Rebuild saved US HTML and PDF pairs in isolation. Preserve input hashes, separat
 ### Appended US grant notices
 
 Show each identified Certificate of Correction or Disclaimer with its physical PDF page. A keyboard-accessible button opens that page in full-page view even if the PDF pane was hidden. Preserve the issued text and printed coordinates. Leave uncertain pages flagged. Absence of a notice in the reader makes no claim about the patent's legal status.
+
+### US chemical images
+
+For supported US Google HTML, load visible structures, table images inside chemistry blocks and custom symbols through the reader server. Prioritize visible claim images. Preserve original text, printed citations and explicit omissions in copies. Keep unresolved images visible as placeholders. Provide a keyboard-accessible link to the first PDF page of an image only when its location has been reviewed against both saved inputs. An image response alone cannot clear a document warning.

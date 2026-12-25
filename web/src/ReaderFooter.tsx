@@ -264,6 +264,7 @@ export function ReaderInfo({ section, close, wo, european, offline }: { wo?: boo
               Cited References retrieves public patent documents from third-party sources, including
               {wo ? 'Google Patents and the USPTO for US documents, the EPO for EP and Google Patents for WO. Uncached requests, retries and online private opens disclose the requested number and network address. EP and WO transfer limits store timing and sizes without document numbers.' : 'Google Patents and the USPTO. These providers may receive the publication numbers requested.'}
             </p>
+            <p>As you scroll through US documents, the reader may request uncached chemical images from Google, including in Private mode. Google can see the requested image, the publication it belongs to and the server’s network address. Private images stay in temporary memory.</p>
             <h3>Regular reading</h3>
             <p>
               Documents may be stored in a shared server cache to improve performance. The cache may

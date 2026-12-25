@@ -1,0 +1,186 @@
+"""Revision-bound Google US chemistry assets. No client-supplied upstream URLs."""
+from collections import OrderedDict
+from collections.abc import Callable
+from contextlib import closing
+from dataclasses import dataclass
+import http.client
+import io
+import re
+import sqlite3
+from threading import Lock
+import time
+from weakref import WeakKeyDictionary
+
+from lxml import html
+from PIL import Image
+
+from .cache import Cache, digest
+
+HOST = 'patentimages.storage.googleapis.com'
+LIMIT = 4_000_000
+# First physical page of each claim image, checked against these exact input pairs.
+REVIEWED = {
+    ('eb8fa1f8ea407944d8265d926a69305b91ed62cf4e2092afd116c4e2123fd501',
+     'dfe2b7ba10a99e3e1de6a4904f7fa0df6e1d5b14d33104a2310c63cee1d91136'):
+        {'EMI-C00385': 201, 'EMI-C00386': 201, 'EMI-C00387': 202,
+         'EMI-C00388': 203, 'CUSTOM-CHARACTER-00015': 202, 'CUSTOM-CHARACTER-00016': 203},
+    ('0fa150d0a66456fec42ff17414b7edca03bdb525d94d2b51812277a040a45e10',
+     '0dc10de9ca24beb2315a6b9942ab938b1f0dd347f008e2c1bee0a6b8f7f4d3e5'):
+        {'EMI-C00140': 66, 'EMI-C00141': 66, 'EMI-C00142': 67},
+}
+
+
+@dataclass(frozen=True)
+class Asset:
+    path: str
+    url: str
+    width: int
+    height: int
+    page: int | None
+
+
+def catalog(source: bytes, edition: str, pdf: str) -> dict[str, Asset]:
+    match = re.fullmatch(r'US(\d+)(A1|A9|A|B[12])', edition)
+    if not match:
+        return {}
+    root = html.fromstring(source, parser=html.HTMLParser(encoding='utf-8', no_network=True, remove_comments=True))
+    if [a.text_content().strip() for a in root.xpath('//dd[@itemprop="publicationNumber"]')] != [edition]:
+        return {}
+    pages = REVIEWED.get((digest(source), pdf), {})
+    prefix = edition if match[2].startswith('A') and len(match[2]) > 1 else 'US' + match[1]
+    result = {}
+    for node in root.xpath('//section//chemistry//img | //section//img[@img-content="character"]'):
+        token = node.get('id', '')
+        symbol = node.get('img-content') == 'character'
+        if not re.fullmatch(r'CUSTOM-CHARACTER-\d{5}' if symbol else r'EMI-C\d{5}', token):
+            continue
+        url = node.get('src', '')
+        filename = prefix + r'-\d{8}-' + (r'P\d{5}' if symbol else token[4:]) + r'\.png'
+        if (node.getparent().get('href') != url or
+                not re.fullmatch('https://' + re.escape(HOST) + '/(?:' + edition +
+                                 r'|[a-f0-9]{2}/[a-f0-9]{2}/[a-f0-9]{2}/[a-f0-9]{14})/' + filename, url)):
+            continue
+        dims = [node.get(k, '') for k in ('wi', 'he')]
+        if not all(re.fullmatch(r'\d{1,3}\.\d{2}mm', value) for value in dims):
+            continue
+        w, h = (round(float(value[:-2]) * 300 / 25.4) for value in dims)
+        if not (0 < w <= 4096 and 0 < h <= 4096 and w*h <= 10_000_000):
+            continue
+        if token in result or len(result) >= 2000:
+            return {}
+        result[token] = Asset(node.getroottree().getpath(node), url, w, h, pages.get(token))
+    return result
+
+
+class Unavailable(Exception):
+    def __init__(self, status: int):
+        self.status = status
+
+
+def download(asset: Asset) -> bytes:
+    # No redirects, account, cookies, environment credentials or browser headers.
+    with closing(http.client.HTTPSConnection(HOST, timeout=7)) as conn:
+        conn.request('GET', asset.url.removeprefix('https://' + HOST),
+                     headers={'Accept': 'image/png', 'User-Agent': 'CitedReferences/1.0'})
+        res = conn.getresponse()
+        if res.status in (401, 403, 429, 503):
+            raise Unavailable(429 if res.status in (429, 503) else 403)
+        if res.status != 200 or res.headers.get_content_type() != 'image/png':
+            raise Unavailable(404)
+        return res.read(LIMIT + 1)
+
+
+def validate(asset: Asset, data: bytes) -> bytes:
+    if len(data) > LIMIT or not data.startswith(b'\x89PNG\r\n\x1a\n'):
+        raise Unavailable(422)
+    try:
+        with Image.open(io.BytesIO(data), formats=['PNG']) as image:
+            if image.size != (asset.width, asset.height) or image.mode not in ('1', 'L') or image.is_animated:
+                raise Unavailable(422)
+            image.verify()
+        with Image.open(io.BytesIO(data), formats=['PNG']) as image:
+            image.load()
+            if image.getextrema()[0] == image.getextrema()[1]:
+                raise Unavailable(422)
+            buf = io.BytesIO()
+            Image.frombytes(image.mode, image.size, image.tobytes()).save(buf, 'PNG')
+            return buf.getvalue()
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError, EOFError) as exc:
+        raise Unavailable(422) from exc
+
+
+class Images:
+    """One paced transfer at a time. Bound metadata and isolate private caches."""
+    def __init__(self) -> None:
+        self.lock = Lock()
+        self.transfer = Lock()
+        self.catalogs: WeakKeyDictionary = WeakKeyDictionary()
+        self.private: WeakKeyDictionary = WeakKeyDictionary()
+        self.denied: WeakKeyDictionary = WeakKeyDictionary()
+        self.next_start = 0.0
+
+    def entries(self, cache: Cache, record: dict) -> dict[str, Asset]:
+        sha = (record.get('html') or {}).get('sha256')
+        if not record['edition'].startswith('US') or not sha or not (record.get('text') or {}).get('version', '').startswith('google-html-4:' + sha):
+            return {}
+        key = record['revision']
+        with self.lock:
+            entries = self.catalogs.setdefault(cache, OrderedDict())
+            if key not in entries:
+                data = cache.read(sha)
+                if not data:
+                    return {}
+                entries[key] = catalog(data, record['edition'], (record.get('pdf') or {}).get('sha256', ''))
+                if len(entries) > 8:
+                    entries.popitem(last=False)
+            return entries[key]
+
+    def load(self, cache: Cache, record: dict, token: str, offline: bool, charge: Callable) -> bytes:
+        asset = self.entries(cache, record).get(token)
+        if not asset:
+            raise Unavailable(404)
+        sha = record['html']['sha256']
+        key = f'chem1:{asset.width}x{asset.height}:' + digest(asset.url.encode()) + ':' + sha
+        with self.transfer:
+            memory = cache.index == ':memory:'
+            if memory:
+                keys = self.private.setdefault(cache, {})
+                blob = keys.get(key)
+            else:
+                with closing(sqlite3.connect(cache.index)) as db, db:
+                    db.execute('CREATE TABLE IF NOT EXISTS chemistry_images (key TEXT PRIMARY KEY, digest TEXT NOT NULL)')
+                    row = db.execute('SELECT digest FROM chemistry_images WHERE key=?', (key,)).fetchone()
+                    blob = row[0] if row else None
+            if blob and (saved := cache.read(blob)):
+                return saved
+            if offline:
+                raise Unavailable(404)
+            denied = self.denied.setdefault(cache, OrderedDict())
+            if denied.get(sha, 0) > time.monotonic():
+                raise Unavailable(403)
+            wait = self.next_start - time.monotonic()
+            if wait > 1:
+                raise Unavailable(429)
+            if wait > 0:
+                time.sleep(wait)
+            charge()
+            self.next_start = time.monotonic() + 1
+            try:
+                png = validate(asset, download(asset))
+            except Unavailable as exc:
+                if exc.status == 403:
+                    denied[sha] = time.monotonic() + 86400
+                    if len(denied) > 256:
+                        denied.popitem(last=False)
+                if exc.status == 429:
+                    self.next_start = time.monotonic() + 3600
+                raise
+            except (OSError, http.client.HTTPException) as exc:
+                raise Unavailable(503) from exc
+            blob = cache.put(png)
+            if memory:
+                keys[key] = blob
+            else:
+                with closing(sqlite3.connect(cache.index)) as db, db:
+                    db.execute('INSERT OR REPLACE INTO chemistry_images VALUES (?,?)', (key, blob))
+            return png

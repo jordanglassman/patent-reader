@@ -45,3 +45,9 @@ Run the same offline replay and browser checks, then set PHASE_B_RUN to the repl
 | US9501456B2 | 10 | Disclaimer | Heading, patent number and filing cue |
 
 The 66-edition run retained all 29 original citation mappings and the eight review flags. US2000000A and US5044980A still have unresolved body pages. Additional page formats, missing scan maps and notices outside the trailing candidate set remain untested.
+
+## Offline chemistry replay
+
+Use PHASE_B_RUN for the frozen validation run and CHEMISTRY_IMAGES for the private sample directory containing log.jsonl and the PNGs. Run pytest on test_chemistry.py. The replay checks image hashes, source paths, pixel dimensions, cache hits and the recorded denial without calling Google. The synthetic tests cover invalid hosts, wrong editions, corrupt bytes, private isolation, cleanup and transfer stops.
+
+For the browser tests use CHEMISTRY_REPLAY=1 with an offline server on an isolated copy of the saved cache populated with the validated sample. Run web/tests/chemistry.spec.ts and web/tests/tooltips.spec.ts. The grant contains 403 image occurrences, including six claim assets beginning on PDF pages 201–203. The application contains 150 occurrences with three claim assets beginning on pages 66–67. Replay the first 403 and check that later images retain their page links without another transfer. No private source files belong in Git.

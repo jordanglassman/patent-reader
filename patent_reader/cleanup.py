@@ -82,7 +82,7 @@ def cleanup(cache: Cache, request: Cleanup, operator: str) -> dict:
                 source = key.rsplit(':', 1)[-1]
                 drop = (request.action == 'maps'
                         or (table == 'cover_matches' and source in deleted)
-                        or (table == 'figure_maps' and source in lost_inputs)
+                        or (table in ('figure_maps', 'chemistry_images') and source in lost_inputs)
                         or (table == 'folio_maps' and bool(selected) and _folio_owner(cache, blob) in selected))
                 if drop:
                     maps.append((table, key, blob))

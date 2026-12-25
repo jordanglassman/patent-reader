@@ -131,3 +131,4 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 
 - **A repeatable warning can survive a cache rebuild.** [Offline validation](DOCUMENT_VALIDATION.md) reports review findings independently of revision equality and groups repeated problems by diagnostic.
 - **Unnumbered notices looked like missing patent columns.** Named buttons now open the original correction certificate or disclaimer. Unresolved body pages still warn separately.
+- **A missing custom chemical character could leave a silent blank.** Show an image or explicit placeholder, identify omissions in copied text, and link the nine reviewed claim positions to the printed pages. Keep the original warning when image availability is uncertain.

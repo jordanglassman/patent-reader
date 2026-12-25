@@ -16,7 +16,7 @@ const explanations: Record<string, string> = {
   wo_ocr: 'The source used OCR for this WO publication. Check wording and numbering against the PDF.',
   wo_translation: 'This is a machine translation. Check the original language in the published PDF before quoting.',
   missing_structure_image:
-    'The source references chemical structure images missing from this text. Check the PDF before quoting or copying.',
+    'The source references chemical structure images. Images load when visible and are omitted from copied text. Verify formulas and symbols in the PDF.',
   historical_transcription:
     'The published grant has no separate abstract. The electronic text contains transcription errors. Check the scan before quoting.',
   unsupported_math_layout:

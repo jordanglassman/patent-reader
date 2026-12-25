@@ -228,4 +228,5 @@ The current fallback uses evidence about the file, with no publication date cuto
 
 - [x] Replay frozen US editions, compare saved revisions, group warnings and verify browser rendering. [Phase B](DOCUMENT_VALIDATION.md) covers 66 editions.
 - [x] Identify appended correction certificates and disclaimers. Open each original PDF page and preserve unresolved citation warnings.
-- [ ] Investigate the paired chemistry warnings and the two remaining unverified body pages.
+- [x] Validate inline US chemical images, omission markers, access denial and reviewed claim PDF navigation against the paired chemistry records.
+- [ ] Evaluate other sources for denied images and additional verified page associations. Investigate the two unverified body pages and the independent drawing warnings.

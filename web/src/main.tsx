@@ -7,6 +7,7 @@ import { ForgetBrowser } from './ForgetBrowser'
 import { privateMode, beginPrivate, endPrivate } from './private'
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { ColumnProvider } from './folio/ColumnLink'
+import { ChemistryProvider } from './Chemistry'
 import { GrantNotices } from './folio/GrantNotices'
 import { Citations } from './folio/CitationBar'
 import type { Index, Mark } from './folio/reader'
@@ -89,6 +90,10 @@ function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; 
   const [widths, setWidths] = useState([42, 28, 30])
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>()
   const [noticeRequest, setNoticeRequest] = useState<{ page: number }>()
+  const openPage = useCallback((page: number) => {
+    setVisible(v => (v ?? defaults).includes(2) ? v ?? defaults : [...(v ?? defaults), 2])
+    setNoticeRequest({ page })
+  }, [defaults])
   const [index, setIndex] = useState<Index>()
   const [guide, setGuide] = useState(true)
   const [marks, setMarks] = useState<Mark[]>([])
@@ -145,10 +150,7 @@ function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; 
           })}
         </div>
       </div>
-      <GrantNotices notices={index?.map.notices} open={page => {
-        setVisible(v => (v ?? defaults).includes(2) ? v ?? defaults : [...(v ?? defaults), 2])
-        setNoticeRequest({ page })
-      }} />
+      <GrantNotices notices={index?.map.notices} open={openPage} />
       {link?.invalidCitation && <span className="previewLabel" role="alert">Invalid citation link. Check the column and line range.</span>}
       {link?.requested && !supportsCitations && <span className="previewLabel" role="alert">Printed citations are unavailable for this edition.</span>}
       {(supportsCitations || (early && /^US\d+(?:A|B[12])$/.test(edition))) && (
@@ -186,7 +188,9 @@ function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; 
                 </div>
                 {i === 0 ? (
                   <FigureContext.Provider value={figureLinks}>
-                    <DocumentText doc={doc} tree={early?.tree ?? tree} early={early} index={index} />
+                    <ChemistryProvider doc={doc} open={openPage}>
+                      <DocumentText doc={doc} tree={early?.tree ?? tree} early={early} index={index} />
+                    </ChemistryProvider>
                   </FigureContext.Provider>
                 ) : early && (i === 1 || !early.verifiedPdf) ? (
                   <div className="pendingPane" role="status">

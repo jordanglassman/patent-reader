@@ -1009,7 +1009,7 @@ header.privateHeader {
 
 /* No text node here. Folio and copied excerpts use only the source text. */
 .missingStructure::before {
-  content: 'Chemical structure omitted · Check PDF';
+  content: attr(data-label);
   display: inline-block;
   margin: 0.2em;
   padding: 0.1em 0.45em;
@@ -1020,6 +1020,13 @@ header.privateHeader {
   font: 500 0.85em/1.5 system-ui, sans-serif;
   user-select: none;
 }
+
+.chemical { display: inline-block; max-width: 100%; vertical-align: middle; }
+.chemical.structure { display: block; margin: .5em auto; text-align: center; }
+.chemical img { display: inline-block; max-width: 100%; background: white; vertical-align: middle; }
+.chemical button { display: inline-block; max-width: 100%; padding: 0; background: transparent; border: 0; cursor: pointer; }
+.chemical button:hover, .chemical button:focus-visible { outline: 2px solid currentColor; }
+.chemical.structure button::after { content: 'PDF p. ' attr(data-page) ' ↗'; display: block; font: 500 12px/1.5 system-ui; }
 
 .openingStatus {
   position: fixed;

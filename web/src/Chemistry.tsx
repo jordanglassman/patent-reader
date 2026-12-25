@@ -1,0 +1,181 @@
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import { read, type Manifest } from './model'
+import { sessionHeaders } from './private'
+
+type Entry = {
+  token: string
+  width: number
+  height: number
+  page: number | null
+}
+type Result = { entry?: Entry; src?: string; pending?: boolean }
+type Item = { path: string; update: (state: Result) => void }
+
+// One visible asset at a time. Drop queued items on scroll, without cancelling
+// an already charged transfer. Never give the browser an upstream address.
+class Queue {
+  private controller = new AbortController()
+  private items = new Map<Element, Item>()
+  private pending = new Set<Element>()
+  private finished = new Map<string, Result>()
+  private index?: Promise<Record<string, Entry>>
+  private running = false
+  private stopped = false
+  private observer = new IntersectionObserver((entries) => {
+    for (const row of entries) {
+      if (row.isIntersecting && this.items.has(row.target)) this.pending.add(row.target)
+      else this.pending.delete(row.target)
+    }
+    void this.run()
+  })
+
+  constructor(readonly base: string) {}
+
+  watch(el: Element, item: Item) {
+    this.items.set(el, item)
+    this.observer.observe(el)
+    return () => {
+      this.observer.unobserve(el)
+      this.items.delete(el)
+      this.pending.delete(el)
+    }
+  }
+
+  private async run() {
+    if (this.running) return
+    this.running = true
+    const signal = this.controller.signal
+    try {
+      if (!this.pending.size) return
+      this.index ??= read<Record<string, Entry>>(this.base + 'index', undefined, signal)
+      const index = await this.index
+      while (this.pending.size && !signal.aborted) {
+        const visible = Array.from(this.pending)
+        const el = visible.find((node) => node.closest('#claims-body')) ?? visible[0]
+        this.pending.delete(el)
+        const item = this.items.get(el)
+        if (!item) continue
+        const { path, update } = item
+        let result = this.finished.get(path)
+        if (!result) {
+          const entry = index[path]
+          result = { entry }
+          if (!this.stopped && entry && /^(EMI-C|CUSTOM-CHARACTER-)\d{5}$/.test(entry.token)) {
+            update({ entry, pending: true })
+            const url = this.base + entry.token
+            try {
+              const response = await fetch(url, {
+                method: 'POST',
+                headers: sessionHeaders(url),
+                signal,
+                redirect: 'error',
+              })
+              if ([401, 403, 410, 429, 503].includes(response.status)) this.stopped = true
+              if (response.ok && response.headers.get('content-type') === 'image/png') {
+                const blob = await response.blob()
+                if (signal.aborted) return
+                result.src = URL.createObjectURL(blob)
+              }
+            } catch {
+              this.stopped = true
+            }
+          }
+          this.finished.set(path, result)
+        }
+        if (this.items.get(el) === item) update(result)
+      }
+    } catch {
+      this.stopped = true
+      this.observer.disconnect()
+      this.pending.clear()
+    } finally {
+      this.running = false
+    }
+  }
+
+  dispose() {
+    this.controller.abort()
+    this.observer.disconnect()
+    this.pending.clear()
+    for (const result of this.finished.values()) if (result.src) URL.revokeObjectURL(result.src)
+  }
+}
+
+const Context = createContext<{
+  queue?: Queue
+  open: (page: number) => void
+} | null>(null)
+
+export function ChemistryProvider({
+  doc,
+  open,
+  children,
+}: {
+  doc?: Manifest
+  open: (page: number) => void
+  children: ReactNode
+}) {
+  const href = doc?.text?.version?.startsWith('google-html-4:') ? doc.text.href : undefined
+  const queue = useMemo(
+    () =>
+      href && /^\/v1\/(private\/)?documents\/US\d+[AB]\d?\/[a-f0-9]{64}\/text$/.test(href)
+        ? new Queue(href.slice(0, -4) + 'chemistry/')
+        : undefined,
+    [href],
+  )
+  useEffect(() => () => queue?.dispose(), [queue])
+  const value = useMemo(() => ({ queue, open }), [queue, open])
+  return <Context.Provider value={value}>{children}</Context.Provider>
+}
+
+export function ChemicalImage({ path, symbol }: { path: string; symbol: boolean }) {
+  const ctx = useContext(Context)
+  const queue = ctx?.queue
+  const ref = useRef<HTMLSpanElement>(null)
+  const [state, update] = useState<Result>({})
+  useEffect(() => {
+    update({})
+    if (ref.current) return queue?.watch(ref.current, { path, update })
+  }, [path, queue])
+  const label = symbol ? 'Chemical symbol' : 'Chemical structure'
+  const page = state.entry?.page
+  const message = state.pending
+    ? 'Loading ' + label.toLowerCase() + '…'
+    : label + ' unavailable' + (page ? '' : ' · Check PDF')
+  const content =
+    state.src && state.entry ? (
+      <img
+        src={state.src}
+        alt={label}
+        onError={() => update({ entry: state.entry })}
+        style={symbol ? { height: '1em' } : { width: (state.entry.width * 96) / 300 + 'px' }}
+      />
+    ) : (
+      <span role="img" className="missingStructure" data-label={message} aria-label={message} />
+    )
+  return (
+    <span ref={ref} className={symbol ? 'chemical symbol' : 'chemical structure'} data-kind={label}>
+      {page && ctx ? (
+        <button
+          type="button"
+          title={'Open the original ' + label.toLowerCase() + ' on PDF page ' + page}
+          aria-label={label + ' · Open PDF page ' + page}
+          data-page={page}
+          onClick={() => ctx.open(page)}
+        >
+          {content}
+        </button>
+      ) : (
+        content
+      )}
+    </span>
+  )
+}

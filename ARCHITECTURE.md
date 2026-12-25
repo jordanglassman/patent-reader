@@ -350,3 +350,11 @@ Hosted limits return HTTP 429 with Retry-After. A hosted denial during WO PDF re
 ### Grant notices in the scan map
 
 The optional notices field records physical page, type and evidence. Folio checks at most the last four unverified pages after the final mapped column. Only the heading band is examined for a notice, matching patent number and supporting cues. A manually reviewed exception requires the edition, exact PDF digest and page. Detector changes invalidate derived maps. Missing tools or ambiguous evidence leave the original warning in place. Keeping notice pages in unknownPages protects citation boundaries. The reader distinguishes them from unresolved pages without assigning line numbers.
+
+### Inline chemical images
+
+The reader joins the original US Google HTML to normalized nodes by source path without rewriting immutable text revisions. Under the existing regular and private document routes, GET chemistry/index returns source paths, tokens, dimensions and optional reviewed PDF pages. POST chemistry/{token} resolves the token against that exact edition and revision. Browser requests carry no external URL. Both routes use the existing admission and cache guards.
+
+Require matching publication and file identity, a canonical Google image path and matching anchor, bounded dimensions, a single grayscale or monochrome PNG at the declared 300 dpi dimensions and successful decoding. Re-encode pixels without source metadata. The one-second minimum between starts and single transfer lock apply per application process. Hosted misses also consume a fetch allowance. A denial stops the reader queue and suppresses further uncached transfers for that HTML digest in the same cache for up to a day. Throttling pauses the process for an hour. These controls reset on restart. Successful derivatives use the source digest, dimensions, URL digest and validator version. Cleanup and eviction account for them with figure data. Private assets remain in the session's memory budget.
+
+Do not infer exact coordinates from layout or size alone. On the two studied scans a single asset can span two printed pages and different structures can have nearly identical dimensions. Page links require an audited HTML and PDF digest pair. Placeholder and navigation labels contribute no DOM text to Folio.

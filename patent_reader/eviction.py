@@ -138,7 +138,7 @@ def _plan(cache: Cache, db: sqlite3.Connection, policy: Policy, now: int, free: 
         table, key, blob = item
         source = key.rsplit(':', 1)[-1]
         if (savings < need or (table == 'cover_matches' and source in removed)
-                or (table == 'figure_maps' and source in lost)
+                or (table in ('figure_maps', 'chemistry_images') and source in lost)
                 or (table == 'folio_maps' and editions and _folio_owner(cache, blob) in editions)):
             discarded.append(item)
             release([blob])

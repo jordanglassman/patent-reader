@@ -26,6 +26,7 @@ from .cache import Cache
 from . import eviction, reprocess
 from .admission import VISITOR, authorize
 from .invitations import fingerprint
+from .chemistry import Images, Unavailable
 from .private import Capacity, Sessions
 from .invitations import Invitations
 from .figures import sheet_figures
@@ -182,6 +183,7 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
             # Wrap only after validating the US provider and wiring its admin controls.
             from .combined import CombinedReader
             reader = CombinedReader(reader.cache, offline=reader.offline, fetch=reader.fetch, us_reader=reader)
+    images = Images()
     sessions = Sessions(reader)
     mail = Mailbox.configured() if access and not reader.offline else None
     if local_reader and not reader.offline:
@@ -436,6 +438,33 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
             raise HTTPException(502, exc.args[0]) from exc
         except OSError as exc:
             raise HTTPException(503, 'Local storage unavailable') from exc
+
+    @documents.get('/documents/{edition}/{revision}/chemistry/index')
+    def image_index(edition: str, revision: str, cache: Cache = Depends(protected_cache)) -> dict:
+        record = cache.find(edition, revision)
+        if not record or record['edition'] != edition:
+            raise HTTPException(404)
+        return {asset.path: dict(token=token, width=asset.width, height=asset.height, page=asset.page)
+                for token, asset in images.entries(cache, record).items()}
+
+    @documents.post('/documents/{edition}/{revision}/chemistry/{token}')
+    def chemical_image(request: Request, edition: str, revision: str, token: str,
+                       cache: Cache = Depends(protected_cache)) -> Response:
+        record = cache.find(edition, revision)
+        if not record or record['edition'] != edition:
+            raise HTTPException(404)
+
+        def charge() -> None:
+            if access:
+                access.traffic.fetches.take(owner(request))
+
+        try:
+            png = images.load(cache, record, token, reader.offline, charge)
+        except Unavailable as exc:
+            raise HTTPException(exc.status, 'Image unavailable') from exc
+        except Limited as exc:
+            raise HTTPException(429, 'Usage limit reached', headers={'Retry-After': str(exc.seconds)}) from exc
+        return Response(png, media_type='image/png')
 
     @documents.get('/documents/{edition}/{revision}/{asset}')
     def get_asset(edition: str, revision: str, asset: str, cache: Cache = Depends(protected_cache)) -> Response:
