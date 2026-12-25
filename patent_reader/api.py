@@ -446,19 +446,31 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
             raise HTTPException(404)
         return {asset.path: dict(token=token, width=asset.width, height=asset.height,
                                  page=asset.page, excerpt=asset.excerpt_end is not None,
-                                 excerptEnd=asset.excerpt_end)
+                                 excerptEnd=asset.excerpt_end,
+                                 locate=asset.target is not None and asset.page is None)
                 for token, asset in images.entries(cache, record).items()}
 
     @documents.get('/documents/{edition}/{revision}/chemistry/{token}/pdf')
     def chemistry_excerpt(edition: str, revision: str, token: str,
                           cache: Cache = Depends(protected_cache)) -> Response:
         record = cache.find(edition, revision)
-        if not record or record['edition'] != edition or token not in images.entries(cache, record):
+        if not record or record['edition'] != edition:
             raise HTTPException(404)
-        png = images.excerpts.load(cache, record, token)
+        entries = images.entries(cache, record)
+        if token not in entries:
+            raise HTTPException(404)
+        asset = entries[token]
+        candidate = None
+        headers = {'Cache-Control': 'no-store'}
+        if asset.target and not asset.page:
+            wanted = [item.target for item in reversed(entries.values()) if item.target]
+            candidate = images.excerpts.candidates(cache, record, wanted).get(token)
+            if candidate:
+                headers['X-Chemistry-Candidate-Page'] = str(candidate[0])
+        png = images.excerpts.load(cache, record, token, candidate)
         if not png:
             raise HTTPException(404, 'PDF excerpt unavailable')
-        return Response(png, media_type='image/png', headers={'Cache-Control': 'no-store'})
+        return Response(png, media_type='image/png', headers=headers)
 
     @documents.post('/documents/{edition}/{revision}/chemistry/{token}')
     def chemical_image(request: Request, edition: str, revision: str, token: str,

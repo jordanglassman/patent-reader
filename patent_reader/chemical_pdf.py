@@ -8,6 +8,7 @@ from weakref import WeakKeyDictionary
 from PIL import Image
 
 from .cache import Cache, digest
+from .chemical_locations import Target, detect
 from .pdf_pages import render_page
 
 # Coordinates in a 420-unit-wide page, in printed reading order.
@@ -73,13 +74,33 @@ class Excerpts:
     def __init__(self) -> None:
         self.lock = Lock()
         self.saved: WeakKeyDictionary = WeakKeyDictionary()
+        self.locations: WeakKeyDictionary = WeakKeyDictionary()
 
-    def load(self, cache: Cache, record: dict, token: str) -> bytes | None:
+    def candidates(self, cache: Cache, record: dict, wanted: list[Target]) -> dict:
         pair = (record['html']['sha256'], (record.get('pdf') or {}).get('sha256'))
-        parts = REGIONS.get(pair, {}).get(token)
+        if not pair[1] or not wanted:
+            return {}
+        with self.lock:
+            maps = self.locations.setdefault(cache, OrderedDict())
+            if pair not in maps:
+                data = cache.read(pair[1])
+                if not data or digest(data) != pair[1]:
+                    return {}
+                try:
+                    maps[pair] = detect(data, wanted, 'B' in record['edition'])
+                except (OSError, ValueError, subprocess.SubprocessError):
+                    maps[pair] = {}
+                if len(maps) > 16:
+                    maps.popitem(last=False)
+            return maps[pair]
+
+    def load(self, cache: Cache, record: dict, token: str,
+             candidate: tuple[int, int, int, int, int] | None = None) -> bytes | None:
+        pair = (record['html']['sha256'], (record.get('pdf') or {}).get('sha256'))
+        parts = REGIONS.get(pair, {}).get(token) or ([candidate] if candidate else None)
         if not parts:
             return None
-        key = (pair, token)
+        key = (pair, token, candidate)
         with self.lock:
             saved = self.saved.setdefault(cache, OrderedDict())
             if key not in saved:

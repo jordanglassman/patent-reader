@@ -1,0 +1,87 @@
+"""Synthetic barriers and optional blind replay of saved US claim scans."""
+from io import BytesIO
+import os
+from pathlib import Path
+import shutil
+
+from lxml import html
+import numpy as np
+from PIL import Image
+import pytest
+
+from patent_reader import chemistry, chemical_pdf
+from patent_reader.chemical_locations import Block, Target, locate, targets, terminal
+from patent_reader.cache import Cache
+from patent_reader.service import Reader
+from test_api import LocalClient
+
+
+def test_synthetic_repeated_size_and_disagreement():
+    diagram = Block(4, 400, 500, 700, 300, 5000, 280)
+    prose = Block(4, 330, 910, 860, 110, 9000, 100)
+    earlier = Block(3, 400, 500, 700, 300, 5000, 280)
+    target = Target('last', 701, 307, 100)
+    assert locate([target], [earlier, prose, diagram, prose]) == {'last': diagram.region()}
+    assert not locate([target], [diagram, prose, prose])
+    assert not locate([target], [diagram, prose, Block(4, 350, 1200, 500, 400, 6000, 390), prose])
+    assert not locate([target], [Block(4, 350, 500, 700, 300, 5000, 80), prose])
+
+
+def test_synthetic_terminal_and_invalid_source():
+    mask = np.zeros((3300, 2560), dtype=bool)
+    for i in range(5):
+        mask[1000:1016, 657+i*55:673+i*55] = True
+    assert terminal(mask)
+    mask[1018:1025, 500] = True
+    assert not terminal(mask)
+    root = html.fromstring('''<article><section itemprop="claims"><chemistry>
+        <img id="a" img-content="chem" inline="no"></chemistry> following synthetic text
+        <img id="missing"> more synthetic text</section></article>''')
+    assert not targets(root, {'a': (700, 300)})
+
+
+# Checked against provider images, surrounding printed formula numbers and scans.
+# Withhold both kinds of reviewed location from the reader during replay.
+SAMPLES = {
+    'US11878977B2': {i: 30 for i in range(34, 39)},
+    'US10899736B2': {35: 43, 36: 43, 37: 44, 38: 44, 39: 44, 40: 44, 41: 44, 42: 45, 43: 45},
+    'US12286443B2': {},
+    'US20190233392A1': {44: 29},
+    'US20200369669A1': {},
+    'US20240300963A1': {215: 65, 216: 65, 217: 65},
+    'US20260382516A1': {},
+    'US20260367509A1': {123: 79, 124: 79},
+    'US20260358288A1': {9: 13},
+}
+
+
+@pytest.mark.skipif(not os.getenv('CHEMICAL_PDF_CACHE'), reason='Requires offline nine-document copy')
+def test_nine_no_review_table(tmp_path, monkeypatch):
+    root = Path(os.environ['CHEMICAL_PDF_CACHE'])
+    shutil.copyfile(root/'index.sqlite3', tmp_path/'index.sqlite3')
+    (tmp_path/'objects').symlink_to((root/'objects').resolve())
+    cache = Cache(tmp_path)
+    monkeypatch.setattr(chemistry, 'REVIEWED', {})
+    monkeypatch.setattr(chemistry, 'REGIONS', {})
+    monkeypatch.setattr(chemical_pdf, 'REGIONS', {})
+    monkeypatch.setattr(chemistry, 'download', lambda _: pytest.fail('network'))
+    api = LocalClient(Reader(cache, offline=True))
+    for edition, expected in SAMPLES.items():
+        record = cache.find(edition)
+        base = f"/v1/documents/{edition}/{record['revision']}/chemistry/"
+        entries = api.get(base+'index').json()
+        assert entries
+        found = {}
+        for asset in entries.values():
+            assert not asset['page'] and not asset['excerpt']
+            if not asset['locate']:
+                continue
+            response = api.get(base + asset['token'] + '/pdf')
+            if response.status_code == 404:
+                continue
+            assert response.status_code == 200
+            assert 'no-store' in response.headers['cache-control']
+            with Image.open(BytesIO(response.content)) as image:
+                image.verify()
+            found[int(asset['token'][-5:])] = int(response.headers['X-Chemistry-Candidate-Page'])
+        assert found == expected, edition

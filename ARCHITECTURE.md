@@ -366,3 +366,11 @@ Printed sheet labels take priority over density. A sparse page can be excluded a
 ### Chemical PDF excerpts
 
 The chemistry index advertises reviewed region availability and the last source page. GET /v1/documents/{edition}/{revision}/chemistry/{token}/pdf and its private counterpart use the protected document cache. Only a catalogued asset with reviewed HTML and PDF digests can select regions. Callers cannot supply coordinates. Render the existing scan at fixed scale, reject blank or edge-touching fragments and stack fragments in reading order with white space. Serialize rendering and retain up to 16 excerpts per cache in memory. A provider denial still stops upstream requests. The local excerpt does not change text, citation offsets, clipboard omissions or review state.
+
+### Automatic claim image suggestions
+
+Only request localization after a primary image fails. The chemistry index marks eligible assets with locate. The protected excerpt endpoint returns a suggested page in X-Chemistry-Candidate-Page only for automatic crops. A missing or malformed page leaves the placeholder. Reviewed positions have priority. Keep the candidate indicator outside selectable text.
+
+Work backwards from the closing five marks of a US portrait scan. Compare isolated ink groups in column order against a consecutive sequence of claim images, using source dimensions, ink density, occupied rows and the amount of prose between groups. Stop at a conflict. This heuristic measures layout and never recognizes claim text. Limits are four trailing pages, 24 targets, a 64 MiB PDF and the 2560 by 3300 scan layout. Cache both hits and misses by exact HTML and PDF digest inside the session. Region lookup cannot accept client coordinates.
+
+Offline replay with both location tables disabled proposed 21 images in six of nine editions. The two repeated resist formulas and the sensor matched their independently reviewed pages. Other checks used saved images and printed formula labels. No automatic match was returned for US12286443B2, US20200369669A1 or US20260382516A1. These are development fixtures, not a general accuracy estimate. Run test_chemical_locations.py with CHEMICAL_PDF_CACHE pointing to a disposable cache copy.

@@ -58,3 +58,17 @@ for (const edition of [
     expect(excerpts).toEqual([])
   })
 }
+
+test('automatic suggestion is distinct from a reviewed crop and opens its page', async ({ page }) => {
+  await page.route('**/chemistry/*', (route) =>
+    route.request().method() === 'POST' ? route.fulfill({ status: 403 }) : route.continue(),
+  )
+  await page.goto('/#US11878977B2?view=text')
+  const first = page.locator('#claims-body .structure').first()
+  await first.scrollIntoViewIfNeeded()
+  await expect(first.getByAltText('Possible structure · verify in PDF')).toBeVisible()
+  const button = first.getByRole('button')
+  await expect(button).toHaveAttribute('title', /Possible match.*PDF page 30/)
+  await button.press('Enter')
+  await expect(page.getByLabel('Page number', { exact: true })).toHaveValue('30')
+})

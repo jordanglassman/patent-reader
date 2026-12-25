@@ -2,7 +2,7 @@
 from collections import OrderedDict
 from collections.abc import Callable
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import http.client
 import io
 import re
@@ -15,6 +15,7 @@ from lxml import html
 from PIL import Image
 
 from .cache import Cache, digest
+from .chemical_locations import Target, targets
 from .chemical_pdf import REGIONS, Excerpts
 
 HOST = 'patentimages.storage.googleapis.com'
@@ -39,6 +40,7 @@ class Asset:
     height: int
     page: int | None
     excerpt_end: int | None = None
+    target: Target | None = None
 
 
 def catalog(source: bytes, edition: str, pdf: str) -> dict[str, Asset]:
@@ -75,6 +77,8 @@ def catalog(source: bytes, edition: str, pdf: str) -> dict[str, Asset]:
         parts = regions.get(token)
         page = parts[0][0] if parts else pages.get(token)
         result[token] = Asset(node.getroottree().getpath(node), url, w, h, page, parts[-1][0] if parts else None)
+    for target in targets(root, {k: (v.width, v.height) for k, v in result.items()}):
+        result[target.token] = replace(result[target.token], target=target)
     return result
 
 

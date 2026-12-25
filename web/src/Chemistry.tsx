@@ -15,10 +15,12 @@ type Entry = {
   width: number
   height: number
   page: number | null
+  locate?: boolean
   excerpt?: boolean
   excerptEnd?: number
 }
 type Result = {
+  candidate?: boolean
   fromPdf?: boolean
   entry?: Entry
   src?: string
@@ -98,8 +100,7 @@ class Queue {
           // A provider denial stops upstream transfers. The PDF is already local.
           if (
             !result.src &&
-            entry?.excerpt &&
-            entry.page &&
+            (entry?.locate || (entry?.excerpt && entry.page)) &&
             /^EMI-C\d{5}$/.test(entry.token) &&
             !signal.aborted
           ) {
@@ -114,8 +115,15 @@ class Queue {
               if (response.ok && response.headers.get('content-type') === 'image/png') {
                 const blob = await response.blob()
                 if (signal.aborted) return
-                result.src = URL.createObjectURL(blob)
-                result.fromPdf = true
+                const page = Number(response.headers.get('X-Chemistry-Candidate-Page'))
+                if (entry.locate && Number.isSafeInteger(page) && page > 0) {
+                  result.entry = { ...entry, page }
+                  result.candidate = true
+                }
+                if (result.candidate || entry.excerpt) {
+                  result.src = URL.createObjectURL(blob)
+                  result.fromPdf = true
+                }
               }
             } catch {
               // Retain the reviewed page link and explicit omission.
@@ -189,8 +197,14 @@ export function ChemicalImage({ path, symbol }: { path: string; symbol: boolean 
     state.src && state.entry ? (
       <img
         src={state.src}
-        alt={state.fromPdf ? label + ' from PDF' : label}
-        onError={() => update({ entry: state.entry })}
+        alt={
+          state.candidate
+            ? 'Possible structure · verify in PDF'
+            : state.fromPdf
+              ? label + ' from PDF'
+              : label
+        }
+        onError={() => update(state.candidate ? {} : { entry: state.entry })}
         style={symbol ? { height: '1em' } : { width: (state.entry.width * 96) / 300 + 'px' }}
       />
     ) : (
@@ -202,13 +216,19 @@ export function ChemicalImage({ path, symbol }: { path: string; symbol: boolean 
         <button
           type="button"
           title={
-            (state.fromPdf ? 'PDF excerpt · ' : '') +
+            (state.candidate
+              ? 'Possible match · verify in PDF · '
+              : state.fromPdf
+                ? 'PDF excerpt · '
+                : '') +
             'Open the original ' +
             label.toLowerCase() +
             ' on PDF page ' +
             page
           }
-          aria-label={label + ' · Open PDF page ' + page}
+          aria-label={
+            (state.candidate ? 'Possible match · verify' : label) + ' · Open PDF page ' + page
+          }
           data-page={page}
           onClick={() => ctx.open(page)}
         >
@@ -217,7 +237,11 @@ export function ChemicalImage({ path, symbol }: { path: string; symbol: boolean 
             <span
               className="chemicalSource"
               aria-hidden="true"
-              data-label={'PDF · ' + (pages === page ? 'p. ' : 'pp. ') + pages}
+              data-label={
+                (state.candidate ? 'Possible match · verify in PDF · ' : 'PDF · ') +
+                (pages === page ? 'p. ' : 'pp. ') +
+                pages
+              }
             />
           )}
         </button>

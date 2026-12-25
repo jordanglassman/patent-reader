@@ -138,9 +138,9 @@ Show each identified Certificate of Correction or Disclaimer with its physical P
 
 ### US chemical images
 
-For supported US Google HTML, load visible structures, table images inside chemistry blocks and custom symbols through the reader server. Prioritize visible claim images. Preserve original text, printed citations and explicit omissions in copies. Keep unresolved images visible as placeholders. Provide a keyboard-accessible link to the first PDF page of an image only when its location has been reviewed against both saved inputs. An image response alone cannot clear a document warning.
+For supported US Google HTML, load visible structures, table images inside chemistry blocks and custom symbols through the reader server. Prioritize visible claim images. Preserve original text, printed citations and explicit omissions in copies. Keep unresolved images visible as placeholders. Reserve confirmed page links for locations reviewed against both saved inputs. An image response alone cannot clear a document warning.
 
-When the primary image is missing, show a labeled PDF excerpt only for independently reviewed regions of that exact HTML and PDF pair. Preserve fragment order and open the first printed fragment on activation. Keep the omission marker on extraction failure.
+When the primary image is missing, prefer independently reviewed excerpts for that exact HTML and PDF pair. For isolated claim structures, allow a distinctly labeled possible match with keyboard navigation to the suggested page. Keep the warning and clipboard omissions. Never infer a match from dimensions alone. Preserve fragment order and open the first printed fragment on activation. Keep the omission marker on extraction failure.
 
 ### Separate drawing sheets
 
