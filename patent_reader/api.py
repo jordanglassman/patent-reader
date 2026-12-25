@@ -467,7 +467,9 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
             locations, correction = images.excerpts.candidates(cache, record, wanted)
             candidate = locations.get(token)
             if candidate:
-                headers['X-Chemistry-Candidate-Page'] = str(candidate[0])
+                headers['X-Chemistry-Candidate-Page'] = str(candidate[0][0])
+                if len(candidate) > 1:
+                    headers['X-Chemistry-Continuation-Page'] = str(candidate[-1][0])
                 if correction:
                     headers['X-Chemistry-Correction-Page'] = str(correction)
         png = images.excerpts.load(cache, record, token, candidate)

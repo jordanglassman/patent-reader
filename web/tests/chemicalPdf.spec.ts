@@ -104,3 +104,39 @@ for (const [edition, claimPage, correctionPage] of [
     },
   )
 }
+
+for (const [edition, start, end] of [
+  ['US20220213105A1', 64, 65],
+  ['US20230024521A1', 35, 35],
+] as const) {
+  test(edition + ' displays both printed fragments and links the source', async ({ page }) => {
+    test.skip(!process.env.CHEMICAL_SPLITS, 'Requires saved split chemistry applications')
+    await page.route('**/chemistry/*', (route) =>
+      route.request().method() === 'POST' ? route.fulfill({ status: 403 }) : route.continue(),
+    )
+    await page.goto('/#' + edition + '?view=text')
+    const item = page.locator('#claims-body .structure').last()
+    await item.scrollIntoViewIfNeeded()
+    const img = item.getByAltText('Possible structure · verify in PDF')
+    await expect(img).toBeVisible()
+    expect(
+      await img.evaluate((el: HTMLImageElement) => el.naturalHeight / el.naturalWidth),
+    ).toBeGreaterThan(start === end ? 3 : 1.8)
+    const open = item.getByRole('button', { name: /Possible match/ })
+    await expect(open.locator('.chemicalSource')).toHaveAttribute(
+      'data-label',
+      start === end ? /both columns.*35/ : /64–65/,
+    )
+    await open.press('Enter')
+    const number = page.getByLabel('Page number', { exact: true })
+    await expect(number).toHaveValue(String(start))
+    const continuation = item.getByRole('button', { name: /continuation/ })
+    if (start !== end) {
+      await expect(continuation).toHaveAttribute('title', /PDF page 65/)
+      await continuation.press('Enter')
+      await expect(number).toHaveValue(String(end))
+    } else {
+      await expect(continuation).toHaveCount(0)
+    }
+  })
+}

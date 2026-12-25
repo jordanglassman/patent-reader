@@ -8,7 +8,7 @@ from weakref import WeakKeyDictionary
 from PIL import Image
 
 from .cache import Cache, digest
-from .chemical_locations import Region, Target, scan
+from .chemical_locations import Region, Regions, Target, scan
 from .pdf_pages import render_page
 
 # Coordinates in a 420-unit-wide page, in printed reading order.
@@ -38,7 +38,7 @@ REGIONS = {
 }
 
 
-def extract(data: bytes, parts: list[tuple[int, int, int, int, int]]) -> bytes:
+def extract(data: bytes, parts: list[Region] | Regions) -> bytes:
     """Preserve relative scale and reading order across a column or page break."""
     fragments = []
     last = 0
@@ -76,7 +76,7 @@ class Excerpts:
         self.saved: WeakKeyDictionary = WeakKeyDictionary()
         self.locations: WeakKeyDictionary = WeakKeyDictionary()
 
-    def candidates(self, cache: Cache, record: dict, wanted: list[Target]) -> tuple[dict[str, Region], int | None]:
+    def candidates(self, cache: Cache, record: dict, wanted: list[Target]) -> tuple[dict[str, Regions], int | None]:
         pair = (record['html']['sha256'], (record.get('pdf') or {}).get('sha256'))
         if not pair[1] or not wanted:
             return {}, None
@@ -95,9 +95,9 @@ class Excerpts:
             return maps[pair]
 
     def load(self, cache: Cache, record: dict, token: str,
-             candidate: tuple[int, int, int, int, int] | None = None) -> bytes | None:
+             candidate: Regions | None = None) -> bytes | None:
         pair = (record['html']['sha256'], (record.get('pdf') or {}).get('sha256'))
-        parts = REGIONS.get(pair, {}).get(token) or ([candidate] if candidate else None)
+        parts = REGIONS.get(pair, {}).get(token) or candidate
         if not parts:
             return None
         key = (pair, token, candidate)

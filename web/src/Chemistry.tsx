@@ -20,6 +20,7 @@ type Entry = {
   excerptEnd?: number
 }
 type Result = {
+  split?: boolean
   candidate?: boolean
   correction?: number
   fromPdf?: boolean
@@ -118,8 +119,13 @@ class Queue {
                 if (signal.aborted) return
                 const page = Number(response.headers.get('X-Chemistry-Candidate-Page'))
                 if (entry.locate && Number.isSafeInteger(page) && page > 0) {
-                  result.entry = { ...entry, page }
-                  result.candidate = true
+                  const next = response.headers.get('X-Chemistry-Continuation-Page')
+                  const end = Number(next)
+                  if (next === null || end === page || end === page + 1) {
+                    result.entry = { ...entry, page, excerptEnd: next === null ? page : end }
+                    result.candidate = true
+                    result.split = next !== null
+                  }
                   const correction = Number(response.headers.get('X-Chemistry-Correction-Page'))
                   if (Number.isSafeInteger(correction) && correction > page)
                     result.correction = correction
@@ -195,6 +201,7 @@ export function ChemicalImage({ path, symbol }: { path: string; symbol: boolean 
   const correction = state.correction
   const end = state.entry?.excerptEnd
   const pages = end && page && end > page ? page + '–' + end : page
+  const nextPage = state.split && page && end && end > page ? end : undefined
   const message = state.pending
     ? 'Loading ' + label.toLowerCase() + '…'
     : label + ' unavailable' + (page ? '' : ' · Check PDF')
@@ -244,7 +251,11 @@ export function ChemicalImage({ path, symbol }: { path: string; symbol: boolean 
               aria-hidden="true"
               data-label={
                 (state.candidate ? 'Possible match · verify in PDF · ' : 'PDF · ') +
-                (pages === page ? 'p. ' : 'pp. ') +
+                (state.split && pages === page
+                  ? 'both columns · p. '
+                  : pages === page
+                    ? 'p. '
+                    : 'pp. ') +
                 pages
               }
             />
@@ -252,6 +263,16 @@ export function ChemicalImage({ path, symbol }: { path: string; symbol: boolean 
         </button>
       ) : (
         content
+      )}
+      {nextPage && ctx && (
+        <button
+          type="button"
+          className="chemicalSource chemicalContinuation"
+          data-label={'View continuation on p. ' + nextPage}
+          title={'Open the continuation of this possible structure on PDF page ' + nextPage}
+          aria-label={'Open structure continuation on PDF page ' + nextPage}
+          onClick={() => ctx.open(nextPage)}
+        />
       )}
       {correction && ctx && (
         <button

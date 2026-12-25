@@ -21,7 +21,7 @@ def test_synthetic_repeated_size_and_disagreement():
     prose = Block(4, 330, 910, 860, 110, 9000, 100)
     earlier = Block(3, 400, 500, 700, 300, 5000, 280)
     target = Target('last', 701, 307, 100)
-    assert locate([target], [earlier, prose, diagram, prose]) == {'last': diagram.region()}
+    assert locate([target], [earlier, prose, diagram, prose]) == {'last': (diagram.region(),)}
     assert not locate([target], [diagram, prose, prose])
     assert not locate([target], [diagram, prose, Block(4, 350, 1200, 500, 400, 6000, 390), prose])
     assert not locate([target], [Block(4, 350, 500, 700, 300, 5000, 80), prose])
@@ -85,3 +85,24 @@ def test_nine_no_review_table(tmp_path, monkeypatch):
                 image.verify()
             found[int(asset['token'][-5:])] = int(response.headers['X-Chemistry-Candidate-Page'])
         assert found == expected, edition
+
+
+def test_synthetic_continuation_requires_adjacent_columns_and_context():
+    from dataclasses import replace
+    first = Block(4, 1350, 1800, 760, 1220, 26000, 1200)
+    second = Block(5, 350, 460, 810, 520, 13000, 500, continued=True)
+    prose = Block(5, 330, 1050, 860, 110, 9000, 100)
+    target = Target('image', 810, 1800, 100, standalone=True)
+    def match(a=first, b=second, t=target):
+        return locate([t], [a, b, prose])
+    assert [part[0] for part in match()['image']] == [4, 5]
+    assert not match(b=replace(second, continued=False))
+    assert not match(b=replace(second, page=6))
+    assert not match(a=replace(first, x=400))
+    assert not match(a=replace(first, continued=True))
+    assert not match(a=replace(first, ink=90000))
+    assert not match(t=replace(target, standalone=False))
+    assert not match(t=replace(target, following=800))
+    assert not match(t=replace(target, height=2600))
+    assert not locate([target], [first, prose, second, prose])
+    assert not locate([target], [second, prose])

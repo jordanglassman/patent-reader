@@ -46,7 +46,7 @@ def test_synthetic_trailing_pages(monkeypatch, tail, edition, expected):
     monkeypatch.setattr(loc.subprocess, 'run', run)
     monkeypatch.setattr(loc.subprocess, 'check_output', lambda *a, **kw: headers.pop())
     monkeypatch.setattr(loc, 'terminal', lambda mask: True)
-    monkeypatch.setattr(loc, 'locate', lambda targets, printed: {'test': (2, 0, 0, 1, 1)})
+    monkeypatch.setattr(loc, 'locate', lambda targets, printed: {'test': ((2, 0, 0, 1, 1),)})
     targets = [loc.Target('test', 300, 250, 50)]
     hits, first = loc.scan(b'synthetic', targets, 'B' in edition, edition)
     assert first == expected
@@ -67,6 +67,14 @@ ADDITIONS = {
 }
 
 
+# First page of the two confirmed breaks and five earlier matches unlocked by them.
+SPLIT_REPLAY = {
+    'US20220213105A1': {206: 63, 207: 63, 208: 64, 209: 64, 210: 64, 211: 64},
+    'US20230024521A1': {70: 35},
+}
+CONTINUATIONS = {('US20220213105A1', 'EMI-C00211'): '65', ('US20230024521A1', 'EMI-C00070'): '35'}
+
+
 @pytest.mark.skipif(not os.getenv('CHEMICAL_HOLDOUT'), reason='Requires saved 24-document holdout')
 def test_saved_correction_replay(tmp_path, monkeypatch):
     root = Path(os.environ['CHEMICAL_HOLDOUT'])
@@ -76,12 +84,13 @@ def test_saved_correction_replay(tmp_path, monkeypatch):
     events = {(r[0], r[-1]) for r in map(str.split, (root/'events').read_text().splitlines())}
     editions = sorted(p.stem for p in root.glob('US*.ok'))
     assert len(editions) == 24 and set(ADDITIONS) <= set(editions)
-    previous = added = 0
+    previous = added = unlocked = 0
     for edition in editions:
         old = json.loads((root/(edition+'.json')).read_text())['hits']
         cert, extra = ADDITIONS.get(edition, (None, {}))
         expected = {k: v[0][0] for k, v in old.items()}
         expected.update({f'EMI-C{i:05d}': page for i, page in extra.items()})
+        expected.update({f'EMI-C{i:05d}': page for i, page in SPLIT_REPLAY.get(edition, {}).items()})
         source = cache.put((root/(edition+'.html')).read_bytes())
         pdf = cache.put((root/(edition+'.pdf')).read_bytes())
         assert (edition, source) in events and (edition, pdf) in events
@@ -102,12 +111,18 @@ def test_saved_correction_replay(tmp_path, monkeypatch):
             assert response.status_code == 200
             found[token] = int(response.headers['X-Chemistry-Candidate-Page'])
             assert response.headers.get('X-Chemistry-Correction-Page') == (str(cert) if cert else None)
+            assert response.headers.get('X-Chemistry-Continuation-Page') == CONTINUATIONS.get((edition, token))
             with Image.open(BytesIO(response.content)) as image:
                 image.verify()
             if token in old:
                 assert digest(response.content) == digest((root/f'{edition}-{token}.png').read_bytes())
                 previous += 1
-            else:
+            elif cert:
+                if os.getenv('CHEMICAL_CORRECTION_BASELINE'):
+                    saved = Path(os.environ['CHEMICAL_CORRECTION_BASELINE'])/f'{edition}-{token}.png'
+                    assert digest(response.content) == digest(saved.read_bytes())
                 added += 1
+            else:
+                unlocked += 1
         assert found == expected, edition
-    assert (previous, added) == (53, 28)
+    assert (previous, added, unlocked) == (53, 28, 7)

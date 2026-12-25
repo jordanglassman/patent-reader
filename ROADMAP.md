@@ -234,5 +234,6 @@ The current fallback uses evidence about the file, with no publication date cuto
 - [x] Generalize US no-sheet verification across grants with continued front matter and consecutively numbered A1 applications. Retain labeled sheets in the nine-edition replay.
 - [x] Verify nine reviewed claim image fallbacks across three denied applications and preserve saved images on six controls. Replay test_chemical_pdf.py with CHEMICAL_PDF_CACHE pointing to a disposable nine-document cache copy. Run chemicalPdf.spec.ts with CHEMICAL_PDF_REPLAY=1 against that offline server.
 - [x] Suggest isolated claim structures on supported portrait scans. Replay nine saved editions with reviewed tables disabled and check the proposed pages, failure states, provider priority and PDF navigation.
-- [ ] Broaden independent validation before extending suggestions to split structures, descriptions or nonstandard page layouts.
+- [ ] Check more independent examples before expanding to longer continuations, consecutive source images, descriptions or nonstandard page layouts.
 - [x] Locate isolated structures before verified Certificates of Correction. Replay the saved 24 editions with CHEMICAL_HOLDOUT, require identical existing crops and verify both new certificate links by keyboard.
+- [x] Replay two-part chemical images with CHEMICAL_HOLDOUT on the saved 24 editions. Check US20220213105A1 claim 34 across PDF pages 64 and 65 and US20230024521A1 claim 22 across both columns of page 35. Run the browser replay with CHEMICAL_PDF_REPLAY and CHEMICAL_SPLITS enabled on the isolated cache.

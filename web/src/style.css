@@ -1115,3 +1115,4 @@ header.privateHeader {
   text-decoration: underline;
   border-radius: 0.25rem;
 }
+.chemical button.chemicalContinuation { color: var(--accent); background: transparent; }
