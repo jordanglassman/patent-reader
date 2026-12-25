@@ -140,3 +140,19 @@ for (const [edition, start, end] of [
     }
   })
 }
+
+test('description suggestions open the earlier occurrence, separate from claim 19', async ({
+  page,
+}) => {
+  await page.route('**/chemistry/*', (route) =>
+    route.request().method() === 'POST' ? route.fulfill({ status: 403 }) : route.continue(),
+  )
+  await page.goto('/#US20260358288A1?view=text')
+  const first = page.locator('#description-body .structure').first()
+  await first.scrollIntoViewIfNeeded()
+  await expect(first.getByAltText('Possible structure · verify in PDF')).toBeVisible()
+  const button = first.getByRole('button')
+  await expect(button).toHaveAttribute('title', /Possible match.*PDF page 8$/)
+  await button.press('Enter')
+  await expect(page.getByLabel('Page number', { exact: true })).toHaveValue('8')
+})

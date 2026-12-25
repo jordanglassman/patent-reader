@@ -1,4 +1,4 @@
-"""Conservative US claim-image candidates from the end of a portrait scan.
+"""US chemistry candidates from printed order and surrounding prose.
 
 Measure ink, whitespace and printed order only. No glyph recognition. Positions
 are suggestions, never reviewed citations or input to text normalization.
@@ -22,6 +22,9 @@ class Target:
     height: int
     following: int
     standalone: bool = False
+    suffix: bool = True
+    neighbor: str | None = None
+    remaining: int = 0
 
 
 @dataclass(frozen=True)
@@ -42,38 +45,57 @@ class Block:
 
 
 def targets(root: html.HtmlElement, sizes: dict[str, tuple[int, int]]) -> list[Target]:
-    sections = root.xpath('//section[@itemprop="claims"]')
-    if len(sections) != 1:
+    """Count intervening text in source order, including unsupported image boundaries."""
+    claims = root.xpath('//section[@itemprop="claims"]')
+    if len(claims) != 1 or not sizes:
         return []
-    # Never silently skip a missing, malformed or non-chemical intervening image.
-    section = sections[0]
-    images = section.xpath('.//img')
-    if not images or len(images) > 256:
-        return []
-    chunks: list[list[str]] = [[]]
-    for event, node in etree.iterwalk(section, events=('start', 'end')):
-        if event == 'start' and node.tag == 'img':
-            chunks.append([])
-        text = node.text if event == 'start' else node.tail
-        if text and (node is not section or event == 'start'):
-            chunks[-1].append(text)
-    result = []
-    for node, chunk, before in zip(reversed(images), reversed(chunks), reversed(chunks[:-1])):
-        token = node.get('id', '')
-        if (token not in sizes or node.get('img-content') != 'chem'
-                or not node.xpath('ancestor::chemistry') or node.get('inline') != 'no'):
+    description = root.xpath('//section[@itemprop="description"]')
+    result: list[Target] = []
+    remaining = 0
+    for section in claims + (description if len(description) == 1 else []):
+        images = section.xpath('.//img')
+        if len(images) > 2000:
             break
-        width, height = sizes[token]
-        following = len(' '.join(' '.join(chunk).split()))
-        parent = node.xpath('ancestor::chemistry[1]')[0].getparent()
-        standalone = len(parent.xpath('.//img')) == 1 and bool(''.join(before).strip())
-        limit = 4096 if standalone else 2100
-        if not (220 <= width <= 910 and 110 <= height <= limit and 14 <= following <= 3500):
-            break
-        result.append(Target(token, width, height, following, standalone))
-        if len(result) == 24:
-            break
-    return result
+        chunks: list[list[str]] = [[]]
+        for event, node in etree.iterwalk(section, events=('start', 'end')):
+            if event == 'start' and node.tag == 'img':
+                chunks.append([])
+            text = node.text if event == 'start' else node.tail
+            if text and (node is not section or event == 'start'):
+                chunks[-1].append(text)
+        lengths = [len(' '.join(' '.join(chunk).split())) for chunk in chunks]
+        suffix = section is claims[0] and len(images) <= 256
+        neighbor = None
+        for i in range(len(images)-1, -1, -1):
+            node = images[i]
+            token = node.get('id', '')
+            following = lengths[i+1]
+            remaining += following
+            if remaining > 70000 or len(result) >= 128:
+                return _connected(result)
+            if (token not in sizes or node.get('img-content') != 'chem'
+                    or not node.xpath('ancestor::chemistry') or node.get('inline') != 'no'):
+                suffix = False
+                neighbor = None
+                continue
+            width, height = sizes[token]
+            parent = node.xpath('ancestor::chemistry[1]')[0].getparent()
+            standalone = len(parent.xpath('.//img')) == 1 and lengths[i] > 0
+            if not (220 <= width <= 910 and 110 <= height <= (4096 if standalone else 2100)):
+                suffix = False
+                neighbor = None
+                continue
+            suffix = suffix and 14 <= following <= 32000
+            result.append(Target(token, width, height, following, standalone, suffix,
+                                 neighbor if 45 <= following <= 4000 else None, remaining))
+            neighbor = token
+        remaining += lengths[0]
+    return _connected(result)
+
+
+def _connected(items: list[Target]) -> list[Target]:
+    neighbors = {x.neighbor for x in items}
+    return [x for x in items if x.suffix or x.neighbor or x.token in neighbors]
 
 
 def blocks(mask: np.ndarray, page: int, grant: bool) -> list[Block]:
@@ -178,6 +200,67 @@ def locate(wanted: list[Target], printed: list[Block]) -> dict[str, Regions]:
     return result
 
 
+def earlier(wanted: list[Target], printed: list[Block],
+            anchored: dict[str, Regions]) -> dict[str, Regions]:
+    """Restart only on unambiguous pairs in the same source section."""
+    by_token = {t.token: t for t in wanted}
+    diagrams = []
+    prose = [0]
+    for i, block in enumerate(printed):
+        sparse = block.height >= 96 and block.ink < block.width * block.height * .065
+        if sparse:
+            diagrams.append(i)
+        prose.append(prose[-1] + (0 if sparse else block.ink))
+
+    def agrees(t: Target, i: int) -> bool:
+        b = printed[i]
+        # The cumulative prose check rules out repeated examples far from the claim.
+        return (not b.continued and b.y+b.height < 3160 and b.occupied >= b.height*.8
+                and b.ink >= b.width*b.height*.009 and t.height <= 2100
+                and abs(b.width-t.width) <= 6 and abs(b.height-t.height) <= 10
+                and t.remaining*74 <= prose[-1]-prose[i+1] <= t.remaining*106+450)
+
+    choices: dict[str, set[int]] = {}
+    owners: dict[int, set[str]] = {}
+    pairs = []
+    for t in wanted:
+        if not t.neighbor or t.neighbor not in by_token:
+            continue
+        other = by_token[t.neighbor]
+        if abs(t.width-other.width) < 20 and abs(t.height-other.height) < 20:
+            continue
+        for i, j in zip(diagrams, diagrams[1:]):
+            if (not agrees(t, i) or not agrees(other, j)
+                    or not t.following*76 <= prose[j]-prose[i+1] <= t.following*106):
+                continue
+            pair = ((t.token, i), (other.token, j))
+            for key, position in pair:
+                choices.setdefault(key, set()).add(position)
+                owners.setdefault(position, set()).add(key)
+            pairs.append(pair)
+
+    # Reject both sides of any conflict. An established suffix always takes priority.
+    proposed = {}
+    for pair in pairs:
+        if all(len(choices[key]) == len(owners[pos]) == 1 for key, pos in pair):
+            for key, pos in pair:
+                proposed[key] = (printed[pos].region(),)
+
+    def order(region: Region) -> tuple[int, bool, int]:
+        return region[0], region[1] >= 210, region[2]
+
+    sequence = {**proposed, **anchored}
+    bad = {k for k in proposed if k in anchored and proposed[k] != anchored[k]}
+    keys = [t.token for t in reversed(wanted) if t.token in sequence]
+    for i, key in enumerate(keys):
+        for later in keys[i+1:]:
+            if order(sequence[key][-1]) >= order(sequence[later][0]):
+                bad.update((key, later))
+    return {k: proposed[k] for pair in pairs
+            if all(key in proposed and key not in bad for key, _ in pair)
+            for k, _ in pair if k not in anchored}
+
+
 def terminal(mask: np.ndarray) -> bool:
     """Five evenly spaced closing marks in the final occupied column."""
     for left, right in ((1290, 2220), (305, 1236)):
@@ -225,29 +308,40 @@ def scan(data: bytes, wanted: list[Target], grant: bool,
     found: list[Block] = []
     certificate = None
     claim_end = None
-    for page in range(last, max(1, last-8), -1):
-        raw = subprocess.run(['pdftoppm', '-mono', '-singlefile', '-scale-to', '3300',
-                              '-f', str(page), '-l', str(page), '-'],
-                             input=data, capture_output=True, check=True, timeout=6).stdout
-        with Image.open(io.BytesIO(raw), formats=['PPM']) as image:
-            if image.size not in ((2550, 3300), (2560, 3300)) or image.mode != '1':
-                return {}, None
-            mask = ~np.asarray(image)
-            if claim_end is None:
-                if image.width != 2560 or not terminal(mask):
-                    if not grant or last-page >= 4 or not correction(image, edition):
-                        return {}, None
-                    certificate = page
-                    continue
-                claim_end = page
-            if image.width != 2560:
-                return {}, None
-            found = blocks(mask, page, grant) + found
-        hits = locate(wanted, found)
-        if (len(hits) == len(wanted) or claim_end-page == 3
-                or (hits and min(x[0][0] for x in hits.values()) > page)):
+    wanted = sorted(wanted, key=lambda t: t.remaining)
+    suffix = [t for t in wanted if t.suffix]
+    for page in range(last, max(1, last-17), -1):
+        try:
+            raw = subprocess.run(['pdftoppm', '-mono', '-singlefile', '-scale-to', '3300',
+                                  '-f', str(page), '-l', str(page), '-'],
+                                 input=data, capture_output=True, check=True, timeout=6).stdout
+            with Image.open(io.BytesIO(raw), formats=['PPM']) as image:
+                if image.size not in ((2550, 3300), (2560, 3300)) or image.mode != '1':
+                    break
+                mask = ~np.asarray(image)
+                if claim_end is None:
+                    if image.width != 2560 or not terminal(mask):
+                        if not grant or last-page >= 4 or not correction(image, edition):
+                            return {}, None
+                        certificate = page
+                        continue
+                    claim_end = page
+                if image.width != 2560:
+                    break
+                found = blocks(mask, page, grant) + found
+        except (OSError, ValueError, subprocess.SubprocessError):
+            # A failed earlier page cannot invalidate a contiguous matched suffix.
+            return (locate(suffix, found), certificate) if found else ({}, None)
+        hits = locate(suffix, found)
+        if len(hits) == len(wanted):
             return hits, certificate
-    return (locate(wanted, found), certificate) if claim_end is not None else ({}, None)
+        if claim_end-page >= 12:
+            break
+    if not found:
+        return {}, None
+    hits = locate(suffix, found)
+    hits.update(earlier(wanted, found, hits))
+    return hits, certificate
 
 
 def detect(data: bytes, wanted: list[Target], grant: bool, edition: str = '') -> dict[str, Region]:

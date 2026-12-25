@@ -59,6 +59,8 @@ def test_synthetic_trailing_pages(monkeypatch, tail, edition, expected):
 
 # Visually checked physical pages in the two grants, independent of the detector.
 ADDITIONS = {
+    'US10851116B2': (61, {}),
+    'US11352357B2': (172, {}),
     'US11905292B2': (82, {**dict.fromkeys(range(214, 216), 78),
                           **dict.fromkeys(range(216, 224), 79),
                           **dict.fromkeys(range(224, 233), 80),
@@ -75,6 +77,27 @@ SPLIT_REPLAY = {
 CONTINUATIONS = {('US20220213105A1', 'EMI-C00211'): '65', ('US20230024521A1', 'EMI-C00070'): '35'}
 
 
+# Regression snapshot of suggestions only. Physical page, first and last image number.
+EARLIER = {
+    'US10844057B2': [(25, 59, 59), (26, 60, 64), (27, 67, 70)],
+    'US10851116B2': [(58, 128, 129)],
+    'US11352357B2': [(169, 750, 755), (170, 756, 760), (171, 761, 761)],
+    'US11713315B2': [(29, 47, 49), (30, 50, 50)],
+    'US11905292B2': [(75, 185, 186), (75, 188, 191), (76, 192, 199), (77, 200, 207), (78, 208, 213)],
+    'US12071439B2': [(53, 120, 125), (54, 126, 128), (54, 131, 132)],
+    'US12428426B2': [(67, 157, 158), (67, 160, 161), (68, 162, 169), (69, 170, 176), (70, 177, 181)],
+    'US20150158864A1': [(146, 359, 359), (147, 360, 360), (148, 361, 361), (149, 362, 362),
+                        (150, 363, 363), (151, 364, 365), (152, 366, 366), (153, 367, 367)],
+    'US20150329542A1': [(170, 193, 193), (171, 194, 194), (172, 195, 195), (173, 196, 196),
+                        (174, 197, 198), (175, 199, 200)],
+    'US20170360794A1': [(62, 121, 122)],
+    'US20230024521A1': [(34, 68, 69)],
+    'US20260227696A1': [(109, 164, 165), (110, 166, 166)],
+    'US20260339207A1': [(85, 139, 142)],
+    'US20260347361A1': [(97, 206, 207)],
+}
+
+
 @pytest.mark.skipif(not os.getenv('CHEMICAL_HOLDOUT'), reason='Requires saved 24-document holdout')
 def test_saved_correction_replay(tmp_path, monkeypatch):
     root = Path(os.environ['CHEMICAL_HOLDOUT'])
@@ -84,6 +107,9 @@ def test_saved_correction_replay(tmp_path, monkeypatch):
     events = {(r[0], r[-1]) for r in map(str.split, (root/'events').read_text().splitlines())}
     editions = sorted(p.stem for p in root.glob('US*.ok'))
     assert len(editions) == 24 and set(ADDITIONS) <= set(editions)
+    from functools import lru_cache
+    from patent_reader import chemical_pdf
+    monkeypatch.setattr(chemical_pdf, 'render_page', lru_cache(2)(chemical_pdf.render_page))
     previous = added = unlocked = 0
     for edition in editions:
         old = json.loads((root/(edition+'.json')).read_text())['hits']
@@ -91,6 +117,9 @@ def test_saved_correction_replay(tmp_path, monkeypatch):
         expected = {k: v[0][0] for k, v in old.items()}
         expected.update({f'EMI-C{i:05d}': page for i, page in extra.items()})
         expected.update({f'EMI-C{i:05d}': page for i, page in SPLIT_REPLAY.get(edition, {}).items()})
+        earlier = {f'EMI-C{i:05d}': page for page, start, end in EARLIER.get(edition, [])
+                   for i in range(start, end+1)}
+        expected.update(earlier)
         source = cache.put((root/(edition+'.html')).read_bytes())
         pdf = cache.put((root/(edition+'.pdf')).read_bytes())
         assert (edition, source) in events and (edition, pdf) in events
@@ -117,12 +146,17 @@ def test_saved_correction_replay(tmp_path, monkeypatch):
             if token in old:
                 assert digest(response.content) == digest((root/f'{edition}-{token}.png').read_bytes())
                 previous += 1
+            elif token in earlier:
+                assert found[token] == earlier[token]
             elif cert:
                 if os.getenv('CHEMICAL_CORRECTION_BASELINE'):
                     saved = Path(os.environ['CHEMICAL_CORRECTION_BASELINE'])/f'{edition}-{token}.png'
                     assert digest(response.content) == digest(saved.read_bytes())
                 added += 1
             else:
+                if os.getenv('CHEMICAL_SPLIT_BASELINE'):
+                    saved = Path(os.environ['CHEMICAL_SPLIT_BASELINE'])/f'{edition}-{token}.png'
+                    assert digest(response.content) == digest(saved.read_bytes())
                 unlocked += 1
         assert found == expected, edition
     assert (previous, added, unlocked) == (53, 28, 7)

@@ -66,7 +66,8 @@ def test_nine_no_review_table(tmp_path, monkeypatch):
     monkeypatch.setattr(chemical_pdf, 'REGIONS', {})
     monkeypatch.setattr(chemistry, 'download', lambda _: pytest.fail('network'))
     api = LocalClient(Reader(cache, offline=True))
-    for edition, expected in SAMPLES.items():
+    for edition, original in SAMPLES.items():
+        expected = {**original, **EARLIER.get(edition, {})}
         record = cache.find(edition)
         base = f"/v1/documents/{edition}/{record['revision']}/chemistry/"
         entries = api.get(base+'index').json()
@@ -106,3 +107,49 @@ def test_synthetic_continuation_requires_adjacent_columns_and_context():
     assert not match(t=replace(target, height=2600))
     assert not locate([target], [first, prose, second, prose])
     assert not locate([target], [second, prose])
+
+
+# Snapshot of additional suggestions, separate from reviewed positions.
+EARLIER = {
+    'US11878977B2': {24: 23, 25: 23, 26: 23, 27: 23, 28: 24},
+    'US12286443B2': {367: 131, 368: 132, 369: 132},
+    'US20190233392A1': {33: 26, 34: 26, 35: 27, 36: 27, 37: 27, 38: 27, 39: 28, 40: 28, 41: 28},
+    'US20200369669A1': {321: 86, 322: 87, 323: 87},
+    'US20240300963A1': {209: 63, 210: 63, 211: 64, 212: 64},
+    'US20260358288A1': {1: 8, 2: 8},
+}
+
+
+def test_synthetic_restart_in_description_and_after_barrier():
+    def formula(token):
+        return f'<chemistry><img id="{token}" inline="no" img-content="chem"></chemistry>'
+    prose = 'a' * 100
+    root = html.fromstring(f'''<article>
+        <section itemprop="description">{formula("d")}{prose}{formula("e")}{prose}</section>
+        <section itemprop="claims">{formula("a")}{prose}{formula("b")}{prose}
+        <img id="unsupported">{prose}{formula("c")}{prose}</section></article>''')
+    items = targets(root, {token: (700, 300) for token in 'abcde'})
+    assert [t.token for t in items if t.suffix] == ['c']
+    assert [(t.token, t.neighbor) for t in items if t.neighbor] == [('a', 'b'), ('d', 'e')]
+    assert items[-1].remaining == 600
+    assert not targets(root, {'a': (700, 300), 'e': (700, 300)})
+
+
+def test_synthetic_pair_rejects_ambiguity_and_crossings():
+    from dataclasses import replace
+    from patent_reader.chemical_locations import earlier
+    a = Target('a', 700, 300, 100, suffix=False, neighbor='b', remaining=200)
+    b = Target('b', 500, 260, 100, suffix=False, remaining=100)
+    first = Block(3, 400, 500, 700, 300, 5000, 280)
+    second = Block(3, 400, 1000, 500, 260, 5000, 245)
+    prose = Block(3, 330, 820, 860, 110, 9000, 100)
+    blocks = [first, prose, second, replace(prose, y=1320)]
+    assert earlier([b, a], blocks, {}) == {'a': (first.region(),), 'b': (second.region(),)}
+    assert not earlier([a], blocks, {})
+    assert not earlier([b, replace(a, following=200)], blocks, {})
+    assert not earlier([b, replace(a, remaining=500)], blocks, {})
+    assert not earlier([b, a], [replace(first, continued=True), *blocks[1:]], {})
+    assert not earlier([b, a, replace(a, token='duplicate')], blocks, {})
+    assert not earlier([b, a], blocks, {'b': (first.region(),)})
+    anchor = Target('tail', 400, 300, 100)
+    assert not earlier([anchor, b, a], blocks, {'tail': (first.region(),)})
