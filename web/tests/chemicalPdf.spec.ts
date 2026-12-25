@@ -59,7 +59,9 @@ for (const edition of [
   })
 }
 
-test('automatic suggestion is distinct from a reviewed crop and opens its page', async ({ page }) => {
+test('automatic suggestion is distinct from a reviewed crop and opens its page', async ({
+  page,
+}) => {
   await page.route('**/chemistry/*', (route) =>
     route.request().method() === 'POST' ? route.fulfill({ status: 403 }) : route.continue(),
   )
@@ -72,3 +74,33 @@ test('automatic suggestion is distinct from a reviewed crop and opens its page',
   await button.press('Enter')
   await expect(page.getByLabel('Page number', { exact: true })).toHaveValue('30')
 })
+
+for (const [edition, claimPage, correctionPage] of [
+  ['US11905292B2', 81, 82],
+  ['US12364699B2', 45, 46],
+] as const) {
+  test(
+    edition + ' keeps the issued crop and correction independently accessible',
+    async ({ page }) => {
+      test.skip(
+        !process.env.CHEMICAL_CERTIFICATES,
+        'Requires offline saved grants with corrections',
+      )
+      await page.route('**/chemistry/*', (route) =>
+        route.request().method() === 'POST' ? route.fulfill({ status: 403 }) : route.continue(),
+      )
+      await page.goto('/#' + edition + '?view=text')
+      const item = page.locator('#claims-body .structure').last()
+      await item.scrollIntoViewIfNeeded()
+      const correction = item.getByRole('button', { name: /Certificate of Correction/ })
+      await expect(correction).toBeVisible()
+      await expect(correction).toHaveAttribute('title', new RegExp('PDF page ' + correctionPage))
+      await item.getByRole('button', { name: /Possible match/ }).press('Enter')
+      const number = page.getByLabel('Page number', { exact: true })
+      await expect(number).toHaveValue(String(claimPage))
+      await correction.press('Enter')
+      await expect(number).toHaveValue(String(correctionPage))
+      await expect(item.getByAltText('Possible structure · verify in PDF')).toBeVisible()
+    },
+  )
+}

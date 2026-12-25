@@ -464,9 +464,12 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         headers = {'Cache-Control': 'no-store'}
         if asset.target and not asset.page:
             wanted = [item.target for item in reversed(entries.values()) if item.target]
-            candidate = images.excerpts.candidates(cache, record, wanted).get(token)
+            locations, correction = images.excerpts.candidates(cache, record, wanted)
+            candidate = locations.get(token)
             if candidate:
                 headers['X-Chemistry-Candidate-Page'] = str(candidate[0])
+                if correction:
+                    headers['X-Chemistry-Correction-Page'] = str(correction)
         png = images.excerpts.load(cache, record, token, candidate)
         if not png:
             raise HTTPException(404, 'PDF excerpt unavailable')

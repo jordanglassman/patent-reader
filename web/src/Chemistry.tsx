@@ -21,6 +21,7 @@ type Entry = {
 }
 type Result = {
   candidate?: boolean
+  correction?: number
   fromPdf?: boolean
   entry?: Entry
   src?: string
@@ -119,6 +120,9 @@ class Queue {
                 if (entry.locate && Number.isSafeInteger(page) && page > 0) {
                   result.entry = { ...entry, page }
                   result.candidate = true
+                  const correction = Number(response.headers.get('X-Chemistry-Correction-Page'))
+                  if (Number.isSafeInteger(correction) && correction > page)
+                    result.correction = correction
                 }
                 if (result.candidate || entry.excerpt) {
                   result.src = URL.createObjectURL(blob)
@@ -188,6 +192,7 @@ export function ChemicalImage({ path, symbol }: { path: string; symbol: boolean 
   }, [path, queue])
   const label = symbol ? 'Chemical symbol' : 'Chemical structure'
   const page = state.entry?.page
+  const correction = state.correction
   const end = state.entry?.excerptEnd
   const pages = end && page && end > page ? page + '–' + end : page
   const message = state.pending
@@ -247,6 +252,18 @@ export function ChemicalImage({ path, symbol }: { path: string; symbol: boolean 
         </button>
       ) : (
         content
+      )}
+      {correction && ctx && (
+        <button
+          type="button"
+          className="chemicalSource"
+          data-label={'As issued · Check correction on p. ' + correction}
+          title={
+            'Open the Certificate of Correction on PDF page ' + correction + ' to check for changes'
+          }
+          aria-label={'As issued · Open Certificate of Correction on PDF page ' + correction}
+          onClick={() => ctx.open(correction)}
+        />
       )}
     </span>
   )

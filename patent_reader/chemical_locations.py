@@ -12,6 +12,8 @@ from lxml import etree, html
 import numpy as np
 from PIL import Image
 
+from .grant_notices import heading
+
 
 @dataclass(frozen=True)
 class Target:
@@ -133,27 +135,63 @@ def terminal(mask: np.ndarray) -> bool:
     return False
 
 
-def detect(data: bytes, wanted: list[Target], grant: bool) -> dict[str, tuple[int, int, int, int, int]]:
+Region = tuple[int, int, int, int, int]
+
+
+def correction(image: Image.Image, edition: str) -> bool:
+    """Read only the notice header, in memory, on a plausible grant attachment."""
+    if not re.fullmatch(r'US[0-9]+B[12]', edition):
+        return False
+    # Both centered heading lines must span the gutter. Avoid reading body columns.
+    ink = ~np.asarray(image)[:, 1240:1290]
+    if not ink[180:240].any() or not ink[250:320].any():
+        return False
+    band = io.BytesIO()
+    image.crop((0, 0, image.width, 584)).save(band, 'PPM')
+    text = subprocess.check_output(
+        ['tesseract', 'stdin', 'stdout', '--psm', '6'], input=band.getvalue(),
+        timeout=6, stderr=subprocess.DEVNULL).decode('utf-8', errors='replace')
+    return heading(text, edition) == 'correction'
+
+
+def scan(data: bytes, wanted: list[Target], grant: bool,
+         edition: str = '') -> tuple[dict[str, Region], int | None]:
+    """Return suggested regions and the first trailing certificate page, if any."""
     if not wanted or len(data) > 64 * 1024 * 1024:
-        return {}
+        return {}, None
     info = subprocess.run(['pdfinfo', '-'], input=data, capture_output=True,
                           check=True, timeout=6).stdout
     count = re.search(rb'(?m)^Pages:\s+(\d+)\s*$', info)
     if not count or not 2 <= (last := int(count[1])) <= 5000:
-        return {}
+        return {}, None
     found: list[Block] = []
-    for page in range(last, max(1, last-4), -1):
+    certificate = None
+    claim_end = None
+    for page in range(last, max(1, last-8), -1):
         raw = subprocess.run(['pdftoppm', '-mono', '-singlefile', '-scale-to', '3300',
                               '-f', str(page), '-l', str(page), '-'],
                              input=data, capture_output=True, check=True, timeout=6).stdout
         with Image.open(io.BytesIO(raw), formats=['PPM']) as image:
-            if image.size != (2560, 3300) or image.mode != '1':
-                return {}
+            if image.size not in ((2550, 3300), (2560, 3300)) or image.mode != '1':
+                return {}, None
             mask = ~np.asarray(image)
-            if page == last and not terminal(mask):
-                return {}
+            if claim_end is None:
+                if image.width != 2560 or not terminal(mask):
+                    if not grant or last-page >= 4 or not correction(image, edition):
+                        return {}, None
+                    certificate = page
+                    continue
+                claim_end = page
+            if image.width != 2560:
+                return {}, None
             found = blocks(mask, page, grant) + found
         hits = locate(wanted, found)
-        if len(hits) == len(wanted) or (found and hits and min(x[0] for x in hits.values()) > page):
-            return hits
-    return locate(wanted, found)
+        if (len(hits) == len(wanted) or claim_end-page == 3
+                or (hits and min(x[0] for x in hits.values()) > page)):
+            return hits, certificate
+    return (locate(wanted, found), certificate) if claim_end is not None else ({}, None)
+
+
+def detect(data: bytes, wanted: list[Target], grant: bool, edition: str = '') -> dict[str, Region]:
+    """The original offline interface cannot skip pages without an edition."""
+    return scan(data, wanted, grant, edition)[0]

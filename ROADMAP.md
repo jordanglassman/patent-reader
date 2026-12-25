@@ -235,3 +235,4 @@ The current fallback uses evidence about the file, with no publication date cuto
 - [x] Verify nine reviewed claim image fallbacks across three denied applications and preserve saved images on six controls. Replay test_chemical_pdf.py with CHEMICAL_PDF_CACHE pointing to a disposable nine-document cache copy. Run chemicalPdf.spec.ts with CHEMICAL_PDF_REPLAY=1 against that offline server.
 - [x] Suggest isolated claim structures on supported portrait scans. Replay nine saved editions with reviewed tables disabled and check the proposed pages, failure states, provider priority and PDF navigation.
 - [ ] Broaden independent validation before extending suggestions to split structures, descriptions or nonstandard page layouts.
+- [x] Locate isolated structures before verified Certificates of Correction. Replay the saved 24 editions with CHEMICAL_HOLDOUT, require identical existing crops and verify both new certificate links by keyboard.

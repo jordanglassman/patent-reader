@@ -8,7 +8,7 @@ from weakref import WeakKeyDictionary
 from PIL import Image
 
 from .cache import Cache, digest
-from .chemical_locations import Target, detect
+from .chemical_locations import Region, Target, scan
 from .pdf_pages import render_page
 
 # Coordinates in a 420-unit-wide page, in printed reading order.
@@ -76,20 +76,20 @@ class Excerpts:
         self.saved: WeakKeyDictionary = WeakKeyDictionary()
         self.locations: WeakKeyDictionary = WeakKeyDictionary()
 
-    def candidates(self, cache: Cache, record: dict, wanted: list[Target]) -> dict:
+    def candidates(self, cache: Cache, record: dict, wanted: list[Target]) -> tuple[dict[str, Region], int | None]:
         pair = (record['html']['sha256'], (record.get('pdf') or {}).get('sha256'))
         if not pair[1] or not wanted:
-            return {}
+            return {}, None
         with self.lock:
             maps = self.locations.setdefault(cache, OrderedDict())
             if pair not in maps:
                 data = cache.read(pair[1])
                 if not data or digest(data) != pair[1]:
-                    return {}
+                    return {}, None
                 try:
-                    maps[pair] = detect(data, wanted, 'B' in record['edition'])
+                    maps[pair] = scan(data, wanted, 'B' in record['edition'], record['edition'])
                 except (OSError, ValueError, subprocess.SubprocessError):
-                    maps[pair] = {}
+                    maps[pair] = ({}, None)
                 if len(maps) > 16:
                     maps.popitem(last=False)
             return maps[pair]

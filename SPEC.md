@@ -142,6 +142,8 @@ For supported US Google HTML, load visible structures, table images inside chemi
 
 When the primary image is missing, prefer independently reviewed excerpts for that exact HTML and PDF pair. For isolated claim structures, allow a distinctly labeled possible match with keyboard navigation to the suggested page. Keep the warning and clipboard omissions. Never infer a match from dimensions alone. Preserve fragment order and open the first printed fragment on activation. Keep the omission marker on extraction failure.
 
+For automatic claim suggestions followed by verified Certificates of Correction, distinguish the issued formula from the correction. Link the first certificate separately and retain all notices. Unknown attachments must not be skipped.
+
 ### Separate drawing sheets
 
 Confirm absence for verified US scans only when the source and every physical page support it. Preserve genuine sheets, retain uncertainty when evidence conflicts, and keep inline images, transcription warnings and citation coverage independent of this decision.

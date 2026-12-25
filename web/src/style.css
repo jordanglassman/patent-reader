@@ -1106,3 +1106,12 @@ header.privateHeader {
   font-weight: 600;
 }
 .chemicalSource::after { content: attr(data-label); display: block; color: currentColor; font: 12px/1.5 sans-serif; }
+.chemical button.chemicalSource {
+  display: block;
+  margin: 0.25rem auto;
+  padding: 0.25rem 0.5rem;
+  color: var(--warning-ink, #714811);
+  background: var(--warning-bg, #fff5d8);
+  text-decoration: underline;
+  border-radius: 0.25rem;
+}
