@@ -13,6 +13,7 @@ export function usePdfViewport(
   marks: Mark[],
   index: Index | undefined,
   chooseColumn: (column: Index['columns'][number]) => void,
+  noticeRequest?: { page: number },
 ) {
   const pair = useLinkedPanes()
   const positioned = useRef({ top: 0, left: 0 })
@@ -155,6 +156,13 @@ export function usePdfViewport(
       anchor.current.y = (mark.top + mark.height / 2 - rect.top) / rect.height
     restore()
   }, [marks, count])
+  useLayoutEffect(() => {
+    if (!noticeRequest || !count) return
+    const { page } = noticeRequest
+    if (page < 1 || page > count) return
+    anchor.current = centered(page)
+    setView({ zoom: 100, width: false, column: false })
+  }, [noticeRequest, count])
   useLayoutEffect(() => {
     const el = root.current!
     function wheel(event: WheelEvent) {

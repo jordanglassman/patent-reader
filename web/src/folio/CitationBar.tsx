@@ -31,9 +31,11 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
   const [status, setStatus] = useState('Checking printed lines…')
   const coverage = useMemo(() => {
     if (!index) return
-    const { lines, unknownPages } = index.map
+    const { lines, notices } = index.map
+    const unknownPages = index.map.unknownPages?.filter(page => !notices?.some(n => n.page === page)) ?? []
     const gaps = findGaps(index)
     return {
+      unknownPages,
       approximate: lines.filter((l) => l.status === 'approximate' && !l.between).length,
       count: lines.filter((l) => l.status === 'mapped').length,
       gaps,
@@ -329,7 +331,7 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
           'Waiting for verification…'
         ) : coverage ? (
           <>
-            {!!index?.map.unknownPages?.length && (
+            {!!coverage.unknownPages.length && (
               <span role="status">Some PDF pages lack verified column numbers.</span>
             )}
             <HelpButton id="coverageHelp" label="Explain citation coverage" />
@@ -377,15 +379,18 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
               '0 gaps'
             )}
           </p>
-          {index?.map.unknownPages?.length ? (
+          {coverage.unknownPages.length ? (
             <p>
               Unverified column headers on PDF{' '}
-              {index.map.unknownPages.length === 1 ? 'page' : 'pages'}{' '}
-              {index.map.unknownPages.join(', ')}.
+              {coverage.unknownPages.length === 1 ? 'page' : 'pages'}{' '}
+              {coverage.unknownPages.join(', ')}.
             </p>
           ) : coverage.partial && !coverage.gaps.length ? (
             <p>Some printed line numbers could not be verified.</p>
           ) : null}
+          {!!index?.map.notices?.length && (
+            <p>Notice pages have no verified column numbers. Check the original PDF for their contents.</p>
+          )}
           <MarginLegend hasGaps={coverage.gaps.length > 0} />
           <p>Even high-confidence matches can be wrong. Verify citations against the PDF.</p>
           {coverage.gaps.length > 0 && (

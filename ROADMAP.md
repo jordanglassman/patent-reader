@@ -227,4 +227,5 @@ The current fallback uses evidence about the file, with no publication date cuto
 ## Offline validation
 
 - [x] Replay frozen US editions, compare saved revisions, group warnings and verify browser rendering. [Phase B](DOCUMENT_VALIDATION.md) covers 66 editions.
-- [ ] Investigate the paired chemistry warnings and distinguish unnumbered trailing notices from missing column mappings.
+- [x] Identify appended correction certificates and disclaimers. Open each original PDF page and preserve unresolved citation warnings.
+- [ ] Investigate the paired chemistry warnings and the two remaining unverified body pages.

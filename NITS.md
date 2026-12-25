@@ -130,3 +130,4 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 - **US20260363976A1 flagged its sole drawing for review.** Paragraph [0013] introduces the figure and [0014] identifies Fig. 1. [Offline replay](test_unnumbered.py) verifies PDF page 2 without assigning a printed sheet number or changing the source inputs.
 
 - **A repeatable warning can survive a cache rebuild.** [Offline validation](DOCUMENT_VALIDATION.md) reports review findings independently of revision equality and groups repeated problems by diagnostic.
+- **Unnumbered notices looked like missing patent columns.** Named buttons now open the original correction certificate or disclaimer. Unresolved body pages still warn separately.

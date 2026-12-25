@@ -156,10 +156,41 @@ async function check(browser, edition, record) {
       })
       result.fallback = (await page.locator('.folio .coverage').innerText()) || 'mapped'
     }
-    if (record.citations?.unknown_pages) {
+    const notices = record.map_sha256 ? (read(join(folder, 'map.json')).notices ?? []) : []
+    const buttons = page.locator('.grantNotices button')
+    assert.equal(await buttons.count(), notices.length)
+    if (record.citations?.unknown_pages > notices.length) {
       await page
         .getByText('Some PDF pages lack verified column numbers.', { exact: true })
         .waitFor()
+    }
+    if (notices.length) {
+      result.stage = 'notice'
+      result.notices = []
+      for (const [i, notice] of notices.entries()) {
+        const label = notice.kind === 'correction' ? 'Certificate of Correction' : 'Disclaimer'
+        const button = buttons.nth(i)
+        assert((await button.innerText()).includes(label))
+        assert((await button.getAttribute('title')).includes('PDF page ' + notice.page))
+        await page.getByRole('button', { name: 'PDF', exact: true }).click()
+        await button.press('Enter')
+        const counter = page.getByLabel('Page number', { exact: true })
+        await page.waitForFunction(
+          (n) => document.querySelector('.pdfViewer input')?.value === String(n),
+          notice.page,
+        )
+        assert.equal(Number(await counter.inputValue()), notice.page)
+        await page.waitForFunction((n) => {
+          const c = document.querySelector('.pages figure:nth-child(' + n + ') canvas')
+          if (!c || c.width < 500) return false
+          const r = c.getBoundingClientRect()
+          if (r.top < 0 || r.bottom > innerHeight) return false
+          const data = c.getContext('2d').getImageData(0, 0, c.width, Math.floor(c.height / 4)).data
+          return data.some((v, i) => i % 4 === 0 && v < 110 && data[i + 3] === 255)
+        }, notice.page)
+        result.notices.push(notice)
+        await page.screenshot({ path: join(run, edition + '-notice.png') })
+      }
     }
     if (excerpts[edition]) {
       result.stage = 'reviewed_excerpt'

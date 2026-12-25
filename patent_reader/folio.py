@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 from threading import Lock
 
 from .resources import jobs
+from . import grant_notices
 from .cache import Cache, saved_analysis, digest
 from .folio_fonts import FONT, italic_for
 
@@ -42,6 +43,7 @@ def processor() -> str:
                   + (italic.read_bytes() if italic.is_file() else b'') + Path(__file__).with_name('folio_scan.py').read_bytes()
                   + Path(__file__).with_name('folio_verify.py').read_bytes()
                   + Path(__file__).with_name('folio_headers.py').read_bytes()
+                  + Path(grant_notices.__file__).read_bytes()
                   + HEADER_FONT.read_bytes() + FONT.read_bytes() + str(versions).encode())
 
 
@@ -77,6 +79,10 @@ def scan_map(cache: Cache, record: dict) -> bytes | None:
             path.write_bytes(pdf)
             sheets, unknown = discover(path)
             result = align(sheets, text, FONT, structure(tree, text), edition=edition) if sheets and text.strip() else None
+            if result and result['ranges'] and unknown:
+                notices = grant_notices.detect(path, edition, pdf_key, max(s.page for s in sheets), unknown)
+                if notices:
+                    result['notices'] = notices
         data = b''
         if result and result['ranges']:
             result.update(id=edition, pdfSha256=pdf_key, textSha256=digest(text.encode()),

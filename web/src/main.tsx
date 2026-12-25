@@ -7,6 +7,7 @@ import { ForgetBrowser } from './ForgetBrowser'
 import { privateMode, beginPrivate, endPrivate } from './private'
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { ColumnProvider } from './folio/ColumnLink'
+import { GrantNotices } from './folio/GrantNotices'
 import { Citations } from './folio/CitationBar'
 import type { Index, Mark } from './folio/reader'
 import { Fragment, memo, useCallback, useLayoutEffect, useMemo, useEffect, useRef, useState } from 'react'
@@ -87,6 +88,7 @@ function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; 
   // The visible flex weights 42:28 give a 60:40 split with PDF hidden.
   const [widths, setWidths] = useState([42, 28, 30])
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>()
+  const [noticeRequest, setNoticeRequest] = useState<{ page: number }>()
   const [index, setIndex] = useState<Index>()
   const [guide, setGuide] = useState(true)
   const [marks, setMarks] = useState<Mark[]>([])
@@ -143,6 +145,10 @@ function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; 
           })}
         </div>
       </div>
+      <GrantNotices notices={index?.map.notices} open={page => {
+        setVisible(v => (v ?? defaults).includes(2) ? v ?? defaults : [...(v ?? defaults), 2])
+        setNoticeRequest({ page })
+      }} />
       {link?.invalidCitation && <span className="previewLabel" role="alert">Invalid citation link. Check the column and line range.</span>}
       {link?.requested && !supportsCitations && <span className="previewLabel" role="alert">Printed citations are unavailable for this edition.</span>}
       {(supportsCitations || (early && /^US\d+(?:A|B[12])$/.test(edition))) && (
@@ -190,7 +196,7 @@ function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; 
                 ) : i === 1 ? (
                   doc && <Drawings doc={doc} figures={figures} request={request} />
                 ) : (
-                  <DocumentPages index={index} doc={doc} offer={early?.verifiedPdf} marks={marks} onReady={setPdf} />
+                  <DocumentPages noticeRequest={noticeRequest} index={index} doc={doc} offer={early?.verifiedPdf} marks={marks} onReady={setPdf} />
                 )}
               </div>
               {shown && visible.at(-1) !== i && (

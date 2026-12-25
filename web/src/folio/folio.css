@@ -274,3 +274,34 @@
   text-decoration: underline dotted;
   text-underline-offset: 3px;
 }
+
+.grantNotices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 5px 20px;
+  background: var(--warning-bg, #fff6db);
+  color: var(--warning-ink, #714811);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  flex: none;
+}
+.grantNotices button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: inherit;
+  padding: 5px 7px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  font: inherit;
+}
+.grantNotices button span {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+@media (max-width: 700px) {
+  .grantNotices { padding-inline: 6px }
+  .grantNotices > span { display: none }
+}

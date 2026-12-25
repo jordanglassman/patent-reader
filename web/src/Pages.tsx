@@ -120,6 +120,7 @@ function PdfPage({ pdf, page, doc }: { pdf: PDFDocumentProxy; page: number; doc?
 }
 
 export function Pages({
+  noticeRequest,
   doc,
   offer,
   marks,
@@ -127,6 +128,7 @@ export function Pages({
   onReady,
 }: {
   doc?: Manifest
+  noticeRequest?: { page: number }
   offer?: VerifiedPdf
   index?: Index
   marks: Mark[]
@@ -139,7 +141,7 @@ export function Pages({
   const column = focus?.prior === marks ? focus.column : undefined
   const displayed = column?.marks ?? marks
   const { root, current, go, step, fit, fitColumn, view, zoomBy, scroll, linked, turns, rotatePage, paperEvents } =
-    usePdfViewport(count, displayed, index, target => navigate(target))
+    usePdfViewport(count, displayed, index, target => navigate(target), noticeRequest)
   const active = displayed.find(m => m.page === current)?.column
   const target = index?.columns.find(c => c.col === active)
     ?? index?.columns.find(c => c.page >= current) ?? index?.columns.at(-1)

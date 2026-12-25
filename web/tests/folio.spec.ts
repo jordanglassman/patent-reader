@@ -697,3 +697,39 @@ test('linked scrolling follows mapped lines in either direction without wheel zo
   await expect(text).toHaveValue('3')
   await expect(pdf).toHaveValue('2')
 })
+
+test('a reviewed notice opens the original page at full fit and survives repeated use', async ({ page }) => {
+  await page.goto('/#US12500000B2')
+  const library = page.getByLabel('Cache', { exact: true })
+  await expect(library).toBeVisible()
+  test.skip(!(await library.locator('option').filter({hasText:'US7417077B2'}).count()), 'Requires saved grant')
+  await library.selectOption('US7417077B2')
+  const notice = page.getByRole('button',{name:/Certificate of Correction.*PDF page 14/})
+  await expect(notice).toHaveAttribute('title',/PDF page 14/)
+  await expect(page.locator('.coverage')).not.toContainText('lack verified')
+  await notice.press('Enter')
+  const counter = page.getByLabel('Page number',{exact:true})
+  await expect(counter).toHaveValue('14')
+  await page.getByLabel('Printed column in PDF',{exact:true}).selectOption('4')
+  await page.getByRole('button',{name:'Fit column',exact:true}).click()
+  await notice.click()
+  await expect(counter).toHaveValue('14')
+  await expect(page.getByRole('button',{name:'Fit column',exact:true})).toHaveAttribute('aria-pressed','false')
+  await expect(page.locator('.pages .paper[data-page="14"]')).toBeInViewport({ratio:.97})
+  await library.selectOption('US12500000B2')
+  await expect(page.locator('.bar strong')).toHaveAttribute('title','US12500000B2')
+  await expect(page.locator('.grantNotices')).toHaveCount(0)
+})
+
+test('synthetic out-of-bounds notice leaves the unknown-header warning intact', async ({page}) => {
+  await page.route('**/folio',async route=>{
+    const response=await route.fetch()
+    const data=await response.json()
+    data.unknownPages=[999]
+    data.notices=[{kind:'correction',page:999,evidence:'header'}]
+    await route.fulfill({response,json:data})
+  })
+  await page.goto('/#US12500000B2')
+  await expect(page.locator('.coverage')).toContainText('Some PDF pages lack verified column numbers.')
+  await expect(page.locator('.grantNotices')).toHaveCount(0)
+})

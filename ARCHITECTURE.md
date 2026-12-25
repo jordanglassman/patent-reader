@@ -346,3 +346,7 @@ Hosted limits return HTTP 429 with Retry-After. A hosted denial during WO PDF re
 ## Offline validation
 
 [Document validation](DOCUMENT_VALIDATION.md) freezes verified objects into a private run directory. Separate workers use a saved-input adapter and independent caches. The browser checks intercept requests locally. This design spends extra disk space to isolate failures and prevent validation from changing reader data or sending mail.
+
+### Grant notices in the scan map
+
+The optional notices field records physical page, type and evidence. Folio checks at most the last four unverified pages after the final mapped column. Only the heading band is examined for a notice, matching patent number and supporting cues. A manually reviewed exception requires the edition, exact PDF digest and page. Detector changes invalidate derived maps. Missing tools or ambiguous evidence leave the original warning in place. Keeping notice pages in unknownPages protects citation boundaries. The reader distinguishes them from unresolved pages without assigning line numbers.

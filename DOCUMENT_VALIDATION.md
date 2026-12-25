@@ -33,3 +33,15 @@ Four documents had existing artifact warnings. US11597701B2 and US20260382726A1 
 Five documents had additional citation checks requiring review, overlapping the preceding group once. US2000000A and US5044980A lacked verified scan maps and Chrome confirmed the fallback could not verify the lines either. Visual inspection of the three unnumbered final pages found Certificates of Correction on US5509853A page 9 and US7417077B2 page 14, and a Disclaimer on US9501456B2 page 10. Preserve those pages and their warnings. The pipeline did not classify the notices automatically.
 
 The 66 browser opens passed. The original 695 drawing references were compared, with first images decoded on 62 editions. Screenshots are available in the private run folder. For the original baseline use `PHASE_B_RUN=runs/phase-b python -m pytest -q test_validate_documents.py`. Synthetic tests can run without the private panel. The next investigation should compare the paired chemistry cases with their original printed pages and structured inputs.
+
+## Appended notices
+
+Run the same offline replay and browser checks, then set PHASE_B_RUN to the replay directory when running test_grant_notices.py. Check the report against the saved PDF pages.
+
+| Edition | PDF page | Notice | Evidence |
+|---|---:|---|---|
+| US5509853A | 9 | Certificate of Correction | Visually verified for this scan only, degraded patent number |
+| US7417077B2 | 14 | Certificate of Correction | Heading and patent number |
+| US9501456B2 | 10 | Disclaimer | Heading, patent number and filing cue |
+
+The 66-edition run retained all 29 original citation mappings and the eight review flags. US2000000A and US5044980A still have unresolved body pages. Additional page formats, missing scan maps and notices outside the trailing candidate set remain untested.

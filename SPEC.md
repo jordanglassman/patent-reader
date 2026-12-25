@@ -131,3 +131,7 @@ R1–R4 also cover EP and WO in the combined reader. One number field, library, 
 ## Offline validation acceptance
 
 Rebuild saved US HTML and PDF pairs in isolation. Preserve input hashes, separate review findings from failures, and support resume and individual retry. Require rendered output and reviewed citation checks independent of cache equality. See [offline validation](DOCUMENT_VALIDATION.md).
+
+### Appended US grant notices
+
+Show each identified Certificate of Correction or Disclaimer with its physical PDF page. A keyboard-accessible button opens that page in full-page view even if the PDF pane was hidden. Preserve the issued text and printed coordinates. Leave uncertain pages flagged. Absence of a notice in the reader makes no claim about the patent's legal status.

@@ -20,6 +20,7 @@ def report(run: Path) -> int:
     require(len(browser['results']) == len(queue) and ui.keys() == queue.keys(), 'unfinished_browser')
     groups = defaultdict(list)
     counts = Counter()
+    notices = []
     rows = []
     for e,rev in queue.items():
         row, check = results[e], ui[e]
@@ -36,7 +37,11 @@ def report(run: Path) -> int:
         if row.get('citations',{}).get('unknown_pages'):
             raw = (run/'render'/e/'map.json').read_bytes()
             require(digest(raw)==row['map_sha256'], 'wrong_map')
-            pages = json.loads(raw)['unknownPages']
+            mapping = json.loads(raw)
+            pages = mapping['unknownPages']
+            for item in mapping.get('notices', []):
+                label = {'correction': 'Certificate of Correction', 'disclaimer': 'Disclaimer'}[item['kind']]
+                notices.append(f"- {e} · PDF page {item['page']} · {label} ({item['evidence']})")
         rows.append([e,state,check['status'],row.get('pages'),row.get('sheets'),
                      row.get('citations',{}).get('ranges'),','.join(map(str,pages)),
                      row.get('prepare_ms'),row.get('map_ms'),row.get('warm_ms'),
@@ -52,6 +57,9 @@ def report(run: Path) -> int:
              '## Diagnostic groups','']
     for issue,editions in sorted(groups.items(),key=lambda x:(-len(x[1]),x[0])):
         lines.append(f"- **{issue}** ({len(editions)}) — "+', '.join(editions))
+    if notices:
+        lines.extend(['', '## Appended notices', '',
+                      'These pages remain outside printed citation coverage.', '', *notices])
     lines.extend(['','## Timings','', 'Local worker times in milliseconds, excluding acquisition and browser rendering.',
                   '', '| Step | Editions | Median | Maximum |','|---|---:|---:|---:|'])
     for k in ('prepare_ms','map_ms','warm_ms','elapsed_ms'):

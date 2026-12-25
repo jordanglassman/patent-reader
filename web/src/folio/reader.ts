@@ -119,6 +119,17 @@ export async function loadIndex(
         throw Error('Invalid printed column headers.')
       pairs.set(page, left)
     }
+    // An optional notice may explain an unknown page, never replace a
+    // mapped column or weaken the underlying citation checks.
+    const last = Math.max(...pairs.keys())
+    const notices = map.notices
+    if (notices !== undefined && (!Array.isArray(notices) || notices.length > 4 ||
+      notices.some((n,i) => !n || !Number.isSafeInteger(n.page) || n.page <= last ||
+        n.page > pdf.numPages || !map.unknownPages?.includes(n.page) ||
+        (i > 0 && n.page <= notices[i-1].page) ||
+        !['correction','disclaimer'].includes(n.kind) || !['header','reviewed'].includes(n.evidence)))) {
+      delete map.notices
+    }
     for (const line of map.lines) {
       const left = pairs.get(line.page)
       if (left === undefined || (line.col !== left && line.col !== left + 1))

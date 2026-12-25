@@ -9,7 +9,13 @@ export type Line = Coordinate & {
   w: number
   h: number
 }
+export type GrantNotice = {
+  page: number
+  kind: 'correction' | 'disclaimer'
+  evidence: 'header' | 'reviewed'
+}
 export type LineMap = {
+  notices?: GrantNotice[]
   ranges: (Coordinate & { page: number; start: number; end: number })[]
   lines: Line[]
   headers?: { page: number; left: number; right: number }[]
