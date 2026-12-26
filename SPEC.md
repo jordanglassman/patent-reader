@@ -148,7 +148,9 @@ An automatic suggestion may combine two parts of one claim image across consecut
 
 For narrow images beyond the continuous run at the end of the claims, require a unique adjacent pair in one source section, distinct geometry, compatible prose spacing and consistent printed order. Do not pair across unsupported images or section boundaries. Preserve reviewed excerpts and leave ambiguous occurrences unresolved.
 
-For isolated full-width US application claim diagrams, retain the complete span across the gutter and any supported detached formula label. Require unique source and printed geometry, consistent remaining prose and compatible reading order. Keep grouped structures and ambiguous crops unresolved.
+For isolated full-width US application claim diagrams, retain the complete span across the gutter and any supported detached formula label. Require unique source and printed geometry, consistent remaining prose and compatible reading order. Keep grouped full-width structures and ambiguous crops unresolved.
+
+For adjacent grouped images at the end of US grant claims, suggest both locations only when the page break, printed grouping, distinct image widths and trailing text agree. Retain the printed continuation and conjunction. Preserve the two source positions and separate PDF links. Never infer individual molecule boundaries or insert missing text.
 
 ### Separate drawing sheets
 

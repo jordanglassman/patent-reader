@@ -238,3 +238,61 @@ def test_synthetic_short_lead_requires_grant_break_geometry_and_prose():
     assert not match(t=replace(target, height=800))
     assert not match(t=replace(target, following=220))
     assert not locate([target], [first, prose, second, prose])
+
+
+def test_synthetic_group_source_requires_adjacent_images_in_one_grant_claim():
+    def parse(between='', parent='claim', grant=True):
+        root = html.fromstring(f'''<section itemprop="claims"><div class="{parent}">Choose one
+            <div><chemistry><img id="a" inline="no" img-content="chem"></chemistry>
+            {between}<chemistry><img id="b" inline="no" img-content="chem"></chemistry></div>
+            final synthetic prose only</div></section>''')
+        result = targets(root, {'a': (865, 1500), 'b': (880, 1100)}, grant=grant)
+        return {t.token: t.group_slot for t in result if t.group_slot}
+    assert parse() == {'a': 1, 'b': 2}
+    assert not parse('intervening text')
+    assert not parse('<img id="unknown">')
+    assert not parse(parent='paragraph')
+    assert not parse(grant=False)
+
+
+def test_synthetic_group_requires_both_distinct_assignments_and_continuation():
+    from dataclasses import replace
+    from patent_reader.chemical_locations import grouped_locations
+    a = Target('a', 865, 1500, 0, group_slot=1)
+    b = Target('b', 880, 1100, 50, group_slot=2)
+    stack = Block(6, 1315, 1850, 865, 1200, 26000, 1170, group_rows=3)
+    middle = Block(7, 340, 360, 850, 440, 9700, 410, continued=True, group_rows=1)
+    end = Block(7, 335, 845, 880, 365, 8600, 365, group_rows=1)
+    tail = Block(7, 370, 1280, 690, 80, 4600, 52)
+
+    def match(first=stack, cue=middle, last=end, prose=tail, pair=(b, a)):
+        return grouped_locations(list(pair), [first, cue, last, prose])
+
+    _, x, _, right, bottom = end.region()
+    assert match() == {'a': (stack.region(),), 'b': ((7, x, middle.region()[2], right, bottom),)}
+    assert not match(pair=(b,))
+    assert not match(pair=(b, replace(a, width=880)))
+    assert not match(first=replace(stack, group_rows=1))
+    assert not match(first=replace(stack, page=5))
+    assert not match(cue=replace(middle, continued=False))
+    assert not match(cue=replace(middle, group_rows=0))
+    assert not match(last=replace(end, x=1400))
+    assert not match(prose=replace(tail, ink=1200))
+    assert not match(pair=(replace(b, height=1800), a))
+
+
+def test_synthetic_group_rows_require_a_centered_separator():
+    from patent_reader.chemical_locations import group_rows
+    mask = np.zeros((440, 930), dtype=bool)
+    mask[:27, 390:540] = True
+    for y in range(35, 400):
+        start = 30 + (y-35)*2
+        mask[y, start:start+20] = True
+    # Widen the synthetic strokes to cover a full diagram footprint.
+    mask[155:158, 30:890] = True
+    assert group_rows(mask, True) == 0
+    mask[420:440, 450:490] = True
+    assert group_rows(mask, True) == 1
+    mask[420:440, 450:490] = False
+    mask[420:440, 300:340] = True
+    assert group_rows(mask, True) == 0

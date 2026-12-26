@@ -214,3 +214,25 @@ test('multipage certificate links both issued claim diagrams to its first page',
     await expect(number).toHaveValue('114')
   }
 })
+
+test('US11459333B2 retains both grouped claim images in order after a denial', async ({ page }) => {
+  test.skip(!process.env.CHEMICAL_GROUPS, 'Requires the saved grouped grant')
+  await page.route('**/chemistry/*', (route) =>
+    route.request().method() === 'POST' ? route.fulfill({ status: 403 }) : route.continue(),
+  )
+  await page.goto('/#US11459333B2?view=text')
+  const items = page.locator('#claims-body .structure')
+  for (const [i, physical] of [31, 32].entries()) {
+    const item = items.nth(i - 2)
+    await item.scrollIntoViewIfNeeded()
+    const image = item.getByAltText('Possible structure · verify in PDF')
+    await expect(image).toBeVisible()
+    await expect
+      .poll(() => image.evaluate((el: HTMLImageElement) => el.naturalHeight))
+      .toBeGreaterThan(550)
+    const link = item.getByRole('button', { name: /Possible match/ })
+    await expect(link).toHaveAttribute('title', new RegExp('PDF page ' + physical + '$'))
+    await link.press('Enter')
+    await expect(page.getByLabel('Page number', { exact: true })).toHaveValue(String(physical))
+  }
+})

@@ -77,7 +77,8 @@ def catalog(source: bytes, edition: str, pdf: str) -> dict[str, Asset]:
         parts = regions.get(token)
         page = parts[0][0] if parts else pages.get(token)
         result[token] = Asset(node.getroottree().getpath(node), url, w, h, page, parts[-1][0] if parts else None)
-    for target in targets(root, {k: (v.width, v.height) for k, v in result.items()}):
+    sizes = {k: (v.width, v.height) for k, v in result.items()}
+    for target in targets(root, sizes, grant=match[2].startswith('B')):
         if target.width > 910 and not match[2].startswith('A'):
             continue
         result[target.token] = replace(result[target.token], target=target)

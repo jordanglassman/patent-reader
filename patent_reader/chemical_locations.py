@@ -25,6 +25,7 @@ class Target:
     suffix: bool = True
     neighbor: str | None = None
     remaining: int = 0
+    group_slot: int = 0
 
 
 @dataclass(frozen=True)
@@ -38,6 +39,7 @@ class Block:
     occupied: int
     continued: bool = False
     chain: bool = False
+    group_rows: int = 0
 
     def region(self) -> tuple[int, int, int, int, int]:
         # Preserve the entire isolated component group with a white border.
@@ -45,7 +47,8 @@ class Block:
                 (self.x-12, self.y-12, self.x+self.width+12, self.y+self.height+12)))
 
 
-def targets(root: html.HtmlElement, sizes: dict[str, tuple[int, int]]) -> list[Target]:
+def targets(root: html.HtmlElement, sizes: dict[str, tuple[int, int]], *,
+            grant: bool = False) -> list[Target]:
     """Count intervening text in source order, including unsupported image boundaries."""
     claims = root.xpath('//section[@itemprop="claims"]')
     if len(claims) != 1 or not sizes:
@@ -65,6 +68,21 @@ def targets(root: html.HtmlElement, sizes: dict[str, tuple[int, int]]) -> list[T
             if text and (node is not section or event == 'start'):
                 chunks[-1].append(text)
         lengths = [len(' '.join(' '.join(chunk).split())) for chunk in chunks]
+        # The final two claim images must be adjacent siblings in the same claim.
+        pair = []
+        if (grant and section is claims[0] and len(images) >= 2 and not lengths[-2]
+                and lengths[-3] and 14 <= lengths[-1] <= 500):
+            a, b = images[-2:]
+            parents = a.xpath('ancestor::chemistry[1]')
+            if (parents and parents[0].getnext() is not None
+                    and parents[0].getnext() in b.xpath('ancestor::chemistry[1]')
+                    and parents[0].getparent().xpath('.//img') == [a, b]
+                    and a.xpath('ancestor::div[@class="claim"]')
+                    and all(node.get('inline') == 'no' and node.get('img-content') == 'chem'
+                            and node.get('id') in sizes
+                            and 780 <= sizes[node.get('id')][0] <= 910
+                            and 800 <= sizes[node.get('id')][1] <= 3000 for node in (a, b))):
+                pair = [a, b]
         suffix = section is claims[0] and len(images) <= 256
         neighbor = None
         for i in range(len(images)-1, -1, -1):
@@ -80,6 +98,12 @@ def targets(root: html.HtmlElement, sizes: dict[str, tuple[int, int]]) -> list[T
                 neighbor = None
                 continue
             width, height = sizes[token]
+            if node in pair:
+                result.append(Target(token, width, height, following, suffix=False,
+                                     remaining=remaining, group_slot=pair.index(node)+1))
+                suffix = False
+                neighbor = None
+                continue
             parent = node.xpath('ancestor::chemistry[1]')[0].getparent()
             standalone = len(parent.xpath('.//img')) == 1 and lengths[i] > 0
             # Full-width claims use their own geometry. Keep them as barriers
@@ -102,7 +126,7 @@ def targets(root: html.HtmlElement, sizes: dict[str, tuple[int, int]]) -> list[T
 
 def _connected(items: list[Target]) -> list[Target]:
     neighbors = {x.neighbor for x in items}
-    return [x for x in items if x.width > 910 or x.suffix or x.neighbor or x.token in neighbors]
+    return [x for x in items if x.group_slot or x.width > 910 or x.suffix or x.neighbor or x.token in neighbors]
 
 
 def chain_end(band: np.ndarray) -> bool:
@@ -127,7 +151,68 @@ def chain_end(band: np.ndarray) -> bool:
     return len(legs) == 4 and all(3 <= len(leg) <= 7 for leg in legs)
 
 
-def blocks(mask: np.ndarray, page: int, grant: bool) -> list[Block]:
+Region = tuple[int, int, int, int, int]
+Regions = tuple[Region, ...]
+
+
+def group_rows(band: np.ndarray, continued: bool) -> int:
+    """Count similar isolated diagrams within one grant column, excluding label rows."""
+    rows = np.flatnonzero(band.any(axis=1))
+    runs = np.split(rows, np.flatnonzero(np.diff(rows) > 5)+1)
+    if continued:
+        # Retain the printed continuation and centered conjunction in the crop.
+        if len(runs) != 3 or not 14 <= len(runs[-1]) <= 28:
+            return 0
+        xs = np.flatnonzero(band[runs[-1]].any(axis=0))
+        if not (25 <= len(xs) <= 65 and abs(int(xs[0]+xs[-1])-930) <= 35):
+            return 0
+        runs = runs[1:-1]
+    if not 1 <= len(runs) <= 5:
+        return 0
+    for run in runs:
+        ink = band[run]
+        xs = np.flatnonzero(ink.any(axis=0))
+        if not (300 <= len(run) <= 480 and 12 <= xs[0] and xs[-1] < 918
+                and len(xs) >= 730 and .012 <= ink.mean() <= .045):
+            return 0
+    return len(runs)
+
+
+def grouped_locations(pair: list[Target], printed: list[Block]) -> dict[str, Regions]:
+    """Match both source images to a terminal grant list or neither."""
+    if len(pair) != 2 or len(printed) < 4:
+        return {}
+    first, last = sorted(pair, key=lambda t: t.group_slot)
+    if (first.group_slot, last.group_slot) != (1, 2):
+        return {}
+    stack, continued, final, prose = printed[-4:]
+    if not (stack.group_rows >= 2 and not stack.continued and stack.x >= 1290
+            and 2900 <= stack.y+stack.height <= 3150
+            and continued.page == stack.page+1 == final.page == prose.page
+            and continued.continued and continued.y == 360
+            and continued.group_rows == final.group_rows == 1 and not final.continued
+            and max(continued.x, final.x, prose.x) < 1280
+            and 36 <= final.y-continued.y-continued.height <= 100
+            and last.following * 72 <= prose.ink <= last.following * 110+450
+            and prose.ink > .065 * prose.width * prose.height):
+        return {}
+    # Require distinct width assignments and comparable print compaction.
+    left = min(continued.x, final.x)
+    width = max(continued.x+continued.width, final.x+final.width)-left
+    ratio = stack.height / first.height
+    end_ratio = (final.y+final.height-continued.y-27) / last.height
+    if not (abs(first.width-stack.width) <= 4 and abs(last.width-width) <= 4
+            and abs(first.width-width) > 4 and abs(last.width-stack.width) > 4
+            and .70 <= ratio <= 1 and .70 <= end_ratio <= 1 and abs(ratio-end_ratio) <= .12):
+        return {}
+    # Keep all original spacing and the conjunction, never synthesize a separator.
+    _, x, y, right, _ = continued.region()
+    page, x2, _, right2, bottom = final.region()
+    return {first.token: (stack.region(),),
+            last.token: ((page, min(x, x2), y, max(right, right2), bottom),)}
+
+
+def blocks(mask: np.ndarray, page: int, grant: bool, grouped: bool = False) -> list[Block]:
     out = []
     # Exclude headers and the grant's center line numbers.
     for left, right in ((305, 1236), (1290, 2220)):
@@ -140,16 +225,15 @@ def blocks(mask: np.ndarray, page: int, grant: bool) -> list[Block]:
             top, bottom = int(run[0]), int(run[-1])+1
             band = column[top:bottom]
             xs = np.flatnonzero(band.any(axis=0))
+            continued = top == (360 if grant else 460) and continuation(column, top)
+            count = (group_rows(band, continued) if grouped and grant
+                     and bottom-top >= 300 and len(xs) >= 730 else 0)
             out.append(Block(page, left+int(xs[0]), top, int(xs[-1]-xs[0])+1,
                              bottom-top, int(band.sum()), len(run),
-                             top == (360 if grant else 460) and continuation(column, top),
+                             continued,
                              grant and left == 1290 and top >= 2950
-                             and chain_end(band[:, xs[0]:xs[-1]+1])))
+                             and chain_end(band[:, xs[0]:xs[-1]+1]), count))
     return out
-
-
-Region = tuple[int, int, int, int, int]
-Regions = tuple[Region, ...]
 
 
 def continuation(column: np.ndarray, top: int) -> bool:
@@ -415,6 +499,7 @@ def scan(data: bytes, wanted: list[Target], grant: bool,
     wide = [t for t in wanted if t.width > 910] if not grant else []
     bands: list[tuple[Block, int]] = []
     later_ink = 0
+    pair = [t for t in wanted if t.group_slot] if grant else []
     suffix = [t for t in wanted if t.suffix]
     for page in range(last, max(1, last-13-MAX_CERTIFICATE_PAGES), -1):
         try:
@@ -450,7 +535,7 @@ def scan(data: bytes, wanted: list[Target], grant: bool,
                 if wide:
                     candidates, later_ink = wide_bands(mask, page, later_ink)
                     bands.extend(candidates)
-                found = blocks(mask, page, grant) + found
+                found = blocks(mask, page, grant, bool(pair)) + found
         except (OSError, ValueError, subprocess.SubprocessError):
             # A failed earlier page cannot invalidate a contiguous matched suffix.
             return (locate(suffix, found), certificate) if found else ({}, None)
@@ -462,6 +547,8 @@ def scan(data: bytes, wanted: list[Target], grant: bool,
     if not found:
         return {}, None
     hits = locate(suffix, found)
+    if pair:
+        hits.update(grouped_locations(pair, found))
     hits.update(earlier(wanted, found, hits))
     if wide:
         hits.update(wide_locations(wide, bands, hits, wanted))

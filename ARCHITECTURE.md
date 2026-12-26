@@ -412,3 +412,9 @@ The notice list verifies each numbered sequence against consecutive unmapped pag
 A short opening piece can fall below the normal minimum size for a split. For this case only, inspect the last 161 pixel columns of the isolated band at the bottom of the right column at 3300-pixel page height. Require a thin stroke with alternating slopes, allowing one pixel of scan noise within a slice. Check the next physical page for the centered continuation mark, a large sparse diagram, compatible source dimensions and trailing prose. Reuse the standard two-crop renderer with its blank-edge checks. Keep the printed break visible and never infer connectivity.
 
 The reference case is US12780867B2 claim 1 on physical pages 117 and 118. The smaller band is 249 by 38 pixels. Other stroke shapes and longer sequences remain unsupported by this rule.
+
+### Grouped structures in grant claims
+
+The last two adjacent chemistry elements in one claim may represent a list across a right-to-left page break. Treat them as a pair outside single-image alignment. Compare the source dimensions with a compact stack of similar diagrams at the bottom of the right column and a continued pair in the next left column. Require a centered separator, compatible changes in vertical spacing, an unambiguous width assignment, matching trailing prose and a verified claim terminator. Keep the original pixels, including the separator, in two page-specific crops.
+
+US11459333B2 claim 20 has three structures on PDF page 31 and two on page 32. Two suggestions represent the five structures. These remain possible matches. Other group layouts, including full-width lists, need independent evidence.

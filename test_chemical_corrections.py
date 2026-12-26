@@ -151,6 +151,8 @@ def test_saved_correction_replay(tmp_path, monkeypatch):
         expected.update(earlier)
         wide = {f'EMI-C{i:05d}': page for i, page in WIDE.get(edition, {}).items()}
         expected.update(wide)
+        if edition == 'US11459333B2':
+            expected.update({'EMI-C00076': 31, 'EMI-C00077': 32})
         source = cache.put((root/(edition+'.html')).read_bytes())
         pdf = cache.put((root/(edition+'.pdf')).read_bytes())
         assert (edition, source) in events and (edition, pdf) in events
@@ -177,6 +179,18 @@ def test_saved_correction_replay(tmp_path, monkeypatch):
             if token in old:
                 assert digest(response.content) == digest((root/f'{edition}-{token}.png').read_bytes())
                 previous += 1
+            elif edition == 'US11459333B2':
+                # Check all five structures and the printed separator in the actual PNGs.
+                with Image.open(BytesIO(response.content)) as crop:
+                    ink = crop.convert('L').point(lambda v: 255 if v < 190 else 0)
+                    count = 3 if token == 'EMI-C00076' else 2
+                    for i in range(count):
+                        band = ink.crop((0, i*crop.height//count, crop.width, (i+1)*crop.height//count))
+                        bounds = band.getbbox()
+                        assert bounds and bounds[2]-bounds[0] > crop.width*.85
+                    if count == 2:
+                        assert ink.crop((crop.width*2//5, crop.height//2,
+                                         crop.width*3//5, crop.height*54//100)).getbbox()
             elif edition == 'US12780867B2':
                 # Confirm both the short opening fragment and the larger continuation.
                 with Image.open(BytesIO(response.content)) as crop:
