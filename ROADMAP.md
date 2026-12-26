@@ -242,3 +242,4 @@ The current fallback uses evidence about the file, with no publication date cuto
 - [x] Replay the seven-sheet US12084453B2 certificate offline, verify both page 111 suggestions and keyboard links to page 114 with CHEMICAL_MULTIPAGE and CHEMICAL_PDF_REPLAY. Reject reordered, incomplete and conflicting headers.
 - [x] Check the short opening fragment of US12780867B2 claim 1, both physical page links and the original printed continuation. Run the 24-edition replay and enable CHEMICAL_SMALL with CHEMICAL_PDF_REPLAY on the isolated grant cache.
 - [x] Replay grouped structures in US11459333B2 claim 20 against the 24 saved documents. Verify the printed separator and both page links on an isolated cache with CHEMICAL_GROUPS and CHEMICAL_PDF_REPLAY.
+- [x] Replay older grant image filenames across both 24-document samples with CHEMICAL_HOLDOUT and CHEMICAL_FRESH. Verify fallback navigation and unresolved images with CHEMICAL_PADDED and CHEMICAL_PDF_REPLAY.

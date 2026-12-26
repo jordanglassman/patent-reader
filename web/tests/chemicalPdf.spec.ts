@@ -236,3 +236,22 @@ test('US11459333B2 retains both grouped claim images in order after a denial', a
     await expect(page.getByLabel('Page number', { exact: true })).toHaveValue(String(physical))
   }
 })
+
+test('padded grant filenames retain uncertain PDF links after a denial', async ({ page }) => {
+  test.skip(!process.env.CHEMICAL_PADDED, 'Requires the saved older grants')
+  await page.route('**/chemistry/*', (route) =>
+    route.request().method() === 'POST' ? route.fulfill({ status: 403 }) : route.continue(),
+  )
+  await page.goto('/#US9000161B2?view=text')
+  const item = page.locator('#claims-body .structure').last()
+  await item.scrollIntoViewIfNeeded()
+  await expect(item.getByAltText('Possible structure · verify in PDF')).toBeVisible()
+  const link = item.getByRole('button', { name: /Possible match/ })
+  await expect(link).toHaveAttribute('title', /PDF page 112$/)
+  await link.press('Enter')
+  await expect(page.getByLabel('Page number', { exact: true })).toHaveValue('112')
+  await page.goto('/#US8309718B2?view=text')
+  const unmatched = page.locator('.structure').last()
+  await unmatched.scrollIntoViewIfNeeded()
+  await expect(unmatched.locator('.missingStructure')).toBeVisible()
+})

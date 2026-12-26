@@ -418,3 +418,7 @@ The reference case is US12780867B2 claim 1 on physical pages 117 and 118. The sm
 The last two adjacent chemistry elements in one claim may represent a list across a right-to-left page break. Treat them as a pair outside single-image alignment. Compare the source dimensions with a compact stack of similar diagrams at the bottom of the right column and a continued pair in the next left column. Require a centered separator, compatible changes in vertical spacing, an unambiguous width assignment, matching trailing prose and a verified claim terminator. Keep the original pixels, including the separator, in two page-specific crops.
 
 US11459333B2 claim 20 has three structures on PDF page 31 and two on page 32. Two suggestions represent the five structures. These remain possible matches. Other group layouts, including full-width lists, need independent evidence.
+
+### Older grant image filenames
+
+Only the basename matcher admits an alternate spelling of a shorter US grant number, padded on the left to eight digits. Retain the source URL verbatim, the exact edition check, the host and directory allowlist, matching link and image URLs, and all token and dimension checks. Never probe alternate URLs. Filename eligibility alone gives no evidence for a PDF location.

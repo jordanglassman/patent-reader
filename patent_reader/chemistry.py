@@ -53,7 +53,12 @@ def catalog(source: bytes, edition: str, pdf: str) -> dict[str, Asset]:
     pair = (digest(source), pdf)
     pages = REVIEWED.get(pair, {})
     regions = REGIONS.get(pair, {})
-    prefix = edition if match[2].startswith('A') and len(match[2]) > 1 else 'US' + match[1]
+    number, kind = match.groups()
+    prefix = edition if kind in ('A1', 'A9') else 'US' + number
+    # Some grants use eight digits only in the basename. Preserve the source
+    # URL verbatim for retrieval and caching, including its exact directory.
+    if kind in ('A', 'B1', 'B2') and len(number) < 8 and not number.startswith('0'):
+        prefix = '(?:' + prefix + '|US' + number.zfill(8) + ')'
     result = {}
     for node in root.xpath('//section//chemistry//img | //section//img[@img-content="character"]'):
         token = node.get('id', '')

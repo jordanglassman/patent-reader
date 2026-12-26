@@ -189,3 +189,96 @@ def test_synthetic_pacing_across_tabs(monkeypatch):
     for cache in [MemoryCache(), MemoryCache()]:
         images.load(cache, synthetic(cache), TOKEN, False, lambda: None)
     assert starts == [10.0, 11.0]
+
+
+@pytest.mark.skipif(not os.getenv('CHEMICAL_FRESH'), reason='Requires second saved chemistry sample')
+def test_saved_fresh_chemistry_replay(tmp_path, monkeypatch):
+    from functools import lru_cache
+    from patent_reader import chemical_pdf
+
+    root = Path(os.environ['CHEMICAL_FRESH'])
+    records = sorted(root.glob('US*.ok'))
+    assert len(records) == 24
+    events = {(r[0], r[-1]) for r in map(str.split, (root/'events').read_text().splitlines())}
+    cache = Cache(tmp_path)
+    api = LocalClient(Reader(cache, offline=True))
+    monkeypatch.setattr(chem, 'download', lambda _: pytest.fail('network'))
+    monkeypatch.setattr(chemical_pdf, 'render_page', lru_cache(2)(chemical_pdf.render_page))
+    # Visually inspected PDF candidates, not verified source images.
+    extra = {251: 107, 252: 108, 259: 109, 260: 110, 266: 111, 267: 111,
+             268: 111, 269: 111, 270: 111, 271: 111, 272: 112, 273: 112}
+    previous = added = 0
+    for record in records:
+        edition = record.stem
+        old = json.loads(record.with_suffix('.json').read_text())['hits']
+        expected = {k: v['page'] for k, v in old.items()}
+        if edition == 'US9000161B2':
+            expected.update({f'EMI-C{i:05d}': page for i, page in extra.items()})
+        source = cache.put(record.with_suffix('.html').read_bytes())
+        pdf = cache.put(record.with_suffix('.pdf').read_bytes())
+        assert (edition, source) in events and (edition, pdf) in events
+        revision = cache.publish(dict(edition=edition, number=edition[:-2],
+            html=dict(sha256=source), pdf=dict(sha256=pdf),
+            text=dict(version='google-html-4:' + source, sha256=cache.put(b'{}'))))
+        base = f'/v1/documents/{edition}/{revision}/chemistry/'
+        index = api.get(base+'index').json()
+        if edition in ('US9000161B2', 'US8309718B2'):
+            assert len(index) == (272 if edition == 'US9000161B2' else 352)
+        found = {}
+        for asset in index.values():
+            if not asset['locate']:
+                continue
+            token = asset['token']
+            response = api.get(base+token+'/pdf')
+            if response.status_code == 404:
+                continue
+            assert response.status_code == 200
+            found[token] = int(response.headers['X-Chemistry-Candidate-Page'])
+            if token in old:
+                assert response.content == (root/f'{edition}-{token}.png').read_bytes()
+                previous += 1
+            else:
+                with Image.open(io.BytesIO(response.content)) as image:
+                    image.verify()
+                added += 1
+        assert found == expected, edition
+    assert (previous, added) == (216, 12)
+
+
+@pytest.mark.parametrize('kind', ['A', 'B1', 'B2'])
+def test_synthetic_padded_grant(kind):
+    edition = 'US1234567' + kind
+    url = URL.replace('US1234567-', 'US01234567-')
+    source = f'''<dd itemprop="publicationNumber">{edition}</dd>
+        <section><chemistry><a href="{url}"><img id="{TOKEN}" src="{url}"
+        wi="2.54mm" he="2.54mm"></a></chemistry></section>'''
+    assert chem.catalog(source.encode(), edition, '')[TOKEN].url == url
+    assert not chem.catalog(source.replace(url, URL, 1).encode(), edition, '')
+    for bad in ['001234567', '01234568', '00123456']:
+        assert not chem.catalog(source.replace('01234567-', bad+'-').encode(), edition, '')
+    for bad in [url.replace('C00001', 'C00002'), url.replace('.com/', '.com.example/')]:
+        assert not chem.catalog(source.replace(url, bad).encode(), edition, '')
+
+
+@pytest.mark.parametrize('kind', ['A1', 'A9'])
+def test_synthetic_application_requires_exact_edition(kind):
+    edition = 'US20260123456' + kind
+    url = URL.replace('US1234567-', edition+'-')
+    source = f'''<dd itemprop="publicationNumber">{edition}</dd>
+        <section><chemistry><a href="{url}"><img id="{TOKEN}" src="{url}"
+        wi="2.54mm" he="2.54mm"></a></chemistry></section>'''
+    assert chem.catalog(source.encode(), edition, '')[TOKEN].url == url
+    for bad in [edition[:-2], 'US020260123456'+kind]:
+        assert not chem.catalog(source.replace(edition+'-', bad+'-').encode(), edition, '')
+
+
+def test_synthetic_padded_url_cached_verbatim(monkeypatch):
+    url = URL.replace('US1234567-', 'US01234567-')
+    cache = MemoryCache()
+    record = synthetic(cache, url)
+    images = chem.Images()
+    calls = []
+    monkeypatch.setattr(chem, 'download', lambda a: calls.append(a.url) or png())
+    result = images.load(cache, record, TOKEN, False, lambda: None)
+    assert images.load(cache, record, TOKEN, True, pytest.fail) == result
+    assert calls == [url]
