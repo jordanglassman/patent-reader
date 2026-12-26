@@ -43,16 +43,11 @@ class Asset:
     target: Target | None = None
 
 
-def catalog(source: bytes, edition: str, pdf: str) -> dict[str, Asset]:
+def validated_images(root: html.HtmlElement, edition: str) -> dict[str, tuple[html.HtmlElement, str, int, int]]:
+    """Shared admission checks for normalization and on-demand downloads."""
     match = re.fullmatch(r'US(\d+)(A1|A9|A|B[12])', edition)
     if not match:
         return {}
-    root = html.fromstring(source, parser=html.HTMLParser(encoding='utf-8', no_network=True, remove_comments=True))
-    if [a.text_content().strip() for a in root.xpath('//dd[@itemprop="publicationNumber"]')] != [edition]:
-        return {}
-    pair = (digest(source), pdf)
-    pages = REVIEWED.get(pair, {})
-    regions = REGIONS.get(pair, {})
     number, kind = match.groups()
     prefix = edition if kind in ('A1', 'A9') else 'US' + number
     # Some grants use eight digits only in the basename. Preserve the source
@@ -79,12 +74,27 @@ def catalog(source: bytes, edition: str, pdf: str) -> dict[str, Asset]:
             continue
         if token in result or len(result) >= 2000:
             return {}
+        result[token] = (node, url, w, h)
+    return result
+
+
+def catalog(source: bytes, edition: str, pdf: str) -> dict[str, Asset]:
+    root = html.fromstring(source, parser=html.HTMLParser(encoding='utf-8', no_network=True, remove_comments=True))
+    if [a.text_content().strip() for a in root.xpath('//dd[@itemprop="publicationNumber"]')] != [edition]:
+        return {}
+    pair = (digest(source), pdf)
+    pages = REVIEWED.get(pair, {})
+    regions = REGIONS.get(pair, {})
+    images = validated_images(root, edition)
+    result = {}
+    for token, (node, url, w, h) in images.items():
         parts = regions.get(token)
         page = parts[0][0] if parts else pages.get(token)
         result[token] = Asset(node.getroottree().getpath(node), url, w, h, page, parts[-1][0] if parts else None)
     sizes = {k: (v.width, v.height) for k, v in result.items()}
-    for target in targets(root, sizes, grant=match[2].startswith('B')):
-        if target.width > 910 and not match[2].startswith('A'):
+    grant = edition.endswith(('B1', 'B2'))
+    for target in targets(root, sizes, grant=grant):
+        if target.width > 910 and grant:
             continue
         result[target.token] = replace(result[target.token], target=target)
     return result

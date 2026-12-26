@@ -7,6 +7,7 @@ from copy import deepcopy
 import json
 from functools import partial
 import subprocess
+from time import monotonic
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -120,14 +121,17 @@ class Reader:
                 if before_fetch:
                     before_fetch(2)
                 pool = downloads.enter_context(ThreadPoolExecutor(max_workers=1))
+                started = monotonic()
                 pending_pdf = pool.submit(self.fetch, key, 'pdf')
             for kind in ('html', 'pdf'):
                 ref = record.get(kind)
                 data = self.cache.read(ref['sha256']) if ref else None
                 if data is None:
                     record.pop(kind, None)
+                warnings = record.get('text', {}).get('warnings', [])
                 retry_text = kind == 'html' and mode == 'retry' and (
-                    record.get('text', {}).get('warnings') or not core_metadata(record.get('metadata', {})))
+                    any(w != 'chemical_image_reference' for w in warnings)
+                    or not core_metadata(record.get('metadata', {})))
                 preview_cached = kind == 'pdf' and record.get('preview') and mode == 'open'
                 if online and ((data is None and not preview_cached) or mode == 'refresh' or retry_text):
                     if check_only:
@@ -137,7 +141,18 @@ class Reader:
                         before_fetch(1)
                     try:
                         contacted_source = True
-                        result = pending.result() if pending is not None else self.fetch(edition or key, kind)
+                        if kind == 'pdf' and pending is None:
+                            started = monotonic()
+                        try:
+                            result = pending.result() if pending is not None else self.fetch(edition or key, kind)
+                        except httpx.RemoteProtocolError:
+                            # Retry a quick disconnect once from byte zero. Don't double a slow
+                            # download, repeat a rejection, or replace an existing good PDF.
+                            if kind != 'pdf' or data is not None or monotonic() - started >= 5:
+                                raise
+                            if before_fetch:
+                                before_fetch(1)
+                            result = self.fetch(edition or key, kind)
                         if kind == 'html':
                             resolved, metadata = sources.inspect_html(result.data, edition or key)
                         else:

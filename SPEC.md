@@ -163,3 +163,5 @@ For a final list of adjacent tall chemical images in a US claim, suggest PDF exc
 For paired claim diagrams in US applications, retain the spacing and labels actually printed in the PDF. Permit a height discrepancy only with independent evidence from geometry, source order and surrounding text. Keep these excerpts marked as possible matches.
 
 A truncated reading of a correction counter must be corroborated by a complete reading before using issued-page excerpts. Confirm every numbered application body page independently before clearing a missing-drawing warning, including when Linux font templates differ from the scan.
+
+For US chemistry, distinguish supported image references from failed loads. Keep copy omissions explicit. A remote PDF protocol failure within five seconds may trigger one separately rate-limited fresh request when no usable PDF is present. Retain structured text and verify the complete response before publication.

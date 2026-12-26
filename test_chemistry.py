@@ -312,3 +312,29 @@ def test_synthetic_padded_url_cached_verbatim(monkeypatch):
     result = images.load(cache, record, TOKEN, False, lambda: None)
     assert images.load(cache, record, TOKEN, True, pytest.fail) == result
     assert calls == [url]
+
+
+def test_synthetic_image_references_are_distinct_from_unsupported_markup():
+    from patent_reader.google_html import normalize
+    from test_api import synthetic as document
+
+    stem = URL.split('/')[-1][:-4]
+    symbol = URL.replace('C00001.png', 'P00001.png')
+    fragment = f'''before<chemistry id="chem"><div class="patent-image"><a href="{URL}"><img
+        id="{TOKEN}" img-content="chem" wi="2.54mm" he="2.54mm" src="{URL}"></a></div>
+        <attachments><attachment attachment-type="cdx" file="{stem}.CDX" idref="chem"></attachment>
+        <attachment attachment-type="mol" file="{stem}.MOL" idref="chem"></attachment>
+        </attachments></chemistry>between<a href="{symbol}"><img id="CUSTOM-CHARACTER-00001"
+        img-content="character" wi="2.54mm" he="2.54mm" src="{symbol}"></a>after'''
+
+    def parse(markup):
+        return normalize(document(EDITION, 'html').data.replace(b'>B<', b'>' + markup.encode() + b'<'), EDITION)
+
+    doc = parse(fragment)
+    assert ':image-references-1' in doc.revision
+    assert [d.code for d in doc.diagnostics] == ['chemical_image_reference'] * 2
+    assert ''.join(doc.sections[1].content().split()) == 'beforebetweenafter'
+    for bad in [fragment.replace('.CDX', '.UNKNOWN'), fragment.replace('</attachment>', 'note</attachment>'),
+                fragment + '<a>unknown</a>', fragment.replace('2.54mm', 'bad'), fragment + fragment]:
+        assert 'unsupported_element' in {d.code for d in parse(bad).diagnostics}
+    assert 'missing_structure_image' in {d.code for d in parse(fragment.replace('2.54mm', 'bad')).diagnostics}

@@ -29,6 +29,8 @@ def text_version(edition: str, digest: str, pdf_sha256: str | None, data: bytes)
         base += ':smallcaps-1'
     if re.search(rb'<(?:chemistry|mspace|sub2|sup2)\b', data, re.I):
         base += ':notation-1'
+    if edition.startswith('US') and re.search(rb'<chemistry\b|CUSTOM-CHARACTER-', data, re.I):
+        base += ':image-references-1'
     if re.search(rb'<semantics\b', data, re.I):
         base += ':math-bars-1'
     if (edition, digest, pdf_sha256) == INLINE_CLAIM_PAIR:
@@ -76,8 +78,47 @@ def _annotated_bar(element: html.HtmlElement, side: str) -> bool:
             and label.text == rf'"\[{side}BracketingBar]"')
 
 
+def _image_elements(root: html.HtmlElement, edition: str) -> set[html.HtmlElement]:
+    """Only plain image links and their matching CDX/MOL metadata are understood."""
+    from .chemistry import validated_images
+
+    known = set()
+    for token, (image, url, _, _) in validated_images(root, edition).items():
+        link = image.getparent()
+        if (link.tag != 'a' or set(link.keys()) != {'href'} or len(link) != 1
+                or (link.text or '').strip() or (image.tail or '').strip()):
+            continue
+        if token.startswith('CUSTOM-CHARACTER-'):
+            if next(image.iterancestors('chemistry'), None) is None:
+                known.update((link, image))
+            continue
+        block = link.getparent()
+        wrapper = block.getparent()
+        if (block.tag != 'div' or block.get('class') != 'patent-image' or len(block) != 1
+                or wrapper is None or wrapper.tag != 'chemistry' or wrapper[0] != block
+                or image.get('img-content') not in ('chem', 'table')):
+            continue
+        known.update((link, image))
+        if len(wrapper) == 1:
+            known.add(wrapper)
+            continue
+        meta = wrapper[1]
+        if (len(wrapper) != 2 or meta.tag != 'attachments' or meta.attrib or len(meta) != 2
+                or (meta.text or '').strip() or not wrapper.get('id')):
+            continue
+        stem = url.rsplit('/', 1)[-1][:-4]
+        if all(child.tag == 'attachment' and not len(child)
+               and not (child.text or '').strip() and not (child.tail or '').strip()
+               and child.attrib == {'attachment-type': ext, 'idref': wrapper.get('id'),
+                                    'file': stem + '.' + ext.upper()}
+               for child, ext in zip(meta, ('cdx', 'mol'))):
+            known.update((wrapper, meta, *meta))
+    return known
+
+
 def build_node(element: html.HtmlElement, key: str, doc: Document,
-               math: bool = False, review: LabelReview | None = None) -> Node:
+               math: bool = False, review: LabelReview | None = None,
+               images: set[html.HtmlElement] | None = None) -> Node:
     # Keep the original operator XPath and the wrapper's tail. Unknown or
     # mismatched annotations take the normal diagnostic path without data loss.
     if math and element.tag == 'semantics':
@@ -107,7 +148,14 @@ def build_node(element: html.HtmlElement, key: str, doc: Document,
         doc.warn('blocked_content', path)
         return node
     node.attributes = {a: element.get(a) for a in ATTRS if a in element.attrib}
-    if tag == 'img' and next(element.iterancestors('chemistry'), None) is not None:
+    if images and element in images:
+        if tag == 'img':
+            if element.get('img-content') != 'character':
+                node.attributes = {'missing_structure': 'true'}
+            doc.warn('chemical_image_reference', path)
+        else:
+            node.kind = 'group'
+    elif tag == 'img' and next(element.iterancestors('chemistry'), None) is not None:
         node.attributes = {'missing_structure': 'true'}
         doc.warn('missing_structure_image', path)
     elif kind == 'unsupported':
@@ -167,7 +215,7 @@ def build_node(element: html.HtmlElement, key: str, doc: Document,
                 if hidden:
                     doc.warn('hidden_content', source)
                 node.children.append(build_node(child, f'{key}.{len(node.children)}', doc,
-                                                math or tag == 'math', review))
+                                                math or tag == 'math', review, images))
         add_text(child.tail, source + '/following-sibling::text()[1]')
     return node
 
@@ -287,6 +335,7 @@ def normalize(raw: bytes | None, expected: str, *, pdf_sha256: str | None = None
                 src.drop_tree()
             else:
                 doc.warn('hidden_content', src.getroottree().getpath(src))
+    images = _image_elements(root, expected) if not international and root.find('.//img') is not None else None
     sections = [s for s in root.xpath('//section[@itemprop]') if s.get('itemprop') in SECTIONS]
     counts = Counter(s.get('itemprop') for s in sections)
     for name in SECTIONS:
@@ -301,7 +350,7 @@ def normalize(raw: bytes | None, expected: str, *, pdf_sha256: str | None = None
             doc.warn('ambiguous_content', name)
             continue
         review = REVIEWS.get((expected, digest, pdf_sha256)) if name == 'description' else None
-        node = build_node(blocks[0], name, doc, review=review)
+        node = build_node(blocks[0], name, doc, review=review, images=images)
         node.kind = name
         node.attributes['title'] = section.xpath('normalize-space(h2)')
         if not node.content().strip():

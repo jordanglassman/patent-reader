@@ -147,3 +147,7 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 - **Several structures can share a single source image.** Preserve the full printed group and its labels when a unique division agrees with source dimensions. Leave ambiguous divisions and unsupported full-width lists unresolved.
 - **Variable whitespace hid paired claim diagrams.** Check rows separately and retain the PDF spacing when independent anchors agree. Reject uncorroborated changes in size or order.
 - **Linux missed correction and page numbers.** Require a complete second reading when a resized counter loses its last number. Distinguish serif ones from capital I using stroke position and the upper flag. Keep warnings for unresolved pages.
+
+### US11597701B2 · chemistry and interrupted downloads
+
+The reader classified supported image links, custom symbols and CDX/MOL metadata as unsupported. Recognize only validated references, keep unknown markup and missing images explicit, and distinguish an interrupted PDF transfer from a failed text conversion. [Offline regression](test_chemistry.py) · [Reader messages](web/tests/chemistryWarnings.spec.ts).

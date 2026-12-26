@@ -15,6 +15,8 @@ export type Issue = {
 const explanations: Record<string, string> = {
   wo_ocr: 'The source used OCR for this WO publication. Check wording and numbering against the PDF.',
   wo_translation: 'This is a machine translation. Check the original language in the published PDF before quoting.',
+  chemical_image_reference:
+    'Chemical images load as you scroll and are omitted from copied text. Verify structures and symbols against the published document.',
   missing_structure_image:
     'The source references chemical structure images. Images load when visible and are omitted from copied text. Verify formulas and symbols in the PDF.',
   historical_transcription:
@@ -153,11 +155,11 @@ export function documentIssue(doc: Manifest, tree?: DocumentTree): Issue | undef
           'Some equation formatting is unsupported. Check symbols, limits and alignment in the PDF before relying on a formula.',
         )
       const chemistry = paths.filter((p) => /\/chemistry(?:\[\d+\])?(?:\/|$)/.test(p)).length
-      if (chemistry && !groups.has('missing_structure_image'))
+      if (chemistry && !groups.has('missing_structure_image') && !groups.has('chemical_image_reference'))
         messages.add(
           'Some chemical structures are supplied as images and are missing from the text pane. Check the PDF before quoting or copying formulas.',
         )
-      if (!paths.length || equations + chemistry < paths.length)
+      if (!paths.length || equations + chemistry < paths.length || (chemistry && groups.has('chemical_image_reference')))
         messages.add(
           'The reader cannot display some source elements reliably. Check the PDF for missing text or formatting.',
         )
@@ -201,6 +203,7 @@ export function documentIssue(doc: Manifest, tree?: DocumentTree): Issue | undef
     UnrecognizedHeader:
       'The patent number could not be verified in the expected first-page location.',
     HTTPStatusError: 'The public PDF source rejected the download.',
+    RemoteProtocolError: 'The PDF source interrupted the download. Retry to retrieve and verify the PDF.',
     ReadTimeout: 'The PDF download timed out.',
     ConnectTimeout: 'The connection to the PDF source timed out.',
     ConnectError: 'The reader could not connect to the PDF source.',
@@ -265,7 +268,9 @@ export function documentIssue(doc: Manifest, tree?: DocumentTree): Issue | undef
   return {
     doc,
     pdfPage,
-    stage: groups.size ? 'Document normalization and display' : 'Document retrieval and validation',
+    stage: groups.has('chemical_image_reference') && groups.size === 1 && !doc.pdf
+      ? 'Document retrieval and validation'
+      : groups.size ? 'Document normalization and display' : 'Document retrieval and validation',
     action: 'Open this edition by number and inspect the warning and the affected content.',
     expected:
       'Preserve source wording, numbering and formatting. Identify any remaining uncertainty accurately.',

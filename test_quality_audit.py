@@ -127,7 +127,10 @@ def test_saved_chemistry_and_notation_agree_without_remote_images():
                 def marked(node):
                     return node.attributes.get('missing_structure')=='true'
                 assert sum(marked(n) for n in doc.walk())==count
-                assert sum(w.code=='missing_structure_image' for w in doc.diagnostics)==count
+                paths = {n.source_path for n in doc.walk() if marked(n)}
+                assert {w.location for w in doc.diagnostics
+                        if w.code in ('missing_structure_image', 'chemical_image_reference')
+                        and w.location in paths} == paths
                 assert [int(c.label) for c in doc.walk('claim') if any(map(marked,c.walk()))]==claims
         assert compare(x,h)['subscript']
         assert not any(w.code=='unsupported_math_layout' for w in h.diagnostics)

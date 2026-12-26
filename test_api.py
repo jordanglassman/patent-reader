@@ -448,11 +448,19 @@ def test_saved_drawing_warning(tmp_path: Path, edition: str, revision: str) -> N
         assert updated['complete']
     else:
         assert not updated['complete'] and updated['status']['text'] == 'review'
-        assert 'missing_structure_image' in updated['text']['warnings']
+        assert updated['text']['warnings'] == ['chemical_image_reference']
     assert not updated['drawings']['sheets'] and not updated['drawings']['warning']
     saved = cache.find(edition)
-    for kind in ('html', 'pdf', 'metadata', 'text'):
+    for kind in ('html', 'pdf', 'metadata'):
         assert saved[kind] == record[kind]
+    previous = json.loads(cache.read(record['text']['sha256']))
+    current = json.loads(cache.read(saved['text']['sha256']))
+    def runs(node):
+        yield node['id'], node['source_path'], node['text'], node['label'], node['attributes']
+        for child in node['children']:
+            yield from runs(child)
+    assert [list(runs(s)) for s in previous['sections']] == [list(runs(s)) for s in current['sections']]
+    assert cache.find(edition, revision)['text'] == record['text']
     assert cache.find(edition, revision)['drawings'] == record['drawings']
     assert reader.open(edition, 'cached') == updated
 
@@ -485,3 +493,39 @@ def test_hosted_retrieval_limits_across_tabs_and_cache(reader, tmp_path):
     assert request(b, '1234567').is_success
     assert request(b, '1234567').status_code == 429
     assert request(a, '1234567').is_success
+
+
+@pytest.mark.parametrize('parallel', [True, False])
+def test_pdf_disconnect_retries_once_and_charges_each_fetch(reader, parallel):
+    reader.parallel_fetch = parallel
+    calls, charges = [], []
+
+    def fetch(key, kind):
+        calls.append(kind)
+        if kind == 'pdf' and calls.count('pdf') == 1:
+            raise httpx.RemoteProtocolError('synthetic truncated response')
+        return synthetic(key, kind)
+
+    reader.fetch = fetch
+    result = reader.open('US1234567B2', before_fetch=charges.append)
+    assert result['status']['pdf'] == 'ready'
+    assert result['errors'] == {}
+    assert sorted(calls) == ['html', 'pdf', 'pdf']
+    assert charges == ([2, 1] if parallel else [1, 1, 1])
+
+
+@pytest.mark.parametrize('elapsed,attempts', [(1, 2), (60, 1)])
+def test_pdf_disconnect_retains_text_and_never_publishes_partial_file(reader, monkeypatch, elapsed, attempts):
+    def fetch(key, kind):
+        if kind == 'pdf':
+            raise httpx.RemoteProtocolError('synthetic disconnect')
+        return synthetic(key, kind)
+
+    reader.fetch = fetch
+    monkeypatch.setattr(service, 'monotonic', Mock(side_effect=[0, elapsed]))
+    charges = []
+    result = reader.open('US1234567B2', before_fetch=charges.append)
+    assert result['status']['text'] == 'ready'
+    assert result['errors']['pdf'] == 'RemoteProtocolError'
+    assert 'pdf' not in result and 'preview' not in result
+    assert sum(charges) == 1 + attempts
