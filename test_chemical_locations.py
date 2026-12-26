@@ -341,3 +341,61 @@ def test_synthetic_tall_list_requires_complete_print_and_source():
     assert not stack_locations(group, [prose, *rows, prose, marks])
     assert not stack_locations(group, [prose, *rows[:2], replace(rows[2], page=8), rows[3], marks])
     assert not stack_locations(group, [prose, *rows[:2], replace(rows[2], continued=True), rows[3], marks])
+
+
+def test_synthetic_pair_requires_two_complete_aligned_rows():
+    from patent_reader.chemical_locations import paired_rows
+    band = np.zeros((520, 600), dtype=bool)
+    for y in (0, 270):
+        band[y:y+250, :6] = True
+        band[y:y+250, -6:] = True
+    assert paired_rows(band, 1300, 1900) == ((600, 250, 3000),)*2
+    assert not paired_rows(band, 1300, 1890)
+    band[250:270, 0] = True
+    assert not paired_rows(band, 1300, 1900)
+    band[200:320] = False
+    band[390:410] = False
+    assert not paired_rows(band, 1300, 1900)
+
+
+def test_synthetic_print_spacing_needs_anchor_order_and_prose():
+    from dataclasses import replace
+    from patent_reader.chemical_locations import spaced_locations
+    last = Target('last', 600, 600, 200, standalone=True)
+    other = Target('other', 550, 600, 100, standalone=True, neighbor='last')
+    exact = Target('exact', 800, 400, 100, standalone=True, neighbor='other')
+    targets = [last, other, exact]
+    anchor = Block(4, 1400, 460, 800, 400, 9000, 400)
+    middle = Block(4, 1650, 1100, 550, 520, 6000, 500, paired=((550, 250, 3000),)*2)
+    final = Block(4, 1600, 1900, 600, 520, 6000, 500, paired=((600, 250, 3000),)*2)
+    def match(a=anchor, b=middle, c=final, source=targets):
+        return spaced_locations(source, [
+            a, Block(4, 1320, 930, 880, 80, 9000, 80),
+            b, Block(4, 1320, 1700, 880, 80, 9000, 80),
+            c, Block(4, 1320, 2500, 880, 160, 18000, 160)])
+    assert set(match()) == {'exact', 'other', 'last'}
+    assert not match(a=replace(anchor, height=420))
+    assert not match(b=replace(middle, paired=()))
+    assert not match(c=replace(final, continued=True))
+    assert not match(c=replace(final, width=580))
+    assert not match(c=replace(final, page=5))
+    assert not match(source=[last, replace(other, following=200), exact])
+    assert not match(source=[last, replace(other, neighbor=None), exact])
+    assert not match(source=[last, replace(other, standalone=False), exact])
+    assert not match(source=[last, replace(other, height=800), exact])
+
+    # A wider gap between the same two diagrams may corroborate an earlier
+    # source slot. A different second diagram must stay unresolved.
+    repeated = Target('repeat', 600, 600, 100, standalone=True, neighbor='exact')
+    a = Block(4, 600, 500, 600, 250, 3000, 250)
+    b = replace(a, y=980)
+    prose = Block(4, 330, 1400, 870, 80, 9000, 80)
+    def repeat(second):
+        return spaced_locations(targets+[repeated], [
+            a, second, prose, anchor, Block(4, 1320, 930, 880, 80, 9000, 80),
+            middle, Block(4, 1320, 1700, 880, 80, 9000, 80),
+            final, Block(4, 1320, 2500, 880, 160, 18000, 160)])
+    assert 'repeat' in repeat(b)
+    assert 'repeat' not in repeat(replace(b, ink=3500))
+    assert 'repeat' not in repeat(replace(b, height=220))
+    assert 'repeat' not in repeat(replace(b, page=3))

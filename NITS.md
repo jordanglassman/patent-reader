@@ -145,3 +145,4 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 - **Adjacent chemical images blocked the final compound list.** Match the two grant groups together when the printed continuation, widths and text identify both source positions. Retain uncertainty for ambiguous groupings.
 - **Older patents lost chemical images with leading zeros.** US9000161B2 and US8309718B2 use eight-digit grant numbers in image filenames. Keep ambiguous PDF locations unresolved even when source filenames pass validation.
 - **Several structures can share a single source image.** Preserve the full printed group and its labels when a unique division agrees with source dimensions. Leave ambiguous divisions and unsupported full-width lists unresolved.
+- **Variable whitespace hid paired claim diagrams.** Check rows separately and retain the PDF spacing when independent anchors agree. Reject uncorroborated changes in size or order.

@@ -279,3 +279,25 @@ for (const [edition, pages] of [
     }
   })
 }
+
+test('variable print spacing keeps all four claim images linked to page 52', async ({ page }) => {
+  test.skip(!process.env.CHEMICAL_SPACING, 'Requires the saved application with paired diagrams')
+  await page.route('**/chemistry/*', (route) =>
+    route.request().method() === 'POST' ? route.fulfill({ status: 403 }) : route.continue(),
+  )
+  await page.goto('/#US20260265235A1?view=text')
+  const items = page.locator('#claims-body .structure')
+  for (let i = -4; i < 0; i++) {
+    const item = items.nth(i)
+    await item.scrollIntoViewIfNeeded()
+    const image = item.getByAltText('Possible structure · verify in PDF')
+    await expect(image).toBeVisible()
+    await expect
+      .poll(() => image.evaluate((el: HTMLImageElement) => el.naturalHeight))
+      .toBeGreaterThan(300)
+    const link = item.getByRole('button', { name: /Possible match/ })
+    await expect(link).toHaveAttribute('title', /PDF page 52$/)
+    await link.press('Enter')
+    await expect(page.getByLabel('Page number', { exact: true })).toHaveValue('52')
+  }
+})

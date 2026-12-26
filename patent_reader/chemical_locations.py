@@ -43,6 +43,7 @@ class Block:
     continued: bool = False
     chain: bool = False
     group_rows: int = 0
+    paired: tuple[tuple[int, int, int], ...] = ()
 
     def region(self) -> tuple[int, int, int, int, int]:
         # Preserve the entire isolated component group with a white border.
@@ -390,6 +391,89 @@ def grouped_locations(pair: list[Target], printed: list[Block]) -> dict[str, Reg
             last.token: ((page, min(x, x2), y, max(right, right2), bottom),)}
 
 
+def paired_rows(band: np.ndarray, left: int, right: int) -> tuple[tuple[int, int, int], ...]:
+    """Measure two sparse, right-aligned drawings within a single print block."""
+    rows = np.flatnonzero(band.any(axis=1))
+    breaks = np.flatnonzero(np.diff(rows) > 10)
+    if len(breaks) != 1:
+        return ()
+    parts = []
+    for run in np.split(rows, breaks+1):
+        ink = band[run]
+        xs = np.flatnonzero(ink.any(axis=0))
+        width = int(xs[-1]-xs[0])+1
+        height = int(run[-1]-run[0])+1
+        count = int(ink.sum())
+        if (not 180 <= height <= 600 or len(run) < .9*height or width < 400
+                or not .009 <= count/(width*height) <= .055
+                or abs(left+int(xs[-1])+1-right) > 3):
+            return ()
+        parts.append((width, height, count))
+    return tuple(parts)
+
+
+def spaced_locations(suffix: list[Target], printed: list[Block]) -> dict[str, Regions]:
+    """Anchor compressed two-row illustrations to an exact diagram and surrounding prose."""
+    if len(suffix) < 3:
+        return {}
+    final, middle, anchor = suffix[:3]
+    if (not all(t.suffix and t.standalone for t in suffix[:3])
+            or anchor.neighbor != middle.token or middle.neighbor != final.token
+            or min(abs(a.width-b.width) for a, b in
+                   ((anchor, middle), (anchor, final), (middle, final))) < 20):
+        return {}
+    diagrams = [i for i, b in enumerate(printed)
+                if b.height >= 96 and b.ink < .065*b.width*b.height]
+    if len(diagrams) < 3:
+        return {}
+    positions = diagrams[-3:][::-1]
+    last = printed[positions[0]]
+    boundary = len(printed)
+    result = {}
+    for t, index in zip(suffix[:3], positions):
+        b = printed[index]
+        ink = sum(x.ink for x in printed[index+1:boundary])
+        boundary = index
+        if (b.page != last.page or (b.x < 1280) != (last.x < 1280)
+                or b.continued or b.y+b.height >= 3160
+                or abs(b.x+b.width-last.x-last.width) > 3
+                or abs(b.width-t.width) > 4
+                or not t.following*76 <= ink <= t.following*106):
+            return {}
+        if t is anchor:
+            if (abs(b.height-t.height) > 10 or b.occupied < .8*b.height
+                    or b.ink < .009*b.width*b.height):
+                return {}
+        elif (len(b.paired) != 2 or not .78*t.height <= b.height <= .95*t.height
+              or min(w for w, _, _ in b.paired) < .9*t.width):
+            return {}
+        result[t.token] = (b.region(),)
+
+    # A repeated source size can corroborate an expanded pair in the
+    # preceding column. Compare both components independently, in order.
+    if len(suffix) < 4 or len(diagrams) < 5 or last.x < 1280:
+        return result
+    earlier = suffix[3]
+    i, j = diagrams[-5:-3]
+    a, b = printed[i], printed[j]
+    if (not earlier.standalone or earlier.neighbor != anchor.token
+            or (earlier.width, earlier.height) != (final.width, final.height)
+            or j != i+1 or a.page != last.page or b.page != last.page
+            or max(a.x, b.x) >= 1280 or a.continued or b.continued
+            or abs(a.x+a.width-b.x-b.width) > 3
+            or not earlier.height <= b.y+b.height-a.y <= earlier.height*1.4
+            or not earlier.following*76 <= sum(x.ink for x in printed[j+1:boundary]) <= earlier.following*106):
+        return result
+    for part, (width, height, count) in zip((a, b), last.paired):
+        if (abs(part.width-width) > 4 or abs(part.height-height) > 5
+                or abs(part.ink-count) > .04*count or part.occupied < .9*part.height):
+            return result
+    left = min(a.x, b.x)
+    result[earlier.token] = (Block(a.page, left, a.y, max(a.x+a.width, b.x+b.width)-left,
+                                   b.y+b.height-a.y, 0, 0).region(),)
+    return result
+
+
 def blocks(mask: np.ndarray, page: int, grant: bool, grouped: bool = False) -> list[Block]:
     out = []
     # Exclude headers and the grant's center line numbers.
@@ -406,11 +490,14 @@ def blocks(mask: np.ndarray, page: int, grant: bool, grouped: bool = False) -> l
             continued = top == (360 if grant else 460) and continuation(column, top)
             count = (group_rows(band, continued) if grouped and grant
                      and bottom-top >= 300 and len(xs) >= 730 else 0)
+            paired = ()
+            if not grant and 370 <= bottom-top <= 1240 and xs[-1]-xs[0]+1 >= 400:
+                paired = paired_rows(band, left, left+int(xs[-1])+1)
             out.append(Block(page, left+int(xs[0]), top, int(xs[-1]-xs[0])+1,
                              bottom-top, int(band.sum()), len(run),
                              continued,
                              grant and left == 1290 and top >= 2950
-                             and chain_end(band[:, xs[0]:xs[-1]+1]), count))
+                             and chain_end(band[:, xs[0]:xs[-1]+1]), count, paired))
     return out
 
 
@@ -736,6 +823,8 @@ def scan(data: bytes, wanted: list[Target], grant: bool,
     hits.update(earlier(wanted, found, hits))
     if wide:
         hits.update(wide_locations(wide, bands, hits, wanted))
+    if not hits and not grant:
+        hits = spaced_locations(suffix, found)
     return hits, certificate
 
 

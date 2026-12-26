@@ -224,6 +224,8 @@ def test_saved_fresh_chemistry_replay(tmp_path, monkeypatch):
         start, spans = stacks.get(edition, (0, []))
         groups = {f'EMI-C{i:05d}': span for i, span in enumerate(spans, start)}
         expected.update({token: span[0] for token, span in groups.items()})
+        if edition == 'US20260265235A1':
+            expected.update({f'EMI-C{i:05d}': 52 for i in range(180, 184)})
         if edition == 'US9000161B2':
             expected.update({f'EMI-C{i:05d}': page for i, page in extra.items()})
         source = cache.put(record.with_suffix('.html').read_bytes())
@@ -246,6 +248,17 @@ def test_saved_fresh_chemistry_replay(tmp_path, monkeypatch):
                 continue
             assert response.status_code == 200
             found[token] = int(response.headers['X-Chemistry-Candidate-Page'])
+            if edition == 'US20260265235A1':
+                # Labels and diagrams stay together on physical page 52.
+                import numpy as np
+                with Image.open(io.BytesIO(response.content)) as crop:
+                    rows = np.flatnonzero((np.asarray(crop.convert('L')) < 190).any(axis=1))
+                    runs = np.split(rows, np.flatnonzero(np.diff(rows) > 6)+1)
+                    assert len(runs) == (1 if token == 'EMI-C00181' else 2)
+                    assert all(len(run) > 170 for run in runs)
+                    if len(runs) == 2:
+                        gap = runs[1][0]-runs[0][-1]
+                        assert gap > 150 if token == 'EMI-C00180' else 6 < gap < 25
             if token in groups:
                 end = groups[token][1]
                 assert response.headers.get('X-Chemistry-Continuation-Page') == (str(end) if end else None)
@@ -259,7 +272,7 @@ def test_saved_fresh_chemistry_replay(tmp_path, monkeypatch):
                     image.verify()
                 added += 1
         assert found == expected, edition
-    assert (previous, added) == (216, 27)
+    assert (previous, added) == (216, 31)
 
 
 @pytest.mark.parametrize('kind', ['A', 'B1', 'B2'])
