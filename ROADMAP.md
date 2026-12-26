@@ -246,3 +246,8 @@ The current fallback uses evidence about the file, with no publication date cuto
 - [x] Replay both 24-document chemistry samples with CHEMICAL_HOLDOUT and CHEMICAL_FRESH. Verify 15 grouped excerpts in US11635686B2, US20050090529A1 and US20200048262A1, including keyboard navigation using CHEMICAL_STACKS and CHEMICAL_PDF_REPLAY with an isolated saved cache.
 - [x] Check the expanded and compact diagram pairs on physical page 52 of US20260265235A1 with CHEMICAL_FRESH, plus CHEMICAL_SPACING and CHEMICAL_PDF_REPLAY in the isolated browser. Replay the earlier sample with CHEMICAL_HOLDOUT.
 - [x] Replay the single-sheet counter in US11447479B2 and all 54 body pages of US20260265235A1 with CHEMISTRY_COMPAT. Check both cases in Linux staging with the runtime archive and private cache isolation.
+
+### Adaptive US PDF retrieval
+
+- [x] Integrate the earlier full-PDF selection work with the combined reader and chemistry diagnostics. Exercise authenticated routing with simulated services only. Check saved partial revisions, fallback charges, private isolation, printed coordinates, drawing sheets and reviewed claim links.
+- [ ] Rehearse the combined archive, mixed-cache rollback and scaled PDF display in isolated Linux staging before deployment.

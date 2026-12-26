@@ -14,6 +14,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from .folio_fonts import HEADER_FONT
+from .scan_geometry import scan_crop
 
 SIZE = (2560, 3300)
 LEGACY_SIZE = (2320, 3408)
@@ -29,6 +30,7 @@ class Sheet:
     path: Path
     size: tuple[int, int] = SIZE
     centers: tuple[int, int, int, int] | None = None
+    crop: int | None = None
 
 
 def _mask(image: Image.Image) -> np.ndarray:
@@ -236,13 +238,15 @@ def eligible_pages(info: str, inventory: str) -> set[int]:
 def discover(pdf: Path) -> tuple[list[Sheet], list[int]]:
     """Inspect a verified PDF in its own temporary working directory."""
     info = _output('pdfinfo', '-box', '-f', '1', '-l', '999999', str(pdf))
-    pages = eligible_pages(info, _output('pdfimages', '-list', str(pdf)))
-    if not pages:
-        return [], []
+    inventory = _output('pdfimages', '-list', str(pdf))
     total = re.search(r'^Pages:\s+(\d+)', info, re.M)
-    if not total or max(pages) > int(total[1]):
+    if not total:
         return [], []
     count = int(total[1])
+    crop = scan_crop(info, inventory, SIZE)
+    pages = eligible_pages(info, inventory) if crop is None else set(range(1, count+1))
+    if not pages or max(pages) > count:
+        return [], []
     sheets = []
     # Extract only eligible runs. Poppler includes the PDF page number in
     # each name, so skipped pages and extra images cannot shift later headers.
@@ -267,7 +271,7 @@ def discover(pdf: Path) -> tuple[list[Sheet], list[int]]:
                     if shifted:
                         left, centers = shifted
             if left:
-                sheets.append(Sheet(page, left, path, size, centers))
+                sheets.append(Sheet(page, left, path, size, centers, crop))
             else:
                 path.unlink()
     accepted = consistent(sheets)

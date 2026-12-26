@@ -438,3 +438,9 @@ Run the spacing fallback only for applications without existing suggestions. Req
 When a resized certificate counter loses its final number, retry at native resolution only if the first number agrees with the heading. Require the complete numeric counter to corroborate any ambiguous bars. Retain exact edition and consecutive attachment checks.
 
 For Liberation Serif application page numbers, compare smoothed stroke placement, require separation from other digits and capital I, and check the upper flag of a one. The expected position is never an input to classification. Retain full sequence, repeated header and paragraph evidence. Version no-drawings-3 invalidates prior absence assessments.
+
+### Adaptive full PDF retrieval and chemistry
+
+On a cold open the anonymous US reader reserves two transfers. The observed July 2025 boundaries (grant 12369503, application 20250241218) select the first request only. Later numbers go directly to the public PDF service alongside HTML. Earlier eligible numbers try one edition-specific Google link from verified HTML, followed by a separately charged USPTO request if rejected. Existing valid PDFs remain cached. Text-only records can recover via their saved HTML without another text lookup. Private caches stay in memory. PDF and HTML hashes retain their actual provenance.
+
+The server checks every page box and scan inventory before accepting a scaled scan. Folio offsets the printed line coordinates for clipped margins and the browser checks the PDF.js image placement before displaying those coordinates. Publication-specific evidence stays tied to reviewed bytes. For US11597701B2 all 204 decoded page images matched in order across the saved Google and USPTO copies. The two exact file hashes are approved separately. Claim links require an identical parsed claims subtree, including image IDs and URLs. No other PDF inherits these links by filename, page count or edition alone.

@@ -26,13 +26,44 @@ from .folio_fonts import digit_version
 DRAWING_VERSION = 'scanned-pages-2'
 # RETRIEVAL.md documents the full-PDF visual reviews. Never infer absence
 # from a zero count, or carry this decision over to a changed PDF.
+# Both saved files have identical decoded scans on every page, in order.
+GOOGLE_NO_SHEETS = {
+    '3ca038f90818f4cc54dc7df793b9be5f0a870ec1d9f9ea815533689eac388cb5': 'US11597701B2',
+}
 NO_SHEETS = {
+    **GOOGLE_NO_SHEETS,
     'dfe2b7ba10a99e3e1de6a4904f7fa0df6e1d5b14d33104a2310c63cee1d91136': 'US11597701B2',
     '0dc10de9ca24beb2315a6b9942ab938b1f0dd347f008e2c1bee0a6b8f7f4d3e5': 'US20260382726A1',
     '9577f7b32731e13063843ba426cf4dca32ef206aa47b9e7538129211b4dad94f': 'US20010000001A1',
     '40a4583aedb8ff3fc2ec930ba3f481224bdbae8c953d3b1ff2f1162b03fc7693': 'US7067468B2',
 }
+# These reviewed exceptions depend on an exact USPTO PDF hash.
+USPTO_REVIEWS = (set(NO_SHEETS.values()) - set(GOOGLE_NO_SHEETS.values())) | {
+    historical.EDITION, google_html.INLINE_CLAIM_PAIR[0], *(key[0] for key in google_html.REVIEWS),
+}
 FAILURES = (ValueError, OSError, subprocess.SubprocessError, httpx.HTTPError, etree.LxmlError)
+
+
+# July 2025 link availability study (RETRIEVAL.md). These are routing hints
+# only. Never use them to infer an edition, date or PDF identity.
+USPTO_GRANT_FROM = 12_369_503
+USPTO_APPLICATION_FROM = 2025_0241218
+
+
+def prefer_public_pdf(key: str) -> bool:
+    """Choose the initial transport from a normalized US identifier."""
+    if key.endswith('A') or key in USPTO_REVIEWS:
+        return True
+    digits = sources.number(key)[2:]
+    if len(digits) == 11:
+        return int(digits) >= USPTO_APPLICATION_FROM
+    return int(digits) >= USPTO_GRANT_FROM
+
+
+def candidate_url(source: bytes, edition: str, date: str | None) -> str | None:
+    if not date or prefer_public_pdf(edition):
+        return None
+    return sources.google_pdf_url(source, edition)
 
 
 def core_metadata(metadata: dict) -> bool:
@@ -74,12 +105,26 @@ class Reader:
     ep_preview = False
 
     def __init__(self, cache: Cache, fetch: Callable = sources.download, offline: bool = False,
-                 *, allow_preview: bool = True, parallel_fetch: bool = True):
+                 *, allow_preview: bool = True, parallel_fetch: bool = True,
+                 google_fetch: Callable[[str, str], sources.Download] | None = None):
+        self.google_fetch = google_fetch
         self.parallel_fetch = parallel_fetch
         self.allow_preview = allow_preview
         self.cache = cache
         self.fetch = fetch
         self.offline = offline
+
+    def google_transport(self) -> Callable[[str, str], sources.Download] | None:
+        # A fixture or an offline adapter must never acquire a live second transport.
+        return self.google_fetch or (sources.download_google if self.fetch is sources.download else None)
+
+    @staticmethod
+    def _candidate(fetch: Callable, url: str, edition: str, date: str) -> sources.Download:
+        asset = fetch(url, edition)
+        if asset.url != url or sources.verify_pdf(asset.data, edition, date) != edition:
+            raise sources.ConflictingEdition()
+        sources.verify_google_scan(asset.data, edition)
+        return asset
 
     def private_snapshot(self, cache: 'MemoryCache', value: str, mode: str) -> dict:
         cache.seed(self.cache, sources.identifier(value))
@@ -114,15 +159,17 @@ class Reader:
             provisional = None
             online = not self.offline and mode != 'cached'
             edition = record.get('edition')
-            # The public PDF URL depends only on the number. Check its edition
-            # against the resolved HTML on this thread before publishing anything.
+            google = self.google_transport()
             pending_pdf = None
+            pending_google = None
+            pool = None
             if online and not old and not check_only and self.parallel_fetch:
                 if before_fetch:
                     before_fetch(2)
                 pool = downloads.enter_context(ThreadPoolExecutor(max_workers=1))
-                started = monotonic()
-                pending_pdf = pool.submit(self.fetch, key, 'pdf')
+                if google is None or prefer_public_pdf(key):
+                    started = monotonic()
+                    pending_pdf = pool.submit(self.fetch, key, 'pdf')
             for kind in ('html', 'pdf'):
                 ref = record.get(kind)
                 data = self.cache.read(ref['sha256']) if ref else None
@@ -137,14 +184,30 @@ class Reader:
                     if check_only:
                         raise NeedsProcessing
                     pending = pending_pdf if kind == 'pdf' else None
-                    if before_fetch and pending_pdf is None:
+                    if before_fetch and pool is None:
                         before_fetch(1)
+                    verified = None
+                    if kind == 'pdf' and google and pending is None:
+                        # A saved text-only edition must also be able to recover on Retry.
+                        date = record.get('metadata', {}).get('publication_date')
+                        url = (candidate_url(html_data, edition, date)
+                               if not pool and html_data and edition and data is None else None)
+                        try:
+                            if pending_google is not None:
+                                verified = pending_google.result()
+                            elif url and date and edition:
+                                verified = self._candidate(google, url, edition, date)
+                        except FAILURES:
+                            # A rejected Google candidate is never a preview.
+                            if before_fetch:
+                                before_fetch(1)
                     try:
                         contacted_source = True
                         if kind == 'pdf' and pending is None:
                             started = monotonic()
                         try:
-                            result = pending.result() if pending is not None else self.fetch(edition or key, kind)
+                            result = verified or (pending.result() if pending is not None
+                                                  else self.fetch(edition or key, kind))
                         except httpx.RemoteProtocolError:
                             # Retry a quick disconnect once from byte zero. Don't double a slow
                             # download, repeat a rejection, or replace an existing good PDF.
@@ -155,6 +218,8 @@ class Reader:
                             result = self.fetch(edition or key, kind)
                         if kind == 'html':
                             resolved, metadata = sources.inspect_html(result.data, edition or key)
+                        elif verified is not None:
+                            resolved = edition
                         else:
                             date = record.get('metadata', {}).get('publication_date')
                             if date and edition and edition.endswith(('A', 'A1', 'A9')) and html_data:
@@ -180,6 +245,14 @@ class Reader:
                         record[kind] = dict(url=result.url, at=result.at, sha256=self.cache.put(data))
                         if kind == 'html':
                             record['metadata'] = metadata
+                            if pool and pending_pdf is None:
+                                date = metadata.get('publication_date')
+                                url = candidate_url(data, edition, date) if google else None
+                                if url and google and date:
+                                    pending_google = pool.submit(self._candidate, google, url, edition, date)
+                                else:
+                                    started = monotonic()
+                                    pending_pdf = pool.submit(self.fetch, edition, 'pdf')
                             emit = early_text.get()
                             if (emit and self.allow_preview and not old and mode == 'open'
                                     and metadata.get('publication_date')):

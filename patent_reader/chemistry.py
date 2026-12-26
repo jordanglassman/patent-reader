@@ -11,7 +11,7 @@ from threading import Lock
 import time
 from weakref import WeakKeyDictionary
 
-from lxml import html
+from lxml import etree, html
 from PIL import Image
 
 from .cache import Cache, digest
@@ -20,16 +20,33 @@ from .chemical_pdf import REGIONS, Excerpts
 
 HOST = 'patentimages.storage.googleapis.com'
 LIMIT = 4_000_000
-# First physical page of each claim image, checked against these exact input pairs.
+# Page links only. Require identical parsed claims, including all text, image
+# URLs, numbering, order and attributes. Never reuse regions by page number.
 REVIEWED = {
-    ('eb8fa1f8ea407944d8265d926a69305b91ed62cf4e2092afd116c4e2123fd501',
-     'dfe2b7ba10a99e3e1de6a4904f7fa0df6e1d5b14d33104a2310c63cee1d91136'):
+    ('US11597701B2', 'b5c9133d0fdb5f8dc119e7debc40a81a863f8d2053eac78a4d2d590150a69db2'): (
+        {'dfe2b7ba10a99e3e1de6a4904f7fa0df6e1d5b14d33104a2310c63cee1d91136',
+         '3ca038f90818f4cc54dc7df793b9be5f0a870ec1d9f9ea815533689eac388cb5'},
         {'EMI-C00385': 201, 'EMI-C00386': 201, 'EMI-C00387': 202,
-         'EMI-C00388': 203, 'CUSTOM-CHARACTER-00015': 202, 'CUSTOM-CHARACTER-00016': 203},
-    ('0fa150d0a66456fec42ff17414b7edca03bdb525d94d2b51812277a040a45e10',
-     '0dc10de9ca24beb2315a6b9942ab938b1f0dd347f008e2c1bee0a6b8f7f4d3e5'):
-        {'EMI-C00140': 66, 'EMI-C00141': 66, 'EMI-C00142': 67},
+         'EMI-C00388': 203, 'CUSTOM-CHARACTER-00015': 202, 'CUSTOM-CHARACTER-00016': 203}),
+    ('US20260382726A1', '37dbe6e05967b0ac4d217cfdfd258ef696d7761287cc0268f2014c27ac91642f'): (
+        {'0dc10de9ca24beb2315a6b9942ab938b1f0dd347f008e2c1bee0a6b8f7f4d3e5'},
+        {'EMI-C00140': 66, 'EMI-C00141': 66, 'EMI-C00142': 67}),
 }
+
+
+def reviewed_pages(root: html.HtmlElement, edition: str, pdf: str) -> dict[str, int]:
+    if not pdf or not any(ed == edition for ed, _ in REVIEWED):
+        return {}
+    claims = root.xpath('//section[@itemprop="claims"]')
+    if len(claims) != 1:
+        return {}
+    key = edition, digest(etree.tostring(claims[0], with_tail=False))
+    review = REVIEWED.get(key)
+    if not review or pdf not in review[0]:
+        return {}
+    # An extra copy outside the claims would make a token ambiguous.
+    ids = root.xpath('//*[@id]/@id')
+    return review[1] if all(ids.count(token) == 1 for token in review[1]) else {}
 
 
 @dataclass(frozen=True)
@@ -83,7 +100,7 @@ def catalog(source: bytes, edition: str, pdf: str) -> dict[str, Asset]:
     if [a.text_content().strip() for a in root.xpath('//dd[@itemprop="publicationNumber"]')] != [edition]:
         return {}
     pair = (digest(source), pdf)
-    pages = REVIEWED.get(pair, {})
+    pages = reviewed_pages(root, edition, pdf)
     regions = REGIONS.get(pair, {})
     images = validated_images(root, edition)
     result = {}

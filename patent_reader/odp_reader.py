@@ -125,6 +125,16 @@ class FallbackReader(XmlReader):
             old = self.cache.find(key)
             if old:
                 key = old['edition']
+            # Keep the original HTML on a PDF-only recovery. A missing PDF
+            # must not force permanent text-only hits or an authenticated call.
+            recover_pdf = (old and old.get('html') and old.get('text') and not old.get('xml')
+                           and not old.get('pdf') and not self.offline and mode in ('open', 'retry')
+                           and (mode == 'open' or old['text'].get('warnings') in ([], ['chemical_image_reference']))
+                           and self.intact(old))
+            if recover_pdf:
+                if shutil.disk_usage(self.cache.blobs).free < 2 * 1024**3:
+                    raise OSError('Local storage reserve reached')
+                return self._open(key, mode, before_fetch=before_fetch)
             if self.offline or mode == 'cached' or (mode == 'open' and old and old.get('text')):
                 if old and 'xml' in old:
                     if old['text']['version'].startswith(VERSION) and self.intact(old):
@@ -141,36 +151,45 @@ class FallbackReader(XmlReader):
                 state = self.status(old)
                 pdf_only = (state['text'] == state['metadata'] == 'ready'
                             and (state['pdf'] == 'missing' or state['drawings'] in ('missing', 'review')))
-            if before_fetch:
-                before_fetch(1 if pdf_only else 2)
-            with ThreadPoolExecutor(max_workers=1) as pool:
-                pdf = pool.submit(self.fetch, key, 'pdf')
-                if pdf_only and old:
+            if pdf_only and old:
+                if before_fetch:
+                    before_fetch(1)
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    pdf = pool.submit(self.fetch, key, 'pdf')
                     candidate = {k:v for k,v in old.items() if k not in (
                         'revision', 'preview', 'pdf_issue', 'pdf', 'drawings')}
                     errors = self.attach_pdf(candidate, pdf, mode)
                     return self.commit_candidate(old, candidate, errors)
-                return self.resolve(key, mode, old, pdf, generation, before_fetch)
+            return self.resolve(key, mode, old, generation, before_fetch)
 
     def intact(self, record: dict) -> bool:
         return self.previous_intact(record) and (
             'xml' not in record or self.cache.read(record['xml']['sha256']) is not None)
 
-    def resolve(self, key: str, mode: str, old: dict | None, pdf: Future[sources.Download],
+    def resolve(self, key: str, mode: str, old: dict | None,
                 generation: int | None, before_fetch: Callable[[int], None] | None = None) -> dict:
         # Stage the primary result so a partial response cannot overwrite a good XML revision.
         stage = MemoryCache()
         received = None
+        pdf: Future[sources.Download] = Future()
 
         def fetch(identifier: str, kind: str) -> sources.Download:
-            nonlocal received
+            nonlocal received, pdf
             if kind == 'pdf':
+                if pdf.done():
+                    pdf = Future()  # A charged retry replaces a failed transport result.
+                try:
+                    pdf.set_result(self.fetch(identifier, kind))
+                except FAILURES as exc:
+                    pdf.set_exception(exc)
                 return pdf.result()
             received = self.google(identifier)
             return received
 
         try:
-            errors = Reader(stage, fetch, allow_preview=old is None, parallel_fetch=False).open(key)['errors']
+            primary = Reader(stage, fetch, allow_preview=old is None,
+                             google_fetch=self.google_transport() if not old or not old.get('pdf') else None)
+            errors = primary.open(key, before_fetch=before_fetch)['errors']
         except Unresolved as exc:
             errors = exc.args[0]
         record = stage.find(key)
@@ -191,6 +210,13 @@ class FallbackReader(XmlReader):
 
         if record and 'text' in record and usable_text(json.loads(stage.objects[record['text']['sha256']])):
             return self.commit_candidate(old, record, errors, stage)
+
+        # Recheck the selected bytes against XML without issuing another request.
+        if not pdf.done():
+            ref = (record or {}).get('pdf')
+            if not ref:
+                raise Unresolved(errors)
+            pdf.set_result(sources.Download(stage.objects[ref['sha256']], ref['url'], ref['at']))
 
         # Pin any resolved edition (including an independently verified PDF).
         target = record['edition'] if record else key

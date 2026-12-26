@@ -43,6 +43,7 @@ def processor() -> str:
                   + (italic.read_bytes() if italic.is_file() else b'') + Path(__file__).with_name('folio_scan.py').read_bytes()
                   + Path(__file__).with_name('folio_verify.py').read_bytes()
                   + Path(__file__).with_name('folio_headers.py').read_bytes()
+                  + Path(__file__).with_name('scan_geometry.py').read_bytes()
                   + Path(grant_notices.__file__).read_bytes()
                   + HEADER_FONT.read_bytes() + FONT.read_bytes() + str(versions).encode())
 
@@ -89,6 +90,13 @@ def scan_map(cache: Cache, record: dict) -> bytes | None:
                           width=sheets[0].size[0], height=sheets[0].size[1], processor=processor(),
                           headers=[dict(page=s.page, left=s.left, right=s.left+1) for s in sheets],
                           unknownPages=unknown)
+            crop = sheets[0].crop
+            if crop is not None:
+                result['scanCrop'] = crop
+                result['width'] -= 2*crop
+                for line in result['lines']:
+                    if 'x' in line:
+                        line['x'] -= crop
             data = json.dumps(result, separators=(',', ':')).encode()
         # Cache negative results too. A zero-byte blob signals PDF.js fallback.
         with db:

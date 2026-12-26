@@ -11,6 +11,12 @@ from PIL import Image
 REVIEWED = {
     ('US5509853A', 'd3838570fc8ed5d85cadc63739156cd75440b74fe0b91d8f101d3ba53b302001', 9):
         'correction',
+    # Both copies have two distinct one-page certificates. At these resolutions
+    # the page counters or punctuation can be misread. Verified on both scans.
+    **{('US8672134B2', sha, page): 'correction' for sha in (
+        '9f505492762cdde4afed278cb9bfbf7b977ac041586e088d5303cfde956da6c8',
+        '7d8667c8de32c0b9cdeb96347e12969113b308c790578fb45726766f3d712cd9',
+    ) for page in (20, 21)},
 }
 
 

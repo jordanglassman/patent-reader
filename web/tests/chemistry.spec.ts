@@ -34,6 +34,11 @@ test('saved grant loads only visible images, links the scan and marks copied gap
     await image.scrollIntoViewIfNeeded()
     await expect(image.locator('img')).toBeVisible()
   }
+  await expect(claims.locator('.chemical button[data-page]')).toHaveCount(6)
+  expect(await claims.locator('.chemical button[data-page]').evaluateAll((items) =>
+    items.map((item) => item.getAttribute('data-page')),
+  )).toEqual(['201', '201', '202', '202', '203', '203'])
+  await expect(page.locator('.warning')).not.toContainText('cannot display some source elements')
   await page.locator('.copyAll').click()
   await expect
     .poll(() =>

@@ -93,7 +93,8 @@ class PrivateReader(Reader):
                     (getattr(self.regular, 'wo_enabled', False) and self.regular.foreign(value))):
                 doc = self.regular.private_snapshot(cache, value, mode)
             else:
-                doc = Reader(cache, self.fetch).open(value, mode, before_fetch=before_fetch)
+                doc = Reader(cache, self.fetch, google_fetch=self.regular.google_transport()).open(
+                    value, mode, before_fetch=before_fetch)
             self.cache = cache
             for ref in [doc.get(k) for k in ('text', 'pdf', 'preview')] + doc.get('drawings', {}).get('sheets', []):
                 if ref:

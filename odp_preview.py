@@ -40,7 +40,9 @@ DIST = HOME/'web'
 
 
 class LocalReader(XmlReader):
-    def open(self, value: str, mode: str = 'open') -> dict:
+    def open(self, value: str, mode: str = 'open', *, before_fetch: None = None) -> dict:
+        if before_fetch is not None:
+            raise ValueError('Local preview requires loopback access')
         key = sources.identifier(value)
         with jobs.job(('open', sources.number(key))), self.cache.guard():
             old = self.cache.find(key)

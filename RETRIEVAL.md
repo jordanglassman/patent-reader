@@ -279,3 +279,11 @@ The nine-edition chemistry replay uses saved HTML and PDF inputs. Set NO_SHEETS_
 | US20260358288A1 | Printed sheet labels and figure references | 3 |
 
 This evidence covers the tested US portrait scan layout. Missing or conflicting page evidence, figure references and ambiguous digits leave absence unconfirmed. The detector does not determine whether a publication's inline chemical images are available.
+
+### Offline adaptive retrieval and chemistry replay
+
+The US11597701B2 report used HTML SHA-256 fa69bc71e9c6f2d0b6e522ab1bed9d238c7ca7534e09ace25a09e17a8ed7d660. Its claims and those of the original reviewed HTML both serialize to the same fingerprint in the [review table](patent_reader/chemistry.py). The saved Google scan passed the cover, issue date and geometry checks. The browser replay verified six ordered page links (201, 201, 202, 202, 203, 203), click navigation, 387 structure omissions and 16 symbol omissions in copied text.
+
+The 263-page source-selection replay dispatched 215 public PDF requests concurrently with HTML, selected 47 Google candidates and used the public PDF after HTML once. Separately, the 48 saved Google files yielded 34 approved scans, 13 public-first routes and one rejected mixed-width application (US20250213434A1) with a verified public fallback. In US8672134B2 both scans have individual one-page correction certificates on pages 20 and 21. Their original headings were visually checked against the edition and counters. Across 98 additional chemistry HTML/PDF records the catalog recognized 20,090 references. US6603008B1 has unitless image dimensions and remains unverified. Catalog checks do not establish image availability.
+
+For reproducible fixture tests set GOOGLE_PDF_FIXTURES to the directory of paired .html, .google and .uspto files, CHEMISTRY_REPORT to the saved report HTML and CHEMICAL_PDF_CACHE to a disposable copy of the nine-edition image cache. Run test_google_retrieval.py, test_google_geometry.py, test_chemical_pdf.py and test_chemical_locations.py with pytest. Keep these files outside Git. These results measure offline behavior only.

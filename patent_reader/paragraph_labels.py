@@ -15,8 +15,9 @@ from drawings import SharedScans
 
 from .folio_headers import HEADER_FONT, _mask, digit
 from .model import Document
+from .scan_geometry import application_scan
 
-VERSION = 'printed-labels-2'
+VERSION = 'printed-labels-4'
 PENDING = {'check_inline_prefix', 'check_list_label'}
 # Native page size -> left column label start, right column start, list indent.
 LAYOUTS = {(2320, 3408): (250, 1223, 75),
@@ -83,15 +84,16 @@ def scan(pdf: Path, *, shared: SharedScans | None = None) -> list[tuple[int, str
     count = re.search(r'^Pages:\s+(\d+)', info, re.M)
     if not count or not 2 <= len(pages) <= 500 or len(pages) != int(count[1]):
         return []
-    for page, row in enumerate(pages, 1):
-        if (len(row) < 14 or row[0] != str(page) or row[2] != 'image' or
-                row[5:8] != ['gray', '1', '1'] or row[12:14] != ['72', '72'] or
-                (int(row[3]), int(row[4])) not in LAYOUTS or
-                not re.search(rf'^Page\s+{page} rot:\s+0\s*$', info, re.M)):
-            return []
-        for kind in ('MediaBox', 'CropBox'):
-            if not re.search(rf'^Page\s+{page} {kind}:\s+0\.00\s+0\.00\s+{row[3]}\.00\s+{row[4]}\.00\s*$', info, re.M):
+    if not application_scan(info, inventory):
+        for page, row in enumerate(pages, 1):
+            if (len(row) < 14 or row[0] != str(page) or row[2] != 'image' or
+                    row[5:8] != ['gray', '1', '1'] or row[12:14] != ['72', '72'] or
+                    (int(row[3]), int(row[4])) not in LAYOUTS or
+                    not re.search(rf'^Page\s+{page} rot:\s+0\s*$', info, re.M)):
                 return []
+            for kind in ('MediaBox', 'CropBox'):
+                if not re.search(rf'^Page\s+{page} {kind}:\s+0\.00\s+0\.00\s+{row[3]}\.00\s+{row[4]}\.00\s*$', info, re.M):
+                    return []
     readings: list[tuple[int, str]] = []
     if shared:
         # Keep all page-box, rotation and resolution checks above. A sorted

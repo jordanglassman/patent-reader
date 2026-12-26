@@ -66,6 +66,34 @@ def download(key: str, kind: str) -> Download:
         url = 'https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/' + number(key)[2:].zfill(7)
     else:
         raise ValueError('Unknown artifact')
+    return _download(url)
+
+
+def google_pdf_url(data: bytes, edition: str) -> str | None:
+    """Use only unambiguous first-party links from edition-checked HTML."""
+    root = html.fromstring(data, parser=html.HTMLParser(encoding='utf-8', no_network=True))
+    links = set(root.xpath('//a[@itemprop="pdfLink"]/@href | //meta[@name="citation_pdf_url"]/@content'))
+    if len(links) != 1:
+        return None
+    url = str(links.pop())
+    return url if _google_asset(url, edition) else None
+
+
+def _google_asset(url: str, edition: str) -> bool:
+    if not re.fullmatch(r'US[0-9]+(?:A[19]?|B[12])', edition):
+        return False
+    match = re.fullmatch(r'https://patentimages\.storage\.googleapis\.com/'
+                         r'(?:[0-9a-f]{2}/){3}[0-9a-f]{14}/(US[0-9]+(?:A[19]?|B[12])?)\.pdf', url)
+    return bool(match and match[1] in (edition, number(edition)))
+
+
+def download_google(url: str, edition: str) -> Download:
+    if not _google_asset(url, edition):
+        raise ValueError('Invalid Google PDF location')
+    return _download(url)
+
+
+def _download(url: str) -> Download:
     started = time.monotonic()
     at = datetime.now(timezone.utc).isoformat()
     with httpx.stream('GET', url, timeout=20, trust_env=False, follow_redirects=False) as response:
@@ -275,3 +303,23 @@ def sheets(data: bytes, *, verify_single: Callable[[Path, Path], bool] | None = 
         index = extract(pdf, folder, verify_single=verify_single, verify_absent=verify_absent, shared=shared)
         return [dict(page=s['page'], printed=s['printed'], data=(folder/s['file']).read_bytes())
                 for s in index['sheets']], index['warning'], index.get('confirmed_absent', False)
+
+
+def verify_google_scan(data: bytes, edition: str) -> None:
+    """Limit automatic selection to the scan layouts supported by the reader."""
+    from .scan_geometry import application_scan, scan_crop
+
+    with TemporaryDirectory() as tmp:
+        pdf = Path(tmp) / 'google.pdf'
+        pdf.write_bytes(data)
+
+        def output(*args: str) -> str:
+            return subprocess.run([*args, str(pdf)], check=True, capture_output=True,
+                                  timeout=20).stdout.decode(errors='replace')
+
+        info = output('pdfinfo', '-box', '-f', '1', '-l', '501')
+        inventory = output('pdfimages', '-list', '-l', '501')
+        supported = (application_scan(info, inventory) if edition.endswith(('A1', 'A9'))
+                     else scan_crop(info, inventory, (2560, 3300)) is not None)
+        if not supported:
+            raise InvalidPdf('Unsupported Google PDF geometry')

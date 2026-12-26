@@ -151,3 +151,7 @@ These are reported workflow problems. Keep numbers stable, append new entries an
 ### US11597701B2 · chemistry and interrupted downloads
 
 The reader classified supported image links, custom symbols and CDX/MOL metadata as unsupported. Recognize only validated references, keep unknown markup and missing images explicit, and distinguish an interrupted PDF transfer from a failed text conversion. [Offline regression](test_chemistry.py) · [Reader messages](web/tests/chemistryWarnings.spec.ts).
+
+### PDF recovery for US11597701B2
+
+Opening the saved text-only edition should retry the PDF using its verified Google link. Keep the chemistry copy disclosure and six reviewed claim links on pages 201–203 when the claims match the reviewed content. [Regression tests](test_google_retrieval.py) also reject altered claims, duplicate IDs and unknown scans.

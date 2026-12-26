@@ -1,3 +1,4 @@
+import { checkElectronic, verifyScan } from './scan'
 import { sessionHeaders } from '../private'
 import { navigable } from './citations.mjs'
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
@@ -50,6 +51,7 @@ async function electronic(pdf: PDFDocumentProxy, text: string, signal: AbortSign
             ? [{ str: t.str, x: t.transform[4] - x, y: t.transform[5] - y, w: t.width, h: t.height }]
             : [],
         )
+    if (items.length) await checkElectronic(page)
     pages.push({ width: right - x, height: top - y, items })
   }
   signal.throwIfAborted()
@@ -134,6 +136,14 @@ export async function loadIndex(
       const left = pairs.get(line.page)
       if (left === undefined || (line.col !== left && line.col !== left + 1))
         throw Error('A citation does not match the printed column headers.')
+    }
+    if ('scanCrop' in data) {
+      if (data.width !== 2560 - 2 * data.scanCrop || data.height !== 3300)
+        throw Error('Incorrect scan dimensions.')
+      for (const page of pairs.keys()) {
+        signal.throwIfAborted()
+        await verifyScan(await pdf.getPage(page), data.scanCrop)
+      }
     }
     pages = Array.from({ length: pdf.numPages }, () => ({ width: data.width, height: data.height }))
   }
