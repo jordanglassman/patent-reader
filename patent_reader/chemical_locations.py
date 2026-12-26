@@ -37,6 +37,7 @@ class Block:
     ink: int
     occupied: int
     continued: bool = False
+    chain: bool = False
 
     def region(self) -> tuple[int, int, int, int, int]:
         # Preserve the entire isolated component group with a white border.
@@ -104,6 +105,28 @@ def _connected(items: list[Target]) -> list[Target]:
     return [x for x in items if x.width > 910 or x.suffix or x.neighbor or x.token in neighbors]
 
 
+def chain_end(band: np.ndarray) -> bool:
+    """Look for a continuous thin zigzag ending at a page break, without OCR."""
+    h, w = band.shape
+    if not (28 <= h <= 80 and 180 <= w <= 420 and .06 <= band.mean() <= .16):
+        return False
+    # Sample back from the free end at the supported 3300-pixel scan scale.
+    # Each vertical slice must cross one stroke. Allow a label at the left.
+    stroke = band[:, -161:]
+    thickness = stroke.sum(axis=0)
+    top = stroke.argmax(axis=0)
+    bottom = h-1-stroke[::-1].argmax(axis=0)
+    if (thickness.min() < 2 or thickness.max() > 7
+            or np.any(bottom-top > thickness)):
+        return False
+    steps = np.diff((top+bottom)[::-8] / 2)
+    if np.any(np.abs(steps) > 7):
+        return False
+    slopes = np.sign(steps[np.abs(steps) >= 3])
+    legs = np.split(slopes, np.flatnonzero(np.diff(slopes))+1)
+    return len(legs) == 4 and all(3 <= len(leg) <= 7 for leg in legs)
+
+
 def blocks(mask: np.ndarray, page: int, grant: bool) -> list[Block]:
     out = []
     # Exclude headers and the grant's center line numbers.
@@ -119,7 +142,9 @@ def blocks(mask: np.ndarray, page: int, grant: bool) -> list[Block]:
             xs = np.flatnonzero(band.any(axis=0))
             out.append(Block(page, left+int(xs[0]), top, int(xs[-1]-xs[0])+1,
                              bottom-top, int(band.sum()), len(run),
-                             top == (360 if grant else 460) and continuation(column, top)))
+                             top == (360 if grant else 460) and continuation(column, top),
+                             grant and left == 1290 and top >= 2950
+                             and chain_end(band[:, xs[0]:xs[-1]+1])))
     return out
 
 
@@ -146,22 +171,35 @@ def split_regions(target: Target, first: Block, second: Block) -> Regions:
         return ()
     if not 2400 <= first.y+first.height <= 3150 or first.y < 410:
         return ()
-    # Both pieces must be sparse diagrams. A continuation label alone, prose,
-    # a table rule or an off-column image must not become the second piece.
-    for part in (first, second):
-        area = part.width * part.height
-        origin = 305 if part.x < 1280 else 1290
-        if not (part.height >= 180 and part.occupied >= .8 * part.height
-                and .009 * area <= part.ink < .065 * area
-                and origin+12 <= part.x and part.x+part.width <= origin+918
-                and .6 * target.width <= part.width <= target.width+6):
+    if first.chain:
+        # This short lead is only supported from the bottom right of a grant
+        # to a near-full-width diagram under the next page's continuation mark.
+        area = second.width * second.height
+        if not (not left and 2950 <= first.y <= 3090 and 1300 <= first.x <= 1330
+                and second.y == 360 and second.height >= 400
+                and 317 <= second.x and second.x+second.width <= 1224
+                and second.occupied >= .8 * second.height
+                and .009 * area <= second.ink < .065 * area
+                and abs(second.width-target.width) <= 10
+                and .84 * target.height <= first.height+second.height-27 <= target.height+10):
             return ()
-    # Typesetting removes white space at the break. Count the two drawings
-    # without the continuation line. Never use the tolerance for isolated images.
-    height = first.height + second.height - 27
-    if not (.89 * target.height <= height <= target.height+10
-            and abs(max(first.width, second.width)-target.width) <= 6):
-        return ()
+    else:
+        # Both pieces must be sparse diagrams. A continuation label alone, prose,
+        # a table rule or an off-column image must not become the second piece.
+        for part in (first, second):
+            area = part.width * part.height
+            origin = 305 if part.x < 1280 else 1290
+            if not (part.height >= 180 and part.occupied >= .8 * part.height
+                    and .009 * area <= part.ink < .065 * area
+                    and origin+12 <= part.x and part.x+part.width <= origin+918
+                    and .6 * target.width <= part.width <= target.width+6):
+                return ()
+        # Typesetting removes white space at the break. Count the two drawings
+        # without the continuation line. Never use the tolerance for isolated images.
+        height = first.height + second.height - 27
+        if not (.89 * target.height <= height <= target.height+10
+                and abs(max(first.width, second.width)-target.width) <= 6):
+            return ()
     # Preserve the relative horizontal placement and the printed continuation.
     parts = []
     for part in (first, second):

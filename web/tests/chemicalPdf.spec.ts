@@ -106,11 +106,16 @@ for (const [edition, claimPage, correctionPage] of [
 }
 
 for (const [edition, start, end] of [
+  ['US12780867B2', 117, 118],
   ['US20220213105A1', 64, 65],
   ['US20230024521A1', 35, 35],
 ] as const) {
   test(edition + ' displays both printed fragments and links the source', async ({ page }) => {
-    test.skip(!process.env.CHEMICAL_SPLITS, 'Requires saved split chemistry applications')
+    const small = edition === 'US12780867B2'
+    test.skip(
+      !(small ? process.env.CHEMICAL_SMALL : process.env.CHEMICAL_SPLITS),
+      'Requires the saved split chemistry document',
+    )
     await page.route('**/chemistry/*', (route) =>
       route.request().method() === 'POST' ? route.fulfill({ status: 403 }) : route.continue(),
     )
@@ -121,18 +126,18 @@ for (const [edition, start, end] of [
     await expect(img).toBeVisible()
     expect(
       await img.evaluate((el: HTMLImageElement) => el.naturalHeight / el.naturalWidth),
-    ).toBeGreaterThan(start === end ? 3 : 1.8)
+    ).toBeGreaterThan(small ? 0.65 : start === end ? 3 : 1.8)
     const open = item.getByRole('button', { name: /Possible match/ })
     await expect(open.locator('.chemicalSource')).toHaveAttribute(
       'data-label',
-      start === end ? /both columns.*35/ : /64–65/,
+      start === end ? /both columns.*35/ : new RegExp(start + '–' + end),
     )
     await open.press('Enter')
     const number = page.getByLabel('Page number', { exact: true })
     await expect(number).toHaveValue(String(start))
     const continuation = item.getByRole('button', { name: /continuation/ })
     if (start !== end) {
-      await expect(continuation).toHaveAttribute('title', /PDF page 65/)
+      await expect(continuation).toHaveAttribute('title', new RegExp('PDF page ' + end))
       await continuation.press('Enter')
       await expect(number).toHaveValue(String(end))
     } else {

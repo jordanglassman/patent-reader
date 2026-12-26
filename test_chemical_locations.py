@@ -196,3 +196,45 @@ def test_synthetic_wide_claim_source_rejects_groups_and_inline_images():
     assert not targets(source(image.replace('"no"', '"yes"')), sizes)
     assert not targets(source(image + '<img id="unknown">'), sizes)
     assert not targets(source(image.replace('</chemistry>', '<img id="unknown"></chemistry>')), sizes)
+
+
+def test_synthetic_thin_zigzag_requires_continuous_alternating_strokes():
+    from patent_reader.chemical_locations import chain_end
+    band = np.zeros((38, 240), dtype=bool)
+    x = np.arange(240)
+    y = 8 + abs(x % 80 - 40) // 2
+    for shift in range(4):
+        band[y+shift, x] = True
+    assert chain_end(band)
+    assert not chain_end(band[:, :100])
+    assert not chain_end(np.tile(band[:, :1], (1, 240)))  # horizontal rule
+    assert not chain_end(np.ones_like(band))
+    broken = band.copy()
+    broken[:, 173:176] = False
+    assert not chain_end(broken)
+    band[0, 173] = True
+    assert not chain_end(band)
+
+
+def test_synthetic_short_lead_requires_grant_break_geometry_and_prose():
+    from dataclasses import replace
+    first = Block(9, 1305, 3000, 240, 38, 960, 38, chain=True)
+    second = Block(10, 335, 360, 885, 545, 12000, 535, continued=True)
+    prose = Block(10, 330, 970, 850, 120, 9500, 100)
+    target = Target('example', 890, 650, 100, standalone=True)
+
+    def match(a=first, b=second, t=target):
+        return locate([t], [a, b, prose])
+
+    assert [r[0] for r in match()['example']] == [9, 10]
+    assert not match(a=replace(first, chain=False))
+    assert not match(a=replace(first, y=2620))
+    assert not match(b=replace(second, continued=False))
+    assert not match(b=replace(second, page=11))
+    assert not match(b=replace(second, y=460))
+    assert not match(b=replace(second, width=700))
+    assert not match(b=replace(second, ink=50000))
+    assert not match(t=replace(target, standalone=False))
+    assert not match(t=replace(target, height=800))
+    assert not match(t=replace(target, following=220))
+    assert not locate([target], [first, prose, second, prose])

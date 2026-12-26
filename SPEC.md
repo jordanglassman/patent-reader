@@ -144,7 +144,7 @@ When the primary image is missing, prefer independently reviewed excerpts for th
 
 For automatic claim suggestions followed by verified Certificates of Correction, distinguish the issued formula from the correction. Link the first certificate separately and retain all notices. Verify each numbered correction from its first sheet through its declared total, with a consistent patent number, kind code and consecutive physical pages. Unknown or incomplete attachments must not be skipped.
 
-An automatic suggestion may combine two parts of one claim image across consecutive printed columns. Require an independently detected continuation mark, matching layout and surrounding prose. Keep both parts in printed order, show the source pages, and provide keyboard navigation to each distinct page. Leave uncertain boundaries explicit.
+An automatic suggestion may combine two parts of one claim image across consecutive printed columns. Require an independently detected continuation mark, matching layout and surrounding prose. Keep both parts in printed order, show the source pages, and provide keyboard navigation to each distinct page. For unusually small opening fragments, require a continuous zigzag stroke at the foot of a grant column and a matching marked continuation on the next page. Preserve the printed separation without drawing a connection. Leave uncertain boundaries explicit.
 
 For narrow images beyond the continuous run at the end of the claims, require a unique adjacent pair in one source section, distinct geometry, compatible prose spacing and consistent printed order. Do not pair across unsupported images or section boundaries. Preserve reviewed excerpts and leave ambiguous occurrences unresolved.
 

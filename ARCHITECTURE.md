@@ -406,3 +406,9 @@ Measure dense rows in each column separately to estimate remaining prose. Reject
 The chemistry scan walks backward from the last PDF page. A numbered certificate must start this walk on its declared last sheet. Each preceding header must match the expected index, total, grant number and kind until the main heading on sheet one. A claim terminator cannot end an unfinished sequence. Legacy unnumbered single notices still require the main heading and identity. Check only header bands. When a serif one reads as a bar, require an independent numeric reading of the printed counter.
 
 The notice list verifies each numbered sequence against consecutive unmapped pages and links its first page once. Preserve the original scan, as-issued warning and correction link. On US12084453B2 the two suggested claim 49 diagrams are on PDF page 111. The certificate runs from pages 114 through 120 and includes a claim 48 diagram correction. Do not infer which other formulas are affected.
+
+### Short opening fragments in grants
+
+A short opening piece can fall below the normal minimum size for a split. For this case only, inspect the last 161 pixel columns of the isolated band at the bottom of the right column at 3300-pixel page height. Require a thin stroke with alternating slopes, allowing one pixel of scan noise within a slice. Check the next physical page for the centered continuation mark, a large sparse diagram, compatible source dimensions and trailing prose. Reuse the standard two-crop renderer with its blank-edge checks. Keep the printed break visible and never infer connectivity.
+
+The reference case is US12780867B2 claim 1 on physical pages 117 and 118. The smaller band is 249 by 38 pixels. Other stroke shapes and longer sequences remain unsupported by this rule.

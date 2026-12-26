@@ -88,12 +88,14 @@ ADDITIONS = {
 }
 
 
-# First page of the two confirmed breaks and five earlier matches unlocked by them.
+# First pages of confirmed breaks and the earlier matches they unlock.
 SPLIT_REPLAY = {
+    'US12780867B2': {158: 117},
     'US20220213105A1': {206: 63, 207: 63, 208: 64, 209: 64, 210: 64, 211: 64},
     'US20230024521A1': {70: 35},
 }
-CONTINUATIONS = {('US20220213105A1', 'EMI-C00211'): '65', ('US20230024521A1', 'EMI-C00070'): '35'}
+CONTINUATIONS = {('US12780867B2', 'EMI-C00158'): '118',
+                 ('US20220213105A1', 'EMI-C00211'): '65', ('US20230024521A1', 'EMI-C00070'): '35'}
 
 
 # Regression snapshot of suggestions only. Physical page, first and last image number.
@@ -175,6 +177,13 @@ def test_saved_correction_replay(tmp_path, monkeypatch):
             if token in old:
                 assert digest(response.content) == digest((root/f'{edition}-{token}.png').read_bytes())
                 previous += 1
+            elif edition == 'US12780867B2':
+                # Confirm both the short opening fragment and the larger continuation.
+                with Image.open(BytesIO(response.content)) as crop:
+                    ink = crop.convert('L').point(lambda v: 255 if v < 190 else 0)
+                    lead = ink.crop((0, 0, crop.width, crop.height // 10)).getbbox()
+                    assert lead and 0 < lead[0] < lead[2] < crop.width // 3
+                    assert ink.crop((0, crop.height // 3, crop.width, crop.height)).getbbox()
             elif token in wide:
                 assert image.width > image.height * 2
             elif token in earlier:
