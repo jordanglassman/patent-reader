@@ -81,6 +81,12 @@ def targets(root: html.HtmlElement, sizes: dict[str, tuple[int, int]]) -> list[T
             width, height = sizes[token]
             parent = node.xpath('ancestor::chemistry[1]')[0].getparent()
             standalone = len(parent.xpath('.//img')) == 1 and lengths[i] > 0
+            # Full-width claims use their own geometry. Keep them as barriers
+            # for both narrow-column algorithms, including grouped source images.
+            if (section is claims[0] and standalone and 1100 <= width <= 1900
+                    and 180 <= height <= 950 and following >= 45):
+                result.append(Target(token, width, height, following, standalone=True,
+                                     suffix=False, remaining=remaining))
             if not (220 <= width <= 910 and 110 <= height <= (4096 if standalone else 2100)):
                 suffix = False
                 neighbor = None
@@ -95,7 +101,7 @@ def targets(root: html.HtmlElement, sizes: dict[str, tuple[int, int]]) -> list[T
 
 def _connected(items: list[Target]) -> list[Target]:
     neighbors = {x.neighbor for x in items}
-    return [x for x in items if x.suffix or x.neighbor or x.token in neighbors]
+    return [x for x in items if x.width > 910 or x.suffix or x.neighbor or x.token in neighbors]
 
 
 def blocks(mask: np.ndarray, page: int, grant: bool) -> list[Block]:
@@ -261,6 +267,79 @@ def earlier(wanted: list[Target], printed: list[Block],
             for k, _ in pair if k not in anchored}
 
 
+def wide_bands(mask: np.ndarray, page: int, later_ink: int) -> tuple[list[tuple[Block, int]], int]:
+    """Measure intact application diagrams before the column split loses the gutter."""
+    # Dense rows approximate prose. Count each column separately so two sparse
+    # fragments at the same height do not become a line of text.
+    text = np.zeros(len(mask), dtype=np.int64)
+    for column in (mask[:, 305:1236], mask[:, 1290:2220]):
+        ink = column.sum(axis=1, dtype=np.int64)
+        text += np.where(ink >= 85, ink, 0)
+    trailing = np.cumsum(text[::-1])[::-1] + later_ink
+    rows = np.flatnonzero(mask.any(axis=1))
+    rows = rows[rows >= 410]
+    result = []
+    label = None
+    for run in np.split(rows, np.flatnonzero(np.diff(rows) > 36)+1):
+        if not len(run):
+            continue
+        top, end = int(run[0]), int(run[-1])+1
+        xs = np.flatnonzero(mask[top:end].any(axis=0))
+        # A small detached formula number at the upper right belongs in the crop.
+        if end-top <= 32 and xs[0] >= 2000 and xs[-1]-xs[0] <= 100:
+            label = (top, end)
+            continue
+        if label and top-label[1] <= 65:
+            top = label[0]
+            xs = np.flatnonzero(mask[top:end].any(axis=0))
+        label = None
+        width, height = int(xs[-1]-xs[0])+1, end-top
+        if not (1100 <= width <= 1900 and 180 <= height <= 950
+                and 300 <= xs[0] and xs[-1] < 2220 and end < 3150
+                and len(run) >= height*.8 and np.diff(xs).max() <= 48):
+            continue
+        band = mask[top:end]
+        ink_count = int(band.sum())
+        if (.009 <= ink_count/(width*height) <= .045
+                and band[:, 1236:1290].any(axis=0).all()):
+            block = Block(page, int(xs[0]), top, width, height, ink_count, len(run))
+            result.append((block, int(trailing[end])))
+    return result, int(trailing[410])
+
+
+def wide_locations(targets: list[Target], bands: list[tuple[Block, int]],
+                   known: dict[str, Regions], wanted: list[Target]) -> dict[str, Regions]:
+    """Require independent geometry and remaining prose agreement in source order."""
+    matches: dict[str, list[Block]] = {}
+    for t in targets:
+        matches[t.token] = [b for b, ink in bands
+                            if abs(t.width-b.width) <= 6 and abs(t.height-b.height) <= 16
+                            and t.remaining*65 <= ink <= t.remaining*110]
+    result = {}
+    by_token = {t.token: t for t in wanted}
+    for t in targets:
+        choices = matches[t.token]
+        if len(choices) != 1:
+            continue
+        block = choices[0]
+        if sum(block in options for options in matches.values()) != 1:
+            continue
+        # A wide image must not cross an established excerpt or another candidate.
+        box = block.region()
+        others = {key: (options[0].region(),) for key, options in matches.items()
+                  if len(options) == 1 and key != t.token}
+        others.update(known)
+        for key, parts in others.items():
+            if by_token[key].remaining > t.remaining:
+                if (parts[-1][0], parts[-1][4]) >= (box[0], box[2]):
+                    break
+            elif (parts[0][0], parts[0][2]) <= (box[0], box[4]):
+                break
+        else:
+            result[t.token] = (box,)
+    return result
+
+
 def terminal(mask: np.ndarray) -> bool:
     """Five evenly spaced closing marks in the final occupied column."""
     for left, right in ((1290, 2220), (305, 1236)):
@@ -309,6 +388,9 @@ def scan(data: bytes, wanted: list[Target], grant: bool,
     certificate = None
     claim_end = None
     wanted = sorted(wanted, key=lambda t: t.remaining)
+    wide = [t for t in wanted if t.width > 910] if not grant else []
+    bands: list[tuple[Block, int]] = []
+    later_ink = 0
     suffix = [t for t in wanted if t.suffix]
     for page in range(last, max(1, last-17), -1):
         try:
@@ -328,6 +410,9 @@ def scan(data: bytes, wanted: list[Target], grant: bool,
                     claim_end = page
                 if image.width != 2560:
                     break
+                if wide:
+                    candidates, later_ink = wide_bands(mask, page, later_ink)
+                    bands.extend(candidates)
                 found = blocks(mask, page, grant) + found
         except (OSError, ValueError, subprocess.SubprocessError):
             # A failed earlier page cannot invalidate a contiguous matched suffix.
@@ -341,6 +426,8 @@ def scan(data: bytes, wanted: list[Target], grant: bool,
         return {}, None
     hits = locate(suffix, found)
     hits.update(earlier(wanted, found, hits))
+    if wide:
+        hits.update(wide_locations(wide, bands, hits, wanted))
     return hits, certificate
 
 

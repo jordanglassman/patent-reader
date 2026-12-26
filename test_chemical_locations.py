@@ -153,3 +153,46 @@ def test_synthetic_pair_rejects_ambiguity_and_crossings():
     assert not earlier([b, a], blocks, {'b': (first.region(),)})
     anchor = Target('tail', 400, 300, 100)
     assert not earlier([anchor, b, a], blocks, {'tail': (first.region(),)})
+
+
+def test_synthetic_wide_diagram_requires_gutter_and_preserves_label():
+    from patent_reader.chemical_locations import wide_bands
+    mask = np.zeros((3300, 2560), dtype=bool)
+    mask[500:520, 2110:2130] = True
+    mask[570:970, 350:2080:35] = True
+    mask[650:654, 350:2080] = True
+    mask[1200:1210, 350:550] = True
+    bands, total = wide_bands(mask, 5, 7000)
+    assert len(bands) == 1 and total > 9000
+    block, ink = bands[0]
+    assert (block.y, block.width, block.height, ink) == (500, 1780, 470, 9000)
+    # Two independent columns must never be combined by a shared baseline.
+    mask[:, 1236:1290] = False
+    assert not wide_bands(mask, 5, 0)[0]
+
+
+def test_synthetic_wide_ambiguity_prose_and_order():
+    from dataclasses import replace
+    from patent_reader.chemical_locations import wide_locations
+    target = Target('a', 1400, 420, 100, True, False, remaining=100)
+    band = Block(3, 380, 550, 1398, 412, 15000, 391)
+    def match(bands, items=(target,), known=None):
+        return wide_locations(list(items), bands, known or {}, list(items))
+    assert match([(band, 9100)]) == {'a': (band.region(),)}
+    assert not match([(band, 4000)])
+    assert not match([(band, 9100), (replace(band, page=2), 8900)])
+    assert not match([(band, 9100)], (target, replace(target, token='b')))
+    anchor = replace(target, token='b', remaining=50)
+    assert not wide_locations([target], [(band, 9100)], {'b': (band.region(),)}, [target, anchor])
+
+
+def test_synthetic_wide_claim_source_rejects_groups_and_inline_images():
+    def source(images):
+        return html.fromstring('<article><section itemprop="claims"><p>Formula '
+                               + images + ' following text' * 8 + '</p></section></article>')
+    image = '<chemistry><img id="a" inline="no" img-content="chem"></chemistry>'
+    sizes = {'a': (1500, 455)}
+    assert [t.token for t in targets(source(image), sizes)] == ['a']
+    assert not targets(source(image.replace('"no"', '"yes"')), sizes)
+    assert not targets(source(image + '<img id="unknown">'), sizes)
+    assert not targets(source(image.replace('</chemistry>', '<img id="unknown"></chemistry>')), sizes)

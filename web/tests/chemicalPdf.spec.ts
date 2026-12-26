@@ -156,3 +156,33 @@ test('description suggestions open the earlier occurrence, separate from claim 1
   await button.press('Enter')
   await expect(page.getByLabel('Page number', { exact: true })).toHaveValue('8')
 })
+
+for (const [edition, indices, pages] of [
+  ['US20230181743A1', [29, 30], [167, 168]],
+  ['US20260199255A1', [0, 2, 4], [52, 53, 54]],
+] as const) {
+  test(edition + ' opens full-width claim diagrams after a denial', async ({ page }) => {
+    test.skip(!process.env.CHEMICAL_WIDE, 'Requires both saved full-width applications')
+    await page.route('**/chemistry/*', (route) =>
+      route.request().method() === 'POST' ? route.fulfill({ status: 403 }) : route.continue(),
+    )
+    await page.goto('/#' + edition + '?view=text')
+    const items = page.locator('#claims-body .structure')
+    for (const [i, index] of indices.entries()) {
+      const item = items.nth(index)
+      await item.scrollIntoViewIfNeeded()
+      const image = item.getByAltText('Possible structure · verify in PDF')
+      await expect(image).toBeVisible()
+      await expect
+        .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+        .toBeGreaterThan(500)
+      const button = item.getByRole('button')
+      await expect(button).toHaveAttribute(
+        'title',
+        new RegExp('Possible match.*PDF page ' + pages[i]),
+      )
+      await button.press('Enter')
+      await expect(page.getByLabel('Page number', { exact: true })).toHaveValue(String(pages[i]))
+    }
+  })
+}

@@ -394,3 +394,9 @@ Search up to 13 portrait pages ending at the verified claim terminator, excludin
 Keep the continuous claim suffix first. After a break or in the description, restart only with adjacent isolated diagrams of distinct dimensions in one section. Compare intervening and remaining printed prose ink with source character counts to distinguish repeated examples. Reject conflicting assignments in either direction, continued fragments and crossings with established matches. This is a layout heuristic. Matching pixels and printed page numbers in the replay do not establish chemical identity.
 
 On the 24 saved editions, 209 suggestions across 19 documents included 115 additional claim images and six description images. The remaining five documents produced no suggestions. Keep this set for regression checks and use separate data for estimating accuracy.
+
+### Full-width application claims
+
+Before splitting the scan into columns, find sparse isolated bands with ink crossing the entire gutter. A short upper-right label separated by a small gap is part of the band. Keep the original pixels and the same blank-edge check as for other suggestions. Only consider a standalone claim image with surrounding text and a supported footprint. A wide image remains a barrier for the column algorithms.
+
+Measure dense rows in each column separately to estimate remaining prose. Reject competing matches, conflicts with printed order and overlaps with existing crops. Thresholds are specific to the current scan resolution and may miss other typesetting. The five checked examples are regression fixtures. Grouped images, wide grant images and wide continuations remain outside this rule.

@@ -146,7 +146,9 @@ For automatic claim suggestions followed by verified Certificates of Correction,
 
 An automatic suggestion may combine two parts of one claim image across consecutive printed columns. Require an independently detected continuation mark, matching layout and surrounding prose. Keep both parts in printed order, show the source pages, and provide keyboard navigation to each distinct page. Leave uncertain boundaries explicit.
 
-Beyond the continuous run at the end of the claims, require a unique adjacent pair in one source section, distinct geometry, compatible prose spacing and consistent printed order. Do not pair across unsupported images or section boundaries. Preserve reviewed excerpts and leave ambiguous occurrences unresolved.
+For narrow images beyond the continuous run at the end of the claims, require a unique adjacent pair in one source section, distinct geometry, compatible prose spacing and consistent printed order. Do not pair across unsupported images or section boundaries. Preserve reviewed excerpts and leave ambiguous occurrences unresolved.
+
+For isolated full-width US application claim diagrams, retain the complete span across the gutter and any supported detached formula label. Require unique source and printed geometry, consistent remaining prose and compatible reading order. Keep grouped structures and ambiguous crops unresolved.
 
 ### Separate drawing sheets
 

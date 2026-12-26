@@ -98,6 +98,13 @@ EARLIER = {
 }
 
 
+# Physical pages checked against the isolated diagrams in claims 14/15 and 1/18/27.
+WIDE = {
+    'US20230181743A1': {235: 167, 236: 168},
+    'US20260199255A1': {63: 52, 65: 53, 67: 54},
+}
+
+
 @pytest.mark.skipif(not os.getenv('CHEMICAL_HOLDOUT'), reason='Requires saved 24-document holdout')
 def test_saved_correction_replay(tmp_path, monkeypatch):
     root = Path(os.environ['CHEMICAL_HOLDOUT'])
@@ -120,6 +127,8 @@ def test_saved_correction_replay(tmp_path, monkeypatch):
         earlier = {f'EMI-C{i:05d}': page for page, start, end in EARLIER.get(edition, [])
                    for i in range(start, end+1)}
         expected.update(earlier)
+        wide = {f'EMI-C{i:05d}': page for i, page in WIDE.get(edition, {}).items()}
+        expected.update(wide)
         source = cache.put((root/(edition+'.html')).read_bytes())
         pdf = cache.put((root/(edition+'.pdf')).read_bytes())
         assert (edition, source) in events and (edition, pdf) in events
@@ -146,7 +155,12 @@ def test_saved_correction_replay(tmp_path, monkeypatch):
             if token in old:
                 assert digest(response.content) == digest((root/f'{edition}-{token}.png').read_bytes())
                 previous += 1
+            elif token in wide:
+                assert image.width > image.height * 2
             elif token in earlier:
+                if os.getenv('CHEMICAL_EARLIER_BASELINE'):
+                    saved = Path(os.environ['CHEMICAL_EARLIER_BASELINE'])/f'{edition}-{token}.png'
+                    assert digest(response.content) == digest(saved.read_bytes())
                 assert found[token] == earlier[token]
             elif cert:
                 if os.getenv('CHEMICAL_CORRECTION_BASELINE'):
