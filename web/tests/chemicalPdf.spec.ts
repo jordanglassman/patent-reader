@@ -255,3 +255,27 @@ test('padded grant filenames retain uncertain PDF links after a denial', async (
   await unmatched.scrollIntoViewIfNeeded()
   await expect(unmatched.locator('.missingStructure')).toBeVisible()
 })
+
+for (const [edition, pages] of [
+  ['US11635686B2', [89, 90, 90]],
+  ['US20050090529A1', [179, 180, 180, 181, 181, 182, 182, 183, 184, 184]],
+  ['US20200048262A1', [195, 195]],
+] as const) {
+  test(edition + ' links each claim stack to its first physical page', async ({ page }) => {
+    test.skip(!process.env.CHEMICAL_STACKS, 'Requires the saved grouped claims')
+    await page.route('**/chemistry/*', (route) =>
+      route.request().method() === 'POST' ? route.fulfill({ status: 403 }) : route.continue(),
+    )
+    await page.goto('/#' + edition + '?view=text')
+    const items = page.locator('#claims-body .structure')
+    for (const [i, physical] of pages.entries()) {
+      const item = items.nth(i - pages.length)
+      await item.scrollIntoViewIfNeeded()
+      await expect(item.getByAltText('Possible structure · verify in PDF')).toBeVisible()
+      const link = item.getByRole('button', { name: /Possible match/ })
+      await expect(link).toHaveAttribute('title', new RegExp('PDF page ' + physical + '$'))
+      await link.press('Enter')
+      await expect(page.getByLabel('Page number', { exact: true })).toHaveValue(String(physical))
+    }
+  })
+}

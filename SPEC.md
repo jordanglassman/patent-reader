@@ -157,3 +157,5 @@ For adjacent grouped images at the end of US grant claims, suggest both location
 Confirm absence for verified US scans only when the source and every physical page support it. Preserve genuine sheets, retain uncertainty when evidence conflicts, and keep inline images, transcription warnings and citation coverage independent of this decision.
 
 For US grants, accept the exact patent number or its eight-digit, zero-padded form in a chemical image filename. Keep the publication identifier and source URL unchanged. Applications still require the full edition in the filename.
+
+For a final list of adjacent tall chemical images in a US claim, suggest PDF excerpts only when the entire printed list has one consistent division into source images. Preserve diagram order, captions, conjunctions and continuation marks. Keep the possible-match label and links to the original pages. Leave ambiguous lists unresolved.

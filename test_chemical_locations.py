@@ -296,3 +296,48 @@ def test_synthetic_group_rows_require_a_centered_separator():
     mask[420:440, 450:490] = False
     mask[420:440, 300:340] = True
     assert group_rows(mask, True) == 0
+
+
+def test_synthetic_tall_group_requires_consecutive_source_images():
+    def parse(between='', inline='no', tail=''):
+        root = html.fromstring(f'''<section itemprop="claims"><div class="claim">List
+            <div><chemistry><img id="a" inline="no" img-content="chem"></chemistry>
+            {between}<chemistry><img id="b" inline="{inline}" img-content="chem"></chemistry></div>
+            {tail}</div></section>''')
+        return [(t.token, t.stack_slot) for t in targets(root, {'a': (750, 2600), 'b': (805, 1700)})
+                if t.stack_slot]
+    assert parse() == [('a', 1), ('b', 2)]
+    assert not parse('other text')
+    assert not parse('<img id="missing">')
+    assert not parse('<br>')
+    assert not parse(inline='yes')
+    assert not parse(tail='x'*1001)
+
+
+def test_synthetic_tall_partition_rejects_multiple_complete_paths():
+    from patent_reader.chemical_locations import stack_partition
+    group = [Target('a', 750, 1600, 0), Target('b', 805, 1600, 0)]
+    rows = [(750, 640), (720, 640), (690, 300), (805, 640), (720, 640)]
+    # The middle diagram could be on either side of the source boundary.
+    assert not stack_partition(group, rows)
+    assert stack_partition(group, rows[:2]+rows[3:]) == [2, 4]
+    assert not stack_partition(group, rows[::-1])
+
+
+def test_synthetic_tall_list_requires_complete_print_and_source():
+    from dataclasses import replace
+    from patent_reader.chemical_locations import stack_locations
+    group = [Target('a', 750, 1400, 0, stack_slot=1, stack_size=2),
+             Target('b', 805, 1400, 0, stack_slot=2, stack_size=2)]
+    prose = Block(6, 320, 400, 860, 75, 10000, 70)
+    rows = [Block(6, 370, 550+i*650, w, 600, 9500, 580)
+            for i, w in enumerate([750, 720, 805, 730])]
+    marks = Block(6, 650, 3140, 238, 16, 350, 16)
+    printed = [prose, *rows, marks]
+    assert set(stack_locations(group[::-1], printed)) == {'a', 'b'}
+    assert not stack_locations(group[:1], printed)
+    assert not stack_locations(group, printed[1:])
+    assert not stack_locations(group, [prose, *rows[:-1], marks])
+    assert not stack_locations(group, [prose, *rows, prose, marks])
+    assert not stack_locations(group, [prose, *rows[:2], replace(rows[2], page=8), rows[3], marks])
+    assert not stack_locations(group, [prose, *rows[:2], replace(rows[2], continued=True), rows[3], marks])

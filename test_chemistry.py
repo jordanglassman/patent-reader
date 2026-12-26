@@ -207,11 +207,23 @@ def test_saved_fresh_chemistry_replay(tmp_path, monkeypatch):
     # Visually inspected PDF candidates, not verified source images.
     extra = {251: 107, 252: 108, 259: 109, 260: 110, 266: 111, 267: 111,
              268: 111, 269: 111, 270: 111, 271: 111, 272: 112, 273: 112}
+    # Physical page spans checked against the printed lists, including
+    # same-page column changes. None means a single fragment.
+    stacks = {
+        'US11635686B2': (159, [(89, 90), (90, 90), (90, 91)]),
+        'US20050090529A1': (292, [(179, 180), (180, 180), (180, 181), (181, 181),
+                                  (181, 182), (182, 182), (182, 183), (183, 183),
+                                  (184, 184), (184, None)]),
+        'US20200048262A1': (574, [(195, 195), (195, None)]),
+    }
     previous = added = 0
     for record in records:
         edition = record.stem
         old = json.loads(record.with_suffix('.json').read_text())['hits']
         expected = {k: v['page'] for k, v in old.items()}
+        start, spans = stacks.get(edition, (0, []))
+        groups = {f'EMI-C{i:05d}': span for i, span in enumerate(spans, start)}
+        expected.update({token: span[0] for token, span in groups.items()})
         if edition == 'US9000161B2':
             expected.update({f'EMI-C{i:05d}': page for i, page in extra.items()})
         source = cache.put(record.with_suffix('.html').read_bytes())
@@ -234,6 +246,11 @@ def test_saved_fresh_chemistry_replay(tmp_path, monkeypatch):
                 continue
             assert response.status_code == 200
             found[token] = int(response.headers['X-Chemistry-Candidate-Page'])
+            if token in groups:
+                end = groups[token][1]
+                assert response.headers.get('X-Chemistry-Continuation-Page') == (str(end) if end else None)
+                with Image.open(io.BytesIO(response.content)) as crop:
+                    assert crop.height > crop.width
             if token in old:
                 assert response.content == (root/f'{edition}-{token}.png').read_bytes()
                 previous += 1
@@ -242,7 +259,7 @@ def test_saved_fresh_chemistry_replay(tmp_path, monkeypatch):
                     image.verify()
                 added += 1
         assert found == expected, edition
-    assert (previous, added) == (216, 12)
+    assert (previous, added) == (216, 27)
 
 
 @pytest.mark.parametrize('kind', ['A', 'B1', 'B2'])

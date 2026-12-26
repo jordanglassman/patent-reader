@@ -4,6 +4,7 @@ Measure ink, whitespace and printed order only. No glyph recognition. Positions
 are suggestions, never reviewed citations or input to text normalization.
 """
 from dataclasses import dataclass
+from itertools import groupby
 import io
 import re
 import subprocess
@@ -26,6 +27,8 @@ class Target:
     neighbor: str | None = None
     remaining: int = 0
     group_slot: int = 0
+    stack_slot: int = 0
+    stack_size: int = 0
 
 
 @dataclass(frozen=True)
@@ -68,9 +71,11 @@ def targets(root: html.HtmlElement, sizes: dict[str, tuple[int, int]], *,
             if text and (node is not section or event == 'start'):
                 chunks[-1].append(text)
         lengths = [len(' '.join(' '.join(chunk).split())) for chunk in chunks]
+        stack = stack_targets(images, lengths, sizes) if section is claims[0] else []
+        result.extend(stack)
         # The final two claim images must be adjacent siblings in the same claim.
         pair = []
-        if (grant and section is claims[0] and len(images) >= 2 and not lengths[-2]
+        if (grant and not stack and section is claims[0] and len(images) >= 2 and not lengths[-2]
                 and lengths[-3] and 14 <= lengths[-1] <= 500):
             a, b = images[-2:]
             parents = a.xpath('ancestor::chemistry[1]')
@@ -98,6 +103,10 @@ def targets(root: html.HtmlElement, sizes: dict[str, tuple[int, int]], *,
                 neighbor = None
                 continue
             width, height = sizes[token]
+            if stack and i >= len(images)-len(stack):
+                suffix = False
+                neighbor = None
+                continue
             if node in pair:
                 result.append(Target(token, width, height, following, suffix=False,
                                      remaining=remaining, group_slot=pair.index(node)+1))
@@ -126,7 +135,7 @@ def targets(root: html.HtmlElement, sizes: dict[str, tuple[int, int]], *,
 
 def _connected(items: list[Target]) -> list[Target]:
     neighbors = {x.neighbor for x in items}
-    return [x for x in items if x.group_slot or x.width > 910 or x.suffix or x.neighbor or x.token in neighbors]
+    return [x for x in items if x.stack_slot or x.group_slot or x.width > 910 or x.suffix or x.neighbor or x.token in neighbors]
 
 
 def chain_end(band: np.ndarray) -> bool:
@@ -153,6 +162,175 @@ def chain_end(band: np.ndarray) -> bool:
 
 Region = tuple[int, int, int, int, int]
 Regions = tuple[Region, ...]
+
+
+def stack_targets(images: list[html.HtmlElement], lengths: list[int],
+                  sizes: dict[str, tuple[int, int]]) -> list[Target]:
+    """A final uninterrupted list of tall source images in one claim."""
+    if len(images) < 2 or not 0 <= lengths[-1] <= 1000:
+        return []
+    parents = images[-1].xpath('ancestor::chemistry[1]')
+    if not parents or not parents[0].xpath('ancestor::div[@class="claim"]'):
+        return []
+    parent = parents[0].getparent()
+    group = parent.xpath('.//img')
+    n = len(group)
+    if (not 2 <= n <= 12 or group != images[-n:] or any(lengths[-n:-1])
+            or not lengths[-n-1]):
+        return []
+    result = []
+    previous = None
+    for i, node in enumerate(group, 1):
+        token = node.get('id', '')
+        w, h = sizes.get(token, (0, 0))
+        wrappers = node.xpath('ancestor::chemistry[1]')
+        if (not wrappers or wrappers[0].getparent() is not parent
+                or (previous is not None and previous.getnext() is not wrappers[0])
+                or node.get('inline') != 'no' or node.get('img-content') != 'chem'
+                or not 650 <= w <= 900 or not 1300 <= h <= 3100):
+            return []
+        previous = wrappers[0]
+        result.append(Target(token, w, h, lengths[-1] if i == n else 0,
+                             suffix=False, remaining=lengths[-1], stack_slot=i, stack_size=n))
+    if len({t.token for t in result}) != n or max(t.width for t in result)-min(t.width for t in result) < 20:
+        return []
+    return result
+
+
+def stack_bands(mask: np.ndarray, page: int, grant: bool) -> list[Block]:
+    """Separate individual diagrams and small printed labels within each column."""
+    result = []
+    for left, right in ((305, 1236), (1290, 2220)):
+        column = mask[:, left:right]
+        rows = np.flatnonzero(column.any(axis=1))
+        rows = rows[rows >= (340 if grant else 410)]
+        for run in np.split(rows, np.flatnonzero(np.diff(rows) > 9)+1):
+            if not len(run):
+                continue
+            y = int(run[0])
+            ink = column[run]
+            xs = np.flatnonzero(ink.any(axis=0))
+            result.append(Block(page, left+int(xs[0]), y, int(xs[-1]-xs[0])+1,
+                                int(run[-1])-y+1, int(ink.sum()), len(run),
+                                (y in (360, 460) and len(run) <= 27 and continuation(column, y))
+                                or (not grant and y == 497 and len(run) == 26
+                                    and 140 <= len(xs) <= 155 and 153 <= xs[-1]-xs[0]+1 <= 164
+                                    and abs(int(xs[0]+xs[-1])-column.shape[1]) <= 70
+                                    and 940 <= ink.sum() <= 1120)))
+    return result
+
+
+def stack_partition(group: list[Target], rows: list[tuple[int, int]]) -> list[int]:
+    """Count complete partitions, retaining only a unique path to each endpoint."""
+    paths: dict[int, list[int] | None] = {0: []}
+    for target in group:
+        next_paths: dict[int, list[int] | None] = {}
+        for start, path in paths.items():
+            width = height = 0
+            for end in range(start+1, min(start+8, len(rows))+1):
+                w, h = rows[end-1]
+                width = max(width, w)
+                height += h
+                if (end-start >= 2 and abs(width-target.width) <= 4
+                        and target.height*.78 <= height <= target.height):
+                    next_paths[end] = None if end in next_paths or path is None else path+[end]
+        paths = next_paths
+    return paths.get(len(rows)) or []
+
+
+def stack_locations(group: list[Target], bands: list[Block]) -> dict[str, Regions]:
+    """Match the complete last list, preserving captions and column breaks."""
+    group = sorted(group, key=lambda t: t.stack_slot)
+    if not 2 <= len(group) <= 12 or any(
+            t.stack_size != len(group) or t.stack_slot != i for i, t in enumerate(group, 1)):
+        return {}
+
+    def diagram(b: Block) -> bool:
+        return (260 <= b.height <= 740 and 500 <= b.width <= 900
+                and .009 <= b.ink/(b.width*b.height) <= .06 and b.occupied >= .75*b.height)
+
+    def caption(b: Block) -> bool:
+        return 22 <= b.height <= 70 and 450 <= b.width <= 850 and b.ink >= .08*b.width*b.height
+
+    def column(b: Block) -> int:
+        return 2*b.page + int(b.x >= 1280)
+
+    last = next((i for i in reversed(range(len(bands))) if diagram(bands[i])), -1)
+    if last < 0:
+        return {}
+    stop = last+1
+    if stop < len(bands) and caption(bands[stop]) and bands[stop].height >= 50:
+        stop += 1
+    tail = sum(b.ink for b in bands[stop:])
+    if not group[-1].following*72 <= tail <= group[-1].following*110+450:
+        return {}
+    start = last
+    while start:
+        b = bands[start-1]
+        if not (diagram(b) or caption(b) or b.continued or
+                (14 <= b.height <= 28 and 25 <= b.width <= 65 and
+                 abs(b.x+b.width//2-(775 if b.x < 1280 else 1755)) <= 25)):
+            break
+        start -= 1
+    if not start or bands[start].continued or not diagram(bands[start]):
+        return {}
+    before = bands[start-1]
+    if (column(before) != column(bands[start]) or before.width < 300
+            or before.ink < .075*before.width*before.height or before.height > 200):
+        return {}
+    rows: list[list[Block]] = []
+    cue = None
+    for i in range(start, stop):
+        b = bands[i]
+        prev = bands[i-1]
+        if column(b) != column(prev):
+            balanced = b.continued and column(prev)%2 == 0 and prev.y+prev.height >= 1500
+            if (column(b) != column(prev)+1 or (prev.y+prev.height < 2650 and not balanced)
+                    or not (b.continued or (diagram(b) and b.y <= 480 and caption(prev)))):
+                return {}
+        elif b.continued:
+            return {}
+        if b.continued:
+            cue = b
+        elif diagram(b):
+            rows.append([cue, b] if cue else [b])
+            cue = None
+        elif cue or not rows:
+            return {}
+        else:
+            rows[-1].append(b)
+    if cue or not 2*len(group) <= len(rows) <= 8*len(group):
+        return {}
+    # Captioned lists must carry a caption on every diagram. Keep a short
+    # conjunction with its preceding diagram, outside the size comparison.
+    sizes = []
+    captions = 0
+    for row in rows:
+        parts = [b for b in row if not b.continued and b.width >= 450]
+        captions += int(len(parts) > 1)
+        sizes.append((max(b.width for b in parts), sum(b.height for b in parts)))
+    if captions not in (0, len(rows)):
+        return {}
+    ends = stack_partition(group, sizes)
+    result = {}
+    first = 0
+    for t, end in zip(group, ends):
+        pieces = [b for row in rows[first:end] for b in row]
+        boxes = []
+        for _, items in groupby(pieces, column):
+            chunk = list(items)
+            left = min(b.x for b in chunk)
+            right = max(b.x+b.width for b in chunk)
+            bottom = chunk[-1].y+chunk[-1].height
+            if bottom >= 3160:
+                return {}
+            boxes.append(Block(chunk[0].page, left, chunk[0].y, right-left,
+                               bottom-chunk[0].y, 0, 0).region())
+        if len(boxes) > 3 or boxes[-1][0]-boxes[0][0] > 1:
+            return {}
+        result[t.token] = tuple(boxes)
+        first = end
+    return result
 
 
 def group_rows(band: np.ndarray, continued: bool) -> int:
@@ -495,6 +673,8 @@ def scan(data: bytes, wanted: list[Target], grant: bool,
     pending: tuple[int, int] | None = None
     certificates = 0
     claim_end = None
+    stack = [t for t in wanted if t.stack_slot]
+    stack_print: list[Block] = []
     wanted = sorted(wanted, key=lambda t: t.remaining)
     wide = [t for t in wanted if t.width > 910] if not grant else []
     bands: list[tuple[Block, int]] = []
@@ -532,6 +712,8 @@ def scan(data: bytes, wanted: list[Target], grant: bool,
                     claim_end = page
                 if image.width != 2560:
                     break
+                if stack:
+                    stack_print = stack_bands(mask, page, grant) + stack_print
                 if wide:
                     candidates, later_ink = wide_bands(mask, page, later_ink)
                     bands.extend(candidates)
@@ -549,6 +731,8 @@ def scan(data: bytes, wanted: list[Target], grant: bool,
     hits = locate(suffix, found)
     if pair:
         hits.update(grouped_locations(pair, found))
+    if stack:
+        hits.update(stack_locations(stack, stack_print))
     hits.update(earlier(wanted, found, hits))
     if wide:
         hits.update(wide_locations(wide, bands, hits, wanted))

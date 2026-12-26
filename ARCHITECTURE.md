@@ -422,3 +422,9 @@ US11459333B2 claim 20 has three structures on PDF page 31 and two on page 32. Tw
 ### Older grant image filenames
 
 Only the basename matcher admits an alternate spelling of a shorter US grant number, padded on the left to eight digits. Retain the source URL verbatim, the exact edition check, the host and directory allowlist, matching link and image URLs, and all token and dimension checks. Never probe alternate URLs. Filename eligibility alone gives no evidence for a PDF location.
+
+### Tall lists of chemical structures
+
+A source image can contain several diagrams and a printed column can cross a source image boundary. Within the existing terminal-page scan, measure individual rows of ink separately from the ordinary single-structure matcher. Require adjacent images under one claim parent, an opening prose boundary, consistent caption use, consecutive columns and agreement with trailing prose. A bounded dynamic program checks all divisions of two to eight diagrams per source image across two to twelve images. Discard competing paths to the same endpoint. Use maximum width and summed ink-band heights to tolerate changing print spacing. Preserve the intervening whitespace within each column and assemble at most three fragments across two pages per suggestion.
+
+These are geometric suggestions. The detector does not compare molecular identity. Wide lists, long trailing passages and unresolved grant attachments remain outside this path. No new source downloads or persistent cache formats are involved.
