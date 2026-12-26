@@ -432,3 +432,9 @@ These are geometric suggestions. The detector does not compare molecular identit
 ### Print spacing within paired claim diagrams
 
 Run the spacing fallback only for applications without existing suggestions. Require two distinct compact two-row illustrations after a size-matched anchor in one column, consistent alignment, source adjacency and intervening prose. A repeated source size in the preceding column can have a larger gap only when both components independently agree in width, height, ink and order. Use original printed bounds for the crop. These checks do not establish chemical identity. General dimension tolerances remain unchanged.
+
+### Linux print recognition
+
+When a resized certificate counter loses its final number, retry at native resolution only if the first number agrees with the heading. Require the complete numeric counter to corroborate any ambiguous bars. Retain exact edition and consecutive attachment checks.
+
+For Liberation Serif application page numbers, compare smoothed stroke placement, require separation from other digits and capital I, and check the upper flag of a one. The expected position is never an input to classification. Retain full sequence, repeated header and paragraph evidence. Version no-drawings-3 invalidates prior absence assessments.

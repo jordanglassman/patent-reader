@@ -92,3 +92,49 @@ def test_numbered_notice_replay():
     pdf = Path(os.environ['CHEMICAL_HOLDOUT']) / (edition+'.pdf')
     assert notices.detect(pdf, edition, '', 113, list(range(114, 121))) == [
         dict(page=114, kind='correction', evidence='header')]
+
+
+@pytest.mark.parametrize('small,native,expected', [
+    ('Page 1 of', 'Page 1 of 1', (1, 1)),
+    ('Page 1 of', 'Page 1 of 2', None),
+    ('Page 1 of', 'Page 1 of |', None),
+    ('Page 1 of', '', None),
+    ('Page 2 of', None, None),
+    ('Page 1 of 2', None, None),
+    ('Page 1 of 1', None, (1, 1)),
+])
+def test_synthetic_truncated_counter(monkeypatch, small, native, expected):
+    from io import BytesIO
+    from PIL import Image
+    image = Image.new('1', (2560, 3300), 1)
+    for point in [(1250, 195), (1250, 270), (2200, 400)]:
+        image.putpixel(point, 0)
+    reads = [(2560, CERT+' Page | of |'), (250, small)]
+    if native is not None:
+        reads.append((340, native))
+
+    def recognize(*args, **kwargs):
+        width, text = reads.pop(0)
+        with Image.open(BytesIO(kwargs['input'])) as band:
+            assert band.width == width
+        return text.encode()
+
+    monkeypatch.setattr(notices.subprocess, 'check_output', recognize)
+    header = notices.certificate_header(image)
+    assert not reads
+    assert notices.certificate_position(header, 'US8765432B2') == expected
+    assert notices.certificate_position(header, 'US8765433B2') is None
+
+
+@pytest.mark.skipif(not os.getenv('CHEMISTRY_COMPAT'), reason='Requires saved correction page')
+def test_saved_single_sheet_counter():
+    from hashlib import sha256
+    from io import BytesIO
+    import subprocess
+    from PIL import Image
+    pdf = Path(os.environ['CHEMISTRY_COMPAT'])/'US11447479B2.pdf'
+    assert sha256(pdf.read_bytes()).hexdigest() == '538b25e50cae8d513b19f150fd7d902da8127023f2dede616cf083b09affad81'
+    scan = subprocess.check_output(['pdftoppm', '-mono', '-singlefile', '-scale-to', '3300',
+                                    '-f', '80', '-l', '80', str(pdf)])
+    with Image.open(BytesIO(scan)) as image:
+        assert notices.certificate_position(notices.certificate_header(image), 'US11447479B2') == (1, 1)

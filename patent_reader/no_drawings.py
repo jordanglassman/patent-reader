@@ -11,7 +11,7 @@ from detect import read_band
 from . import folio_headers, paragraph_labels, sources
 from .folio_fonts import FONT
 
-VERSION = 'no-drawings-2'
+VERSION = 'no-drawings-3'
 
 
 def claim_count(source: bytes, edition: str) -> int | None:
@@ -134,6 +134,31 @@ def page_templates() -> np.ndarray:
     return np.stack(masks)
 
 
+def page_digit(mask: np.ndarray) -> int | None:
+    templates = page_templates()
+    if FONT.name == 'LiberationSerif-Regular.ttf':
+        # Compare stroke placement across different serif shapes, as for
+        # grant headers. Keep the capital I as a separate negative control.
+        from scipy.ndimage import gaussian_filter
+        delta = gaussian_filter(templates-mask, (0, 1.3, 1.3))
+        errors = (delta**2).mean(axis=(1, 2))
+        best, second = errors[:10].argsort()[:2]
+        if errors[best] > .11 or errors[second]-errors[best] < .035:
+            return None
+        if best == 1:
+            # A printed one has a left flag and no upper right crossbar.
+            if mask[:5, :7].max() < .5 or mask[:5, -5:].max() > .25:
+                return None
+        if errors[10]-errors[best] < .008:
+            return None
+    else:
+        errors = np.abs(templates-mask).mean(axis=(1, 2))
+        best, second = errors.argsort()[:2]
+        if best == 10 or errors[best] > .14 or errors[second]-errors[best] < .07:
+            return None
+    return int(best)
+
+
 def printed_page(page: Image.Image) -> int | None:
     """Classify the centered page number independently of its expected position."""
     ink = ~np.asarray(page.crop((1170, 282, 1355, 348)))
@@ -147,11 +172,10 @@ def printed_page(page: Image.Image) -> int | None:
         if not (13 <= end-start <= 23 and 13 <= ys[0] <= 16 and 46 <= ys[-1] <= 49):
             return None
         mask = folio_headers._mask(Image.fromarray(glyph))
-        errors = np.abs(page_templates()-mask).mean(axis=(1, 2))
-        best, second = errors.argsort()[:2]
-        if best == 10 or (not i and best == 0) or errors[best] > .14 or errors[second]-errors[best] < .07:
+        digit = page_digit(mask)
+        if digit is None or (not i and digit == 0):
             return None
-        value = 10*value + int(best)
+        value = 10*value + digit
     return value
 
 

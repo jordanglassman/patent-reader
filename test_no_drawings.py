@@ -212,3 +212,30 @@ def test_nine_saved_editions(tmp_path, monkeypatch, edition, expected):
     assert cache.find(edition, before)['drawings'] == record['drawings']
     assert reader.open(edition, 'cached') == doc
     reader.fetch.assert_not_called()
+
+
+def test_synthetic_linux_rejects_letter_and_ambiguous_glyph(monkeypatch):
+    import numpy as np
+    masks = no_drawings.page_templates()
+    monkeypatch.setattr(no_drawings, 'FONT', Path('LiberationSerif-Regular.ttf'))
+    assert no_drawings.page_digit(masks[10]) is None
+    assert no_drawings.page_digit(np.zeros_like(masks[0])) is None
+    assert no_drawings.page_digit((masks[1]+masks[10])/2) is None
+    assert no_drawings.page_digit((masks[3]+masks[8])/2) is None
+
+
+@pytest.mark.skipif(not os.getenv('CHEMISTRY_COMPAT'), reason='Requires saved application pages')
+def test_saved_application_page_digits(tmp_path):
+    import subprocess
+    root = Path(os.environ['CHEMISTRY_COMPAT'])
+    edition = 'US20260265235A1'
+    source = (root/(edition+'.html')).read_bytes()
+    pdf = root/(edition+'.pdf')
+    assert digest(source) == '67768cfe093b181eb95b8f67d761978a4cf0eabf310b28b24fc1b2b6005ee942'
+    assert digest(pdf.read_bytes()) == '1cb1a2cf906a93b396eaf0304748e5b1d2a081058b2080ad5f949fc6d0e5b369'
+    subprocess.run(['pdfimages', str(pdf), str(tmp_path/'scan')], check=True)
+    scans = sorted(tmp_path.glob('scan-*'))
+    assert len(scans) == 55
+    assert no_drawings.verify(scans, edition=edition, source=source)
+    for invalid in (scans[:1]+scans[2:], scans[:2]+scans[1:], scans[:1]+[scans[2], scans[1]]+scans[3:]):
+        assert not no_drawings.verify(invalid, edition=edition, source=source)

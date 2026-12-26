@@ -161,3 +161,5 @@ For US grants, accept the exact patent number or its eight-digit, zero-padded fo
 For a final list of adjacent tall chemical images in a US claim, suggest PDF excerpts only when the entire printed list has one consistent division into source images. Preserve diagram order, captions, conjunctions and continuation marks. Keep the possible-match label and links to the original pages. Leave ambiguous lists unresolved.
 
 For paired claim diagrams in US applications, retain the spacing and labels actually printed in the PDF. Permit a height discrepancy only with independent evidence from geometry, source order and surrounding text. Keep these excerpts marked as possible matches.
+
+A truncated reading of a correction counter must be corroborated by a complete reading before using issued-page excerpts. Confirm every numbered application body page independently before clearing a missing-drawing warning, including when Linux font templates differ from the scan.

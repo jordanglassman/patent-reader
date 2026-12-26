@@ -96,9 +96,15 @@ def certificate_header(image: Image.Image) -> str:
         if not line:
             return ''
         if '|' in line[0]:
-            crop = image.crop((2080, 350, 2420, 480)).convert('L').resize((250, 96))
-            label = read(crop, '7', '-c', 'tessedit_char_whitelist=Pageof0123456789 ')
-            if label.upper() != line[0].strip().upper().replace('|', '1'):
+            crop = image.crop((2080, 350, 2420, 480)).convert('L')
+            args = ('7', '-c', 'tessedit_char_whitelist=Pageof0123456789 ')
+            label = read(crop.resize((250, 96)), *args)
+            expected = line[0].strip().upper().replace('|', '1')
+            # Tesseract 5.3 can drop the final digit at reduced resolution.
+            # Retry only a truncated counter with an agreeing first number.
+            if label.upper() == expected.rsplit(' ', 1)[0]:
+                label = read(crop, *args)
+            if label.upper() != expected:
                 return ''
             text = text[:line.start()] + label + text[line.end():]
     return text
