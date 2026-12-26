@@ -68,3 +68,27 @@ def test_reviewed_notice_pages():
     assert found == expected
     assert {r['edition']:[(n['page'],n['kind']) for n in r['notices']]
             for r in ui if r.get('notices')} == expected
+
+
+def test_numbered_notice_must_cover_consecutive_unknown_pages(monkeypatch):
+    pages = {11: (1, 3), 12: (2, 3), 13: (3, 3)}
+    monkeypatch.setattr(notices, 'read_heading', lambda *args: CERT + ' Page 1 of 3')
+    monkeypatch.setattr(notices, 'scanned_position', lambda pdf, page, edition: pages[page])
+
+    def scan(unknown):
+        return notices.detect(Path('synthetic'), 'US8765432B2', '0'*64, 10, unknown)
+
+    assert scan([11, 12, 13]) == [dict(page=11, kind='correction', evidence='header')]
+    assert not scan([11, 13])
+    assert not scan([11, 12])
+    assert not scan([12, 13])
+    pages[12] = (2, 4)
+    assert not scan([11, 12, 13])
+
+
+@pytest.mark.skipif(not os.getenv('CHEMICAL_HOLDOUT'), reason='Requires saved seven-page certificate')
+def test_numbered_notice_replay():
+    edition = 'US12084453B2'
+    pdf = Path(os.environ['CHEMICAL_HOLDOUT']) / (edition+'.pdf')
+    assert notices.detect(pdf, edition, '', 113, list(range(114, 121))) == [
+        dict(page=114, kind='correction', evidence='header')]

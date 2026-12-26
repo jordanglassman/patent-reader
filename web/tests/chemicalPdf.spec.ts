@@ -186,3 +186,26 @@ for (const [edition, indices, pages] of [
     }
   })
 }
+
+test('multipage certificate links both issued claim diagrams to its first page', async ({
+  page,
+}) => {
+  test.skip(!process.env.CHEMICAL_MULTIPAGE, 'Requires the saved seven-page certificate')
+  await page.route('**/chemistry/*', (route) =>
+    route.request().method() === 'POST' ? route.fulfill({ status: 403 }) : route.continue(),
+  )
+  await page.goto('/#US12084453B2?view=text')
+  const items = page.locator('#claims-body .structure')
+  for (const index of [-3, -2]) {
+    const item = items.nth(index)
+    await item.scrollIntoViewIfNeeded()
+    await expect(item.getByAltText('Possible structure · verify in PDF')).toBeVisible()
+    const correction = item.getByRole('button', { name: /Certificate of Correction/ })
+    await expect(correction).toHaveAttribute('title', /PDF page 114/)
+    await item.getByRole('button', { name: /Possible match/ }).press('Enter')
+    const number = page.getByLabel('Page number', { exact: true })
+    await expect(number).toHaveValue('111')
+    await correction.press('Enter')
+    await expect(number).toHaveValue('114')
+  }
+})

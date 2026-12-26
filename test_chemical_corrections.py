@@ -16,6 +16,11 @@ from test_api import LocalClient
 CERT = b'UNITED STATES PATENT AND TRADEMARK OFFICE\nCERTIFICATE OF CORRECTION\nPATENT NO. : 9,123,456 B2'
 
 
+FIRST = CERT + b' Page 1 of 3'
+SECOND = b'CERTIFICATE OF CORRECTION (continued) Page 2 of 3\nU.S. Pat. No. 9,123,456 B2'
+LAST = SECOND.replace(b'2 of 3', b'3 of 3')
+
+
 @pytest.mark.parametrize('tail,edition,expected', [
     ([CERT], 'US9123456B2', 3),
     ([CERT, CERT], 'US9123456B2', 3),
@@ -24,6 +29,19 @@ CERT = b'UNITED STATES PATENT AND TRADEMARK OFFICE\nCERTIFICATE OF CORRECTION\nP
     ([CERT], 'US20260000001A1', None),
     ([b'unreadable', CERT], 'US9123456B2', None),
     ([b'Disclaimer\n9,123,456 B2\nDisclaimer filed'], 'US9123456B2', None),
+    ([FIRST, SECOND, LAST], 'US9123456B2', 3),
+    ([FIRST, SECOND], 'US9123456B2', None),
+    ([SECOND, LAST], 'US9123456B2', None),
+    ([FIRST, LAST], 'US9123456B2', None),
+    ([FIRST, SECOND, SECOND, LAST], 'US9123456B2', None),
+    ([FIRST, LAST, SECOND], 'US9123456B2', None),
+    ([FIRST, SECOND.replace(b'of 3', b'of 4'), LAST], 'US9123456B2', None),
+    ([FIRST, SECOND.replace(b'B2', b'B1'), LAST], 'US9123456B2', None),
+    ([FIRST, SECOND.replace(b'456', b'457'), LAST], 'US9123456B2', None),
+    ([FIRST, SECOND.replace(b'2 of', b'| of'), LAST], 'US9123456B2', None),
+    ([FIRST, SECOND, LAST.replace(b'3 of 3', b'13 of 13')], 'US9123456B2', None),
+    ([CERT, SECOND, LAST], 'US9123456B2', None),
+    ([FIRST, CERT, LAST], 'US9123456B2', None),
     ([CERT]*5, 'US9123456B2', None),
 ])
 def test_synthetic_trailing_pages(monkeypatch, tail, edition, expected):
@@ -61,6 +79,7 @@ def test_synthetic_trailing_pages(monkeypatch, tail, edition, expected):
 ADDITIONS = {
     'US10851116B2': (61, {}),
     'US11352357B2': (172, {}),
+    'US12084453B2': (114, {}),
     'US11905292B2': (82, {**dict.fromkeys(range(214, 216), 78),
                           **dict.fromkeys(range(216, 224), 79),
                           **dict.fromkeys(range(224, 233), 80),
@@ -82,6 +101,7 @@ EARLIER = {
     'US10844057B2': [(25, 59, 59), (26, 60, 64), (27, 67, 70)],
     'US10851116B2': [(58, 128, 129)],
     'US11352357B2': [(169, 750, 755), (170, 756, 760), (171, 761, 761)],
+    'US12084453B2': [(111, 214, 215)],
     'US11713315B2': [(29, 47, 49), (30, 50, 50)],
     'US11905292B2': [(75, 185, 186), (75, 188, 191), (76, 192, 199), (77, 200, 207), (78, 208, 213)],
     'US12071439B2': [(53, 120, 125), (54, 126, 128), (54, 131, 132)],
@@ -158,7 +178,7 @@ def test_saved_correction_replay(tmp_path, monkeypatch):
             elif token in wide:
                 assert image.width > image.height * 2
             elif token in earlier:
-                if os.getenv('CHEMICAL_EARLIER_BASELINE'):
+                if edition != 'US12084453B2' and os.getenv('CHEMICAL_EARLIER_BASELINE'):
                     saved = Path(os.environ['CHEMICAL_EARLIER_BASELINE'])/f'{edition}-{token}.png'
                     assert digest(response.content) == digest(saved.read_bytes())
                 assert found[token] == earlier[token]

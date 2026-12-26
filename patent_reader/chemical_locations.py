@@ -12,7 +12,7 @@ from lxml import etree, html
 import numpy as np
 from PIL import Image
 
-from .grant_notices import heading
+from .grant_notices import MAX_CERTIFICATE_PAGES, certificate_header, certificate_position
 
 
 @dataclass(frozen=True)
@@ -358,22 +358,6 @@ def terminal(mask: np.ndarray) -> bool:
     return False
 
 
-def correction(image: Image.Image, edition: str) -> bool:
-    """Read only the notice header, in memory, on a plausible grant attachment."""
-    if not re.fullmatch(r'US[0-9]+B[12]', edition):
-        return False
-    # Both centered heading lines must span the gutter. Avoid reading body columns.
-    ink = ~np.asarray(image)[:, 1240:1290]
-    if not ink[180:240].any() or not ink[250:320].any():
-        return False
-    band = io.BytesIO()
-    image.crop((0, 0, image.width, 584)).save(band, 'PPM')
-    text = subprocess.check_output(
-        ['tesseract', 'stdin', 'stdout', '--psm', '6'], input=band.getvalue(),
-        timeout=6, stderr=subprocess.DEVNULL).decode('utf-8', errors='replace')
-    return heading(text, edition) == 'correction'
-
-
 def scan(data: bytes, wanted: list[Target], grant: bool,
          edition: str = '') -> tuple[dict[str, Regions], int | None]:
     """Return suggested regions and the first trailing certificate page, if any."""
@@ -386,13 +370,15 @@ def scan(data: bytes, wanted: list[Target], grant: bool,
         return {}, None
     found: list[Block] = []
     certificate = None
+    pending: tuple[int, int] | None = None
+    certificates = 0
     claim_end = None
     wanted = sorted(wanted, key=lambda t: t.remaining)
     wide = [t for t in wanted if t.width > 910] if not grant else []
     bands: list[tuple[Block, int]] = []
     later_ink = 0
     suffix = [t for t in wanted if t.suffix]
-    for page in range(last, max(1, last-17), -1):
+    for page in range(last, max(1, last-13-MAX_CERTIFICATE_PAGES), -1):
         try:
             raw = subprocess.run(['pdftoppm', '-mono', '-singlefile', '-scale-to', '3300',
                                   '-f', str(page), '-l', str(page), '-'],
@@ -403,10 +389,23 @@ def scan(data: bytes, wanted: list[Target], grant: bool,
                 mask = ~np.asarray(image)
                 if claim_end is None:
                     if image.width != 2560 or not terminal(mask):
-                        if not grant or last-page >= 4 or not correction(image, edition):
+                        if (not grant or last-page >= MAX_CERTIFICATE_PAGES
+                                or not re.fullmatch(r'US[0-9]+B[12]', edition)):
+                            return {}, None
+                        position = certificate_position(certificate_header(image), edition)
+                        if not position:
+                            return {}, None
+                        index, total = position
+                        if position != (pending or (total, total)):
+                            return {}, None
+                        pending = (index-1, total) if index > 1 else None
+                        certificates += int(index == 1)
+                        if certificates > 4:
                             return {}, None
                         certificate = page
                         continue
+                    if pending:
+                        return {}, None
                     claim_end = page
                 if image.width != 2560:
                     break

@@ -377,7 +377,7 @@ Offline replay with both location tables disabled proposed 21 images in six of n
 
 ### Claim images before Certificates of Correction
 
-A grant can end with up to four contiguous, independently verified certificate pages. Check the centered header band in memory using the existing grant notice identity rules. A 2550 by 3300 notice may follow a 2560 by 3300 scan. Keep the claim page size and terminal marks. Stop on an unknown attachment, disclaimer, conflicting identity or missing claim terminator. No document pixels, citation numbers or claim text are changed.
+A grant can end with up to four contiguous certificates totaling at most 12 physical pages. Check the centered header band in memory using the existing grant notice identity rules. A 2550 by 3300 notice may follow a 2560 by 3300 scan. Keep the claim page size and terminal marks. Stop on an unknown attachment, disclaimer, conflicting identity or missing claim terminator. No document pixels, citation numbers or claim text are changed.
 
 Automatic excerpts expose the first certificate through X-Chemistry-Correction-Page alongside the original candidate page. Display an as-issued warning and a separate certificate button. Do not infer the effect of a correction from its heading. In US11905292B2 the certificate on physical page 82 specifically changes claim 62, so the page 80 scan alone is insufficient. The link and warning add no characters to selectable text.
 
@@ -389,7 +389,7 @@ The protected PNG response includes X-Chemistry-Continuation-Page for a split. E
 
 ### Earlier chemistry suggestions
 
-Search up to 13 portrait pages ending at the verified claim terminator, excluding the cover and up to four verified certificates. Bound source work to 128 eligible targets within the last 70,000 normalized characters. The wider search can add latency on a first failed image request. The session retains the resulting map.
+Search up to 13 portrait pages ending at the verified claim terminator, excluding the cover and up to four verified certificates (12 sheets total). Bound source work to 128 eligible targets within the last 70,000 normalized characters. The wider search can add latency on a first failed image request. The session retains the resulting map.
 
 Keep the continuous claim suffix first. After a break or in the description, restart only with adjacent isolated diagrams of distinct dimensions in one section. Compare intervening and remaining printed prose ink with source character counts to distinguish repeated examples. Reject conflicting assignments in either direction, continued fragments and crossings with established matches. This is a layout heuristic. Matching pixels and printed page numbers in the replay do not establish chemical identity.
 
@@ -400,3 +400,9 @@ On the 24 saved editions, 209 suggestions across 19 documents included 115 addit
 Before splitting the scan into columns, find sparse isolated bands with ink crossing the entire gutter. A short upper-right label separated by a small gap is part of the band. Keep the original pixels and the same blank-edge check as for other suggestions. Only consider a standalone claim image with surrounding text and a supported footprint. A wide image remains a barrier for the column algorithms.
 
 Measure dense rows in each column separately to estimate remaining prose. Reject competing matches, conflicts with printed order and overlaps with existing crops. Thresholds are specific to the current scan resolution and may miss other typesetting. The five checked examples are regression fixtures. Grouped images, wide grant images and wide continuations remain outside this rule.
+
+### Numbered Certificates of Correction
+
+The chemistry scan walks backward from the last PDF page. A numbered certificate must start this walk on its declared last sheet. Each preceding header must match the expected index, total, grant number and kind until the main heading on sheet one. A claim terminator cannot end an unfinished sequence. Legacy unnumbered single notices still require the main heading and identity. Check only header bands. When a serif one reads as a bar, require an independent numeric reading of the printed counter.
+
+The notice list verifies each numbered sequence against consecutive unmapped pages and links its first page once. Preserve the original scan, as-issued warning and correction link. On US12084453B2 the two suggested claim 49 diagrams are on PDF page 111. The certificate runs from pages 114 through 120 and includes a claim 48 diagram correction. Do not infer which other formulas are affected.

@@ -142,7 +142,7 @@ For supported US Google HTML, load visible structures, table images inside chemi
 
 When the primary image is missing, prefer independently reviewed excerpts for that exact HTML and PDF pair. For isolated structures in claims and the nearby description, allow a distinctly labeled possible match with keyboard navigation to the suggested page. Keep the warning and clipboard omissions. Never infer a match from dimensions alone. Preserve fragment order and open the first printed fragment on activation. Keep the omission marker on extraction failure.
 
-For automatic claim suggestions followed by verified Certificates of Correction, distinguish the issued formula from the correction. Link the first certificate separately and retain all notices. Unknown attachments must not be skipped.
+For automatic claim suggestions followed by verified Certificates of Correction, distinguish the issued formula from the correction. Link the first certificate separately and retain all notices. Verify each numbered correction from its first sheet through its declared total, with a consistent patent number, kind code and consecutive physical pages. Unknown or incomplete attachments must not be skipped.
 
 An automatic suggestion may combine two parts of one claim image across consecutive printed columns. Require an independently detected continuation mark, matching layout and surrounding prose. Keep both parts in printed order, show the source pages, and provide keyboard navigation to each distinct page. Leave uncertain boundaries explicit.
 
