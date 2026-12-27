@@ -36,9 +36,13 @@ REVIEWED = {
 
 # Visually checked in printed context, including repeated symbols. Only use
 # these page numbers with the reviewed claims and PDF pair above.
-DESCRIPTION_SYMBOLS = {
+DESCRIPTION_PAGES = {
     ('US11597701B2', '40483af90654b7ae7f2855105ea022fa44d7ecba8dd5d6f8b5fbb32d4f90f802'):
-        (24, 49, 49, 50, 50, 56, 56, 57, 57, 70, 186, 187, 188, 191),
+        {
+            **{f'EMI-C{i:05d}': page for i, page in enumerate((3, 7, 7, 7, 7, 8, 9, 9), 2)},
+            **{f'CUSTOM-CHARACTER-{i:05d}': page for i, page in enumerate(
+                (24, 49, 49, 50, 50, 56, 56, 57, 57, 70, 186, 187, 188, 191), 1)},
+        },
 }
 
 
@@ -60,8 +64,7 @@ def reviewed_pages(root: html.HtmlElement, edition: str, pdf: str) -> dict[str, 
     description = root.xpath('//section[@itemprop="description"]')
     if len(description) == 1:
         key = edition, digest(etree.tostring(description[0], with_tail=False))
-        for i, page in enumerate(DESCRIPTION_SYMBOLS.get(key, ()), 1):
-            token = f'CUSTOM-CHARACTER-{i:05d}'
+        for token, page in DESCRIPTION_PAGES.get(key, {}).items():
             if ids.count(token) == 1:
                 pages[token] = page
     return pages

@@ -163,3 +163,7 @@ Click or press Enter on a loaded structure or symbol to inspect it. Escape retur
 ### Inline symbols and absent drawing sheets
 
 A linked symbol opens its printed page. Use its magnifier to enlarge it. Show “This document has no drawing sheets.” above the panes and in Drawings, with Text and PDF open by default.
+
+### Chemical structure clicks
+
+Use the image to navigate and the magnifier to enlarge. Restrict visual search to the surrounding printed passage so repeated formulas in different sections remain distinct.

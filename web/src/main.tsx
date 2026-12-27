@@ -186,7 +186,7 @@ function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; 
                 </div>
                 {i === 0 ? (
                   <FigureContext.Provider value={figureLinks}>
-                    <ChemistryProvider doc={doc} open={openPage}>
+                    <ChemistryProvider pdf={pdf} index={index} doc={doc} open={openPage}>
                       <DocumentText doc={doc} tree={early?.tree ?? tree} early={early} index={index} />
                     </ChemistryProvider>
                   </FigureContext.Provider>

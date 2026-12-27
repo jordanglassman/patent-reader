@@ -26,10 +26,18 @@ test('saved grant loads only visible images, links the scan and marks copied gap
   await expect(page.locator('.copyAll')).toHaveAttribute('title', /Chemical images are omitted/)
   const diagram = page.locator('#description-body .structure').first()
   await diagram.scrollIntoViewIfNeeded()
-  await diagram.locator('img').click()
+  for (const [i, target] of [3,7,7,7,7,8,9,9].entries()) {
+    const structure = page.locator('#description-body .structure').nth(i)
+    await structure.scrollIntoViewIfNeeded()
+    await structure.locator('img').click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.locator('.paper[data-page="' + target + '"]')).toBeInViewport({ratio:0.4})
+    await expect(page.getByLabel('Page number', {exact:true})).toHaveValue(String(target))
+  }
+  await diagram.getByRole('button', {name:'Enlarge chemical structure'}).click()
   const viewer = page.getByRole('dialog', {name: 'Chemical structure'})
   await expect(viewer).toBeVisible()
-  await expect(viewer.getByText(/View in PDF/)).toHaveCount(0)
+  await expect(viewer.getByText(/View in PDF.*3/)).toBeVisible()
   await viewer.getByRole('button', {name:'Zoom in'}).click()
   await expect(viewer.getByText('150%')).toBeVisible()
   const viewport = viewer.locator('.chemicalViewport')
@@ -49,10 +57,10 @@ test('saved grant loads only visible images, links the scan and marks copied gap
   await first.scrollIntoViewIfNeeded()
   await expect(first.locator('img')).toBeVisible()
   expect(await first.locator('img').evaluate((im: HTMLImageElement) => im.naturalWidth)).toBe(900)
-  const button = first.getByRole('button')
+  const button = first.locator('button[data-page]')
   await expect(button).toHaveAttribute('title', /PDF page 201/)
   await button.press('Enter')
-  await viewer.getByRole('button', { name: /View in PDF.*201/ }).click()
+  await expect(page.locator('.paper[data-page="201"]')).toBeInViewport({ratio:0.4})
   await expect(page.getByLabel('Page number', { exact: true })).toHaveValue('201')
   for (const image of await claims.locator('.chemical').all()) {
     await image.scrollIntoViewIfNeeded()
@@ -148,10 +156,28 @@ test('private chemistry uses only session routes and cannot see the regular imag
   await input.press('Enter')
   const first = page.locator('#claims-body .chemical').first()
   await first.scrollIntoViewIfNeeded()
-  await expect(first.getByRole('button')).toHaveAttribute('title', /page 201/)
+  await expect(first.locator('button[data-page]')).toHaveAttribute('title', /page 201/)
   await expect(first.locator('.missingStructure')).toHaveAttribute('aria-label', /unavailable/)
   expect(urls.length).toBeGreaterThan(1)
   expect(urls.every((url) => url.startsWith('/v1/private/'))).toBe(true)
   expect(page.url()).not.toContain('US11597701B2')
   expect((await mapping).status()).toBe(200)
+})
+
+test('saved grant finds repeated formulas without reviewed page metadata', async ({page}) => {
+  await page.route('**/chemistry/index', async route => {
+    const response = await route.fetch()
+    const json = await response.json()
+    for (const entry of Object.values(json) as {page:number|null}[]) entry.page = null
+    await route.fulfill({response,json})
+  })
+  await page.goto('/#US11597701B2')
+  for (const [i, target] of [3,7].entries()) {
+    const structure = page.locator('#description-body .structure').nth(i)
+    await structure.scrollIntoViewIfNeeded()
+    const button = structure.locator('button[data-location]')
+    await button.locator('img').click({timeout:15000})
+    await expect(button).toHaveAttribute('data-location', 'Possible match · Check PDF p. ' + target, {timeout:6000})
+    await expect(page.locator('.paper[data-page="' + target + '"]')).toBeInViewport({ratio:0.4})
+  }
 })

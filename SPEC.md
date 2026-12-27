@@ -175,3 +175,5 @@ A reviewed claim image may link to its printed page across HTML revisions only w
 A verified inline chemical symbol opens its printed PDF page directly. Offer enlargement separately. For reviewed description symbols also require an exact parsed description fingerprint and unique symbol ID. Never guess the page from a repeated icon.
 
 When drawing sheets are confirmed absent, show a neutral notice above the panes and in the Drawings pane. Default to Text and PDF when available. Respect explicit pane choices and retain warnings for unverified drawings.
+
+Click a chemical structure to visit its reviewed page or labeled candidate. Keep enlargement separate when navigation is available. For unmapped grant images, compare against a bounded set of PDF pages between mapped text runs in the same document. Label visual suggestions and distinguish surrounding text from an image match. Keep enlargement available when no reliable search window exists.

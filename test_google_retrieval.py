@@ -358,6 +358,8 @@ def test_saved_chemistry_report_recovers_all_reviewed_links(tmp_path):
                 'CUSTOM-CHARACTER-00015': 202, 'CUSTOM-CHARACTER-00016': 203}
 
     claims_only = expected.copy()
+    expected.update({'EMI-C00002': 3, 'EMI-C00003': 7, 'EMI-C00004': 7, 'EMI-C00005': 7,
+                     'EMI-C00006': 7, 'EMI-C00007': 8, 'EMI-C00008': 9, 'EMI-C00009': 9})
     for i, page in enumerate((24, 49, 49, 50, 50, 56, 56, 57, 57, 70, 186, 187, 188, 191), 1):
         expected[f'CUSTOM-CHARACTER-{i:05d}'] = page
 

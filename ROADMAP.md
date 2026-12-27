@@ -256,3 +256,4 @@ The current fallback uses evidence about the file, with no publication date cuto
 
 - [x] Verify enlargement, pan, fit, PDF navigation, warning separation and clipboard omission markers on US11597701B2. Require the managed port 8000 reader to rebuild when the frontend or backend changes.
 - [x] Check direct navigation for all 16 inline symbols in US11597701B2, independent enlargement and automatic PDF display when drawing sheets are confirmed absent.
+- [x] Check direct structure clicks against the visible PDF canvas, including the two occurrences of Formula I on pages 3 and 7 with and without reviewed page metadata.

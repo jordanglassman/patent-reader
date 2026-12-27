@@ -1029,6 +1029,7 @@ header.privateHeader {
 .chemical img { display: inline-block; max-width: 100%; background: white; vertical-align: middle; }
 .chemical button { display: inline-block; max-width: 100%; padding: 0; background: transparent; border: 0; cursor: pointer; }
 .chemical button:hover, .chemical button:focus-visible { outline: 2px solid currentColor; }
+.chemical button[data-location]::after { content: attr(data-location); display: block; font: 500 12px/1.5 system-ui; color: var(--accent); }
 .chemical.structure button[data-page]:not(:has(.chemicalSource))::after { content: 'PDF p. ' attr(data-page); display: block; font: 500 12px/1.5 system-ui; }
 
 .openingStatus {

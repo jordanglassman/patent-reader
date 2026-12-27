@@ -7,6 +7,9 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { pageWindow, possiblePage } from './structurePage'
+import type { Index } from './folio/reader'
+import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { ZoomIn } from 'lucide-react'
 import { ChemicalViewer } from './ChemicalViewer'
 import { read, type Manifest } from './model'
@@ -74,7 +77,7 @@ class Queue {
         if (!signal.aborted) {
           for (const { path, update } of this.items.values()) {
             const entry = entries[path]
-            if (entry?.page && entry.token.startsWith('CUSTOM-CHARACTER-'))
+            if (entry?.page)
               update({ entry, pending: true })
           }
         }
@@ -174,16 +177,21 @@ class Queue {
 }
 
 const Context = createContext<{
+  index?: Index
+  pdf?: PDFDocumentProxy | null
+  search: { current?: AbortController }
   queue?: Queue
   open: (page: number) => void
 } | null>(null)
 
 export function ChemistryProvider({
-  doc,
+  doc, pdf, index,
   open,
   children,
 }: {
   doc?: Manifest
+  index?: Index
+  pdf?: PDFDocumentProxy | null
   open: (page: number) => void
   children: ReactNode
 }) {
@@ -196,7 +204,9 @@ export function ChemistryProvider({
     [href],
   )
   useEffect(() => () => queue?.dispose(), [queue])
-  const value = useMemo(() => ({ queue, open }), [queue, open])
+  const search = useMemo<{ current?: AbortController }>(() => ({}), [pdf, queue])
+  useEffect(() => () => search.current?.abort(), [search])
+  const value = useMemo(() => ({ queue, open, pdf, index, search }), [queue, open, pdf, index, search])
   return <Context.Provider value={value}>{children}</Context.Provider>
 }
 
@@ -213,14 +223,45 @@ export function ChemicalImage({ path, symbol }: { path: string; symbol: boolean 
   }, [path, queue])
   const label = symbol ? 'Chemical symbol' : 'Chemical structure'
   const page = state.entry?.page
-  const direct = symbol && page && !state.candidate
+  const [feedback, setFeedback] = useState('')
+  useEffect(() => setFeedback(''), [path, queue])
+  const bounds = useMemo(() => !page && state.src && ctx?.index && ref.current
+    ? pageWindow(ref.current, ctx.index) : undefined, [page, state.src, ctx?.index])
+  const direct = !!(page || (bounds && ctx?.pdf))
   const enlarge = state.src && !direct
+  const action = page
+    ? (state.candidate ? 'Possible match · Check PDF page ' : 'Open PDF page ') + page
+    : direct ? 'Find this image in the PDF' : 'Enlarge ' + label.toLowerCase() + ' · No PDF location available'
+  async function navigate() {
+    if (!ctx) return
+    ctx.search.current?.abort()
+    if (page) return ctx.open(page)
+    if (!bounds || !ctx.pdf) return expand(true)
+    const {first,last} = bounds
+    const img = ref.current?.querySelector('img')
+    const controller = new AbortController()
+    ctx.search.current = controller
+    let match
+    if (first !== last && img) {
+      setFeedback('Checking PDF…')
+      try {
+        match = await possiblePage(ctx.pdf, img, first, last, controller.signal)
+      } catch {
+        // The surrounding text remains usable if comparison fails.
+      }
+      if (controller.signal.aborted) return setFeedback('')
+    }
+    setFeedback(match ? 'Possible match · Check PDF p. ' + match
+      : first === last ? 'Surrounding text · PDF p. ' + first
+      : 'Exact location unknown · Check PDF pp. ' + first + '–' + last)
+    ctx.open(match ?? first)
+  }
   const correction = state.correction
   const end = state.entry?.excerptEnd
   const pages = end && page && end > page ? page + '–' + end : page
   const nextPage = state.split && page && end && end > page ? end : undefined
   const message = state.pending
-    ? direct ? 'Chemical symbol · PDF p. ' + page : 'Loading ' + label.toLowerCase() + '…'
+    ? page ? label + ' · PDF p. ' + page : 'Loading ' + label.toLowerCase() + '…'
     : label + ' unavailable' + (page ? '' : ' · Check PDF')
   const content =
     state.src && state.entry ? (
@@ -250,16 +291,11 @@ export function ChemicalImage({ path, symbol }: { path: string; symbol: boolean 
           type="button"
           data-enlarge={enlarge ? '' : undefined}
           aria-haspopup={enlarge ? 'dialog' : undefined}
-          title={enlarge
-            ? 'Enlarge ' + label.toLowerCase() + (page
-              ? (state.candidate ? ' · Possible match · verify on PDF page ' : ' · View on PDF page ') + page
-              : '')
-            : 'Open the original ' + label.toLowerCase() + ' on PDF page ' + page}
-          aria-label={enlarge
-            ? (state.candidate ? 'Possible match · ' : '') + 'Enlarge ' + label.toLowerCase()
-            : label + ' · Open PDF page ' + page}
+          title={feedback ? action + ' · ' + feedback : action}
+          aria-label={enlarge ? 'Enlarge ' + label.toLowerCase() : label + ' · ' + (feedback || action)}
           data-page={page}
-          onClick={() => enlarge ? expand(true) : page && ctx.open(page)}
+          data-location={direct && !page ? feedback || 'Find in PDF' : undefined}
+          onClick={navigate}
         >
           {content}
           {state.fromPdf && (
@@ -283,7 +319,7 @@ export function ChemicalImage({ path, symbol }: { path: string; symbol: boolean 
       )}
       {direct && state.src && ctx && (
         <button type="button" className="symbolZoom" data-enlarge="" aria-haspopup="dialog"
-          title="Enlarge chemical symbol" aria-label="Enlarge chemical symbol"
+          title={'Enlarge ' + label.toLowerCase()} aria-label={'Enlarge ' + label.toLowerCase()}
           onClick={() => expand(true)}>
           <ZoomIn size={15} aria-hidden="true" />
         </button>
