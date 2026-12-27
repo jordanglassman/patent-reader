@@ -78,7 +78,7 @@ def test_numbered_notice_must_cover_consecutive_unknown_pages(monkeypatch):
     def scan(unknown):
         return notices.detect(Path('synthetic'), 'US8765432B2', '0'*64, 10, unknown)
 
-    assert scan([11, 12, 13]) == [dict(page=11, kind='correction', evidence='header')]
+    assert scan([11, 12, 13]) == [dict(page=11, endPage=13, kind='correction', evidence='header')]
     assert not scan([11, 13])
     assert not scan([11, 12])
     assert not scan([12, 13])
@@ -91,7 +91,7 @@ def test_numbered_notice_replay():
     edition = 'US12084453B2'
     pdf = Path(os.environ['CHEMICAL_HOLDOUT']) / (edition+'.pdf')
     assert notices.detect(pdf, edition, '', 113, list(range(114, 121))) == [
-        dict(page=114, kind='correction', evidence='header')]
+        dict(page=114, endPage=120, kind='correction', evidence='header')]
 
 
 @pytest.mark.parametrize('small,native,expected', [
@@ -138,3 +138,80 @@ def test_saved_single_sheet_counter():
                                     '-f', '80', '-l', '80', str(pdf)])
     with Image.open(BytesIO(scan)) as image:
         assert notices.certificate_position(notices.certificate_header(image), 'US11447479B2') == (1, 1)
+
+
+def test_synthetic_post_grant_pair(monkeypatch):
+    cover = ('(12) POST-GRANT REVIEW CERTIFICATE (30th)\nUnited States Patent (10) Number: US 8,765,432 J1'
+             '\nExample (45) Certificate Issued: Jun. 26, 2025')
+    next_page = ('POST-GRANT REVIEW CERTIFICATE\nU.S. Patent 8,765,432 J1'
+                 '\nTrial No. PGR2021-00006\nCertificate Issued Jun. 26, 2025')
+    pages = {10: cover, 11: next_page}
+    monkeypatch.setattr(notices, 'read_heading', lambda pdf, page: pages[page])
+    def scan(unknown):
+        return notices.detect(Path('synthetic'), 'US8765432B2', '0'*64, 9, unknown)
+    assert scan([10, 11]) == [dict(page=10, endPage=11, kind='post_grant_review', evidence='header')]
+    assert not scan([10]) and not scan([11])
+    for old, new in [('J1', 'J2'), ('432', '431'), ('2025', '2024'), ('PGR', 'IPR'),
+                     ('POST-GRANT', 'OTHER')]:
+        pages[11] = next_page.replace(old, new)
+        assert not scan([10, 11])
+    assert not notices.review_pair(cover, next_page, 'US8765433B2')
+
+
+@pytest.mark.parametrize('counter,accepted', [('Page 1 of 1', True), ('Page 1 of 2', False),
+                                              ('Page 1 of', False), ('', False)])
+def test_synthetic_missing_patent_row(monkeypatch, counter, accepted):
+    from io import BytesIO
+    from PIL import Image
+    scan = BytesIO()
+    Image.new('1', (2550, 584), 1).save(scan, 'PPM')
+    def missing(image, *, raw_lines):
+        raw_lines.extend(CERT.splitlines()[:2] + ['APPLICATION NO. : 12/345678'])
+        return ''
+    monkeypatch.setattr(notices, 'certificate_header', missing)
+    monkeypatch.setattr(notices, 'read_heading', lambda *a: CERT + ' Page | of |')
+    monkeypatch.setattr(notices.subprocess, 'check_output',
+                        lambda args, **kw: scan.getvalue() if args[0] == 'pdftoppm' else counter.encode())
+    assert notices.scanned_position(Path('synthetic'), 3, 'US8765432B2') == ((1, 1) if accepted else None)
+    assert notices.scanned_position(Path('synthetic'), 3, 'US8765433B2') is None
+
+
+@pytest.mark.skipif(not os.getenv('NOTICE_PANEL'), reason='Requires private expanded panel')
+def test_expanded_notices():
+    root = Path(os.environ['NOTICE_PANEL'])
+    expected = {
+        'US12550000B2': [36], 'US12709616B2': [162], 'US9540367B2': [13],
+        'US12319701B2': [44], 'US9359358B2': [84, 85], 'US7335667B2': [52, 53],
+        'US8450340B2': [122, 123], 'US11685731B2': [47, 48], 'US10561659B2': [21, 22, 23, 24],
+        'US11905292B2': [82], 'US12364699B2': [46], 'US12263167B2': [67], 'US11447479B2': [80],
+    }
+    found = {}
+    assert len(json.loads((root/'queue.json').read_text())) == 165
+    for path in (root/'render').glob('*/map.json'):
+        mapping = json.loads(path.read_bytes())
+        edition = path.parent.name
+        for item in mapping.get('notices', []):
+            for page in range(item['page'], item.get('endPage', item['page'])+1):
+                assert page in mapping['unknownPages']
+                kind = 'correction'
+                if edition == 'US10561659B2':
+                    kind = {21:'disclaimer', 23:'post_grant_review', 24:'post_grant_review'}.get(page, kind)
+                assert item['kind'] == kind
+                found.setdefault(edition, []).append(page)
+    assert found == expected
+
+
+def test_synthetic_inset_counter(monkeypatch):
+    from io import BytesIO
+    from PIL import Image
+    scan = BytesIO()
+    Image.new('1', (2560, 584), 1).save(scan, 'PPM')
+    def header(image, *, raw_lines):
+        text = CERT + ' Page | of |'
+        raw_lines.extend(text.splitlines())
+        return text
+    monkeypatch.setattr(notices, 'certificate_header', header)
+    for counter, expected in [(b'Page 1 of 1', (1, 1)), (b'Page 1 of 2', None)]:
+        monkeypatch.setattr(notices.subprocess, 'check_output',
+                            lambda args, **kw: scan.getvalue() if args[0] == 'pdftoppm' else counter)
+        assert notices.scanned_position(Path('synthetic'), 3, 'US8765432B2') == expected

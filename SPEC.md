@@ -181,3 +181,7 @@ Click a chemical structure to visit its reviewed page or labeled candidate. Keep
 After an image transfer is denied or limited, continue checking the active revision’s cache for later visible images. Never retry upstream through a cache lookup. Require a distinct visual match even when the surrounding text is on one page. Leave the PDF position and pane selection unchanged on ambiguous or missing matches. An estimated page range is guidance for manual inspection only.
 
 Separate stacked chemical diagrams at repeated, isolated right-margin captions even when whitespace is irregular. Preserve source sequence, including gaps in printed numbering. A close visual tie may resolve only with an unambiguous printed order between independent neighbors and supporting caption pixels. Use only the same revision and section, without fetching new upstream images for comparison. Keep the possible-match label and leave the PDF in place when evidence is insufficient.
+
+### Multi-page grant notices
+
+Link every verified physical page of a Certificate of Correction and both verified pages of a Post-Grant Review Certificate. Label each link with its position and PDF page. Keep unresolved pages flagged, and never edit the issued claims based on a notice.

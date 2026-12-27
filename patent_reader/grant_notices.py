@@ -77,7 +77,7 @@ def certificate_position(text: str, edition: str) -> tuple[int, int] | None:
     return (1, total) if first[1] == '1' and total <= MAX_CERTIFICATE_PAGES else None
 
 
-def certificate_header(image: Image.Image) -> str:
+def certificate_header(image: Image.Image, *, raw_lines: list[str] | None = None) -> str:
     """Check only the header of a plausible 3300-high grant attachment."""
     def occupied(box: tuple[int, int, int, int]) -> bool:
         return image.crop(box).getextrema()[0] == 0
@@ -95,6 +95,8 @@ def certificate_header(image: Image.Image) -> str:
             timeout=6, stderr=subprocess.DEVNULL).decode('utf-8', errors='replace').strip()
 
     text = read(image.crop((0, 0, image.width, 584 if centered else 340)), '6')
+    if raw_lines is not None:
+        raw_lines.extend(text.splitlines())
     if centered and occupied((2080, 350, 2420, 480)):
         # A serif 1 can read as a bar. Require a numeric second reading of the
         # actual counter and agreement on every legible digit.
@@ -133,11 +135,68 @@ def scanned_position(pdf: Path, page: int, edition: str) -> tuple[int, int] | No
     with Image.open(io.BytesIO(raw), formats=['PPM']) as image:
         if image.size not in ((2550, 584), (2560, 584)) or image.mode != '1':
             return None
-        return certificate_position(certificate_header(image), edition)
+        lines: list[str] = []
+        primary = certificate_header(image, raw_lines=lines)
+        position = certificate_position(primary, edition)
+        if position is not None:
+            return position
+        if len(lines) < 3 or lines[:2] != ['UNITED STATES PATENT AND TRADEMARK OFFICE',
+                                         'CERTIFICATE OF CORRECTION']:
+            return None
+        if primary:
+            # Older forms place the page count left of a vertical border.
+            if image.crop((2080, 350, 2420, 480)).getextrema()[0] == 0:
+                return None
+            text = primary
+            box, size = (1640, 340, 1980, 470), (510, 195)
+        else:
+            # The high-resolution header can omit the entire patent row or
+            # fuse the counter into "lofl". Never override conflicting digits.
+            if not (lines[2].startswith('APPLICATION NO.') or
+                    (heading('\n'.join(lines), edition) == 'correction'
+                     and lines[2].endswith('Page lofl'))):
+                return None
+            text = read_heading(pdf, page)
+            box, size = (2080, 350, 2420, 480), (250, 96)
+        if heading(text, edition) != 'correction':
+            return None
+        match = re.search(r'(?im)\bPage ([0-9|]{1,2}) of ([0-9|]{1,2}) *$', text)
+        if not match:
+            return None
+        crop = image.crop(box).convert('L')
+        buf = io.BytesIO()
+        crop.resize(size).save(buf, 'PPM')
+        label = subprocess.check_output(
+            ['tesseract', 'stdin', 'stdout', '--psm', '7', '-c',
+             'tessedit_char_whitelist=Pageof0123456789 '], input=buf.getvalue(),
+            timeout=6, stderr=subprocess.DEVNULL).decode('ascii', errors='replace').strip()
+        if label != match[0].strip().replace('|', '1'):
+            return None
+        return certificate_position(text[:match.start()] + label + text[match.end():], edition)
+
+
+def review_pair(cover: str, following: str, edition: str) -> bool:
+    """Require adjacent review headers for the same patent, J publication and date."""
+    if not re.fullmatch(r'US[1-9][0-9]*B[12]', edition):
+        return False
+    number = re.escape(f'{int(edition[2:-2]):,}')
+    front, back = ([' '.join(row.upper().split()) for row in text.splitlines() if row.strip()]
+                   for text in (cover, following))
+    if len(front) < 3 or len(back) < 4:
+        return False
+    title = 'POST-GRANT REVIEW CERTIFICATE'
+    if not re.fullmatch(r'(?:[A-Z0-9(]{1,4}\) )?' + title + r' \(\d+(?:ST|ND|RD|TH)\)', front[0]):
+        return False
+    identity = re.fullmatch(r'UNITED STATES PATENT .{0,8}NUMBER: US ' + number + r' (J[1-9])', front[1])
+    issued = re.search(r'CERTIFICATE ISSUED: ([A-Z]{3,9}\.? \d{1,2}, \d{4})$', front[2])
+    return bool(identity and issued and back[0] == title
+                and re.fullmatch(r'U\.S\. PATENT ' + number + ' ' + identity[1], back[1])
+                and re.fullmatch(r'TRIAL NO\. PGR[0-9]{4}-[0-9]{5}', back[2])
+                and back[3] == 'CERTIFICATE ISSUED ' + issued[1])
 
 
 def detect(pdf: Path, edition: str, sha: str, last_column_page: int, unknown: list[int]) -> list[dict]:
-    """Report a numbered certificate once, at its verified first physical page."""
+    """Keep each verified attachment together and retain its physical page span."""
     notices = {}
     candidates = {p for p in unknown if p > last_column_page}
     checked: dict[int, tuple[int, int] | None] = {}
@@ -149,12 +208,16 @@ def detect(pdf: Path, edition: str, sha: str, last_column_page: int, unknown: li
         return checked.get(page)
 
     for page in sorted(candidates)[-4:]:
+        total = 1
         kind = REVIEWED.get((edition, sha, page))
         evidence = 'reviewed' if kind else 'header'
         if not kind:
             try:
                 text = read_heading(pdf, page)
                 kind = heading(text, edition)
+                if ('POST-GRANT REVIEW CERTIFICATE' in text.upper() and page+1 in candidates
+                        and review_pair(text, read_heading(pdf, page+1), edition)):
+                    kind, total = 'post_grant_review', 2
                 if ('CERTIFICATE OF CORRECTION' in text.upper()
                         and ('CONTINUED' in text.upper() or 'PAGE' in text.upper())
                         and edition.endswith(('B1', 'B2'))):
@@ -170,4 +233,6 @@ def detect(pdf: Path, edition: str, sha: str, last_column_page: int, unknown: li
                 continue
         if kind:
             notices[page] = dict(page=page, kind=kind, evidence=evidence)
+            if total > 1:
+                notices[page]['endPage'] = page + total - 1
     return [notices[p] for p in sorted(notices)]

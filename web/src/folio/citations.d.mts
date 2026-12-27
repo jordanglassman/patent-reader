@@ -11,7 +11,8 @@ export type Line = Coordinate & {
 }
 export type GrantNotice = {
   page: number
-  kind: 'correction' | 'disclaimer'
+  endPage?: number
+  kind: 'correction' | 'disclaimer' | 'post_grant_review'
   evidence: 'header' | 'reviewed'
 }
 export type LineMap = {

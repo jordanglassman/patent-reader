@@ -156,7 +156,10 @@ async function check(browser, edition, record) {
       })
       result.fallback = (await page.locator('.folio .coverage').innerText()) || 'mapped'
     }
-    const notices = record.map_sha256 ? (read(join(folder, 'map.json')).notices ?? []) : []
+    const attachments = record.map_sha256 ? (read(join(folder, 'map.json')).notices ?? []) : []
+    const notices = attachments.flatMap(n => Array.from(
+      { length: (n.endPage ?? n.page) - n.page + 1 }, (_, i) => ({ ...n, page: n.page + i }),
+    ))
     const buttons = page.locator('.grantNotices button')
     assert.equal(await buttons.count(), notices.length)
     if (record.citations?.unknown_pages > notices.length) {
@@ -168,7 +171,8 @@ async function check(browser, edition, record) {
       result.stage = 'notice'
       result.notices = []
       for (const [i, notice] of notices.entries()) {
-        const label = notice.kind === 'correction' ? 'Certificate of Correction' : 'Disclaimer'
+        const label = { correction: 'Certificate of Correction', disclaimer: 'Disclaimer',
+          post_grant_review: 'Post-Grant Review Certificate' }[notice.kind]
         const button = buttons.nth(i)
         assert((await button.innerText()).includes(label))
         assert((await button.getAttribute('title')).includes('PDF page ' + notice.page))
@@ -189,7 +193,7 @@ async function check(browser, edition, record) {
           return data.some((v, i) => i % 4 === 0 && v < 110 && data[i + 3] === 255)
         }, notice.page)
         result.notices.push(notice)
-        await page.screenshot({ path: join(run, edition + '-notice.png') })
+        await page.screenshot({ path: join(run, edition + '-notice-' + notice.page + '.png') })
       }
     }
     if (excerpts[edition]) {

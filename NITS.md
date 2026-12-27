@@ -175,3 +175,7 @@ One refused image must not hide later cached images. A failed visual search leav
 ### Closely related chemical structures
 
 Use adjacent printed diagrams and caption shapes to distinguish near-identical images. Navigation should also work when the first click is in the middle of a group. Missing evidence should leave the current PDF page unchanged.
+
+### Appended notices
+
+Check each page link with the PDF pane hidden. Keep the PDF page number distinct from the sheet position. Additional post-grant layouts and review proceedings need independent verification.

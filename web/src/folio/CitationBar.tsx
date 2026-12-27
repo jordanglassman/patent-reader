@@ -32,7 +32,7 @@ export function Citations({ doc, pdf, show, index, setIndex, guide, setGuide, re
   const coverage = useMemo(() => {
     if (!index) return
     const { lines, notices } = index.map
-    const unknownPages = index.map.unknownPages?.filter(page => !notices?.some(n => n.page === page)) ?? []
+    const unknownPages = index.map.unknownPages?.filter(page => !notices?.some(n => n.page <= page && page <= (n.endPage ?? n.page))) ?? []
     const gaps = findGaps(index)
     return {
       unknownPages,

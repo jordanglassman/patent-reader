@@ -733,3 +733,17 @@ test('synthetic out-of-bounds notice leaves the unknown-header warning intact', 
   await expect(page.locator('.coverage')).toContainText('Some PDF pages lack verified column numbers.')
   await expect(page.locator('.grantNotices')).toHaveCount(0)
 })
+
+test('synthetic incomplete review pair cannot hide a page warning', async ({ page }) => {
+  await page.route('**/folio', async route => {
+    const response = await route.fetch()
+    const data = await response.json()
+    const first = Math.max(...data.headers.map((h: { page: number }) => h.page)) + 1
+    data.unknownPages = [first]
+    data.notices = [{ kind: 'post_grant_review', page: first, endPage: first + 1, evidence: 'header' }]
+    await route.fulfill({ response, json: data })
+  })
+  await page.goto('/#US12500000B2')
+  await expect(page.locator('.coverage')).toContainText('Some PDF pages lack verified column numbers.')
+  await expect(page.locator('.grantNotices')).toHaveCount(0)
+})

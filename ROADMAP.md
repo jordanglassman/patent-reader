@@ -259,3 +259,7 @@ The current fallback uses evidence about the file, with no publication date cuto
 - [x] Check direct structure clicks against the visible PDF canvas, including the two occurrences of Formula I on pages 3 and 7 with and without reviewed page metadata.
 - [x] Replay all 135 cached structures in US11597701B2 after a simulated refusal on the local reader. Verify the visible PDF page and unchanged position on abstention. The December 26 replay gave 117 correct destinations, 18 abstentions and zero wrong destinations.
 - [x] Separate right-captioned groups and resolve close matches using local neighbors and printed caption shapes. On US11597701B2 all 135 cached image clicks reached the audited PDF start page, including the 18 previously withheld. Check an out-of-order click and a missing-neighbor case separately.
+
+### Grant notice acceptance
+
+- [x] Replay the expanded 165-document sample, preserve printed coordinates, and open all 20 identified notice pages across 13 grants by keyboard. Reject incomplete pairs and conflicting page counts.

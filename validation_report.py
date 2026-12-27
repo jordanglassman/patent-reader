@@ -40,8 +40,10 @@ def report(run: Path) -> int:
             mapping = json.loads(raw)
             pages = mapping['unknownPages']
             for item in mapping.get('notices', []):
-                label = {'correction': 'Certificate of Correction', 'disclaimer': 'Disclaimer'}[item['kind']]
-                notices.append(f"- {e} · PDF page {item['page']} · {label} ({item['evidence']})")
+                label = {'correction': 'Certificate of Correction', 'disclaimer': 'Disclaimer',
+                         'post_grant_review': 'Post-Grant Review Certificate'}[item['kind']]
+                for page in range(item['page'], item.get('endPage', item['page']) + 1):
+                    notices.append(f"- {e} · PDF page {page} · {label} ({item['evidence']})")
         rows.append([e,state,check['status'],row.get('pages'),row.get('sheets'),
                      row.get('citations',{}).get('ranges'),','.join(map(str,pages)),
                      row.get('prepare_ms'),row.get('map_ms'),row.get('warm_ms'),

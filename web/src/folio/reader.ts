@@ -126,10 +126,19 @@ export async function loadIndex(
     const last = Math.max(...pairs.keys())
     const notices = map.notices
     if (notices !== undefined && (!Array.isArray(notices) || notices.length > 4 ||
-      notices.some((n,i) => !n || !Number.isSafeInteger(n.page) || n.page <= last ||
-        n.page > pdf.numPages || !map.unknownPages?.includes(n.page) ||
-        (i > 0 && n.page <= notices[i-1].page) ||
-        !['correction','disclaimer'].includes(n.kind) || !['header','reviewed'].includes(n.evidence)))) {
+      notices.some((n, i) => {
+        if (!n || !Number.isSafeInteger(n.page) || n.page <= last ||
+            !['correction', 'disclaimer', 'post_grant_review'].includes(n.kind) ||
+            !['header', 'reviewed'].includes(n.evidence)) return true
+        const end = n.endPage === undefined ? n.page : n.endPage
+        if (!Number.isSafeInteger(end) || end < n.page || end > pdf.numPages ||
+            end - n.page >= 12 || (i > 0 && n.page <= (notices[i-1].endPage ?? notices[i-1].page)) ||
+            (n.kind === 'disclaimer' && end !== n.page) ||
+            (n.kind === 'post_grant_review' && end !== n.page + 1)) return true
+        for (let p = n.page; p <= end; p++)
+          if (!Array.isArray(map.unknownPages) || !map.unknownPages.includes(p)) return true
+        return false
+      }))) {
       delete map.notices
     }
     for (const line of map.lines) {
