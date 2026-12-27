@@ -614,7 +614,6 @@ export function TextPane({
             <p>European Patent Office · {offline ? 'Offline preview' : 'Local reader'}
               {tree ? ' · ' + language + ' text · Printed citations unavailable'
                 : meta?.epo_bibliography_only || (offline && !doc?.text) ? ' · Bibliographic record only · No saved text, drawings or PDF' : ' · Structured text unavailable'}</p>
-            {doc?.status.drawings === 'confirmed_absent' && <p>No drawing sheets in this edition.</p>}
             {meta?.related_wo && <p>Related international publication · {woEnabled && /^WO\d{10}$/.test(meta.related_wo)
               ? <button type="button" className="woLink" disabled={!openRelated}
                   title={openRelated ? 'Check the PCT application and publication date, then open ' + meta.related_wo : 'Wait for the current publication to finish opening'}

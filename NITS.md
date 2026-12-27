@@ -159,3 +159,7 @@ Opening the saved text-only edition should retry the PDF using its verified Goog
 ### Chemical image inspection and local freshness
 
 Click or press Enter on a loaded structure or symbol to inspect it. Escape returns to the text. Only show confirmed PDF links for verified pages. Preserve labeled candidate links. Keep routine image exclusions near copying. Use the watched local launcher for port 8000.
+
+### Inline symbols and absent drawing sheets
+
+A linked symbol opens its printed page. Use its magnifier to enlarge it. Show “This document has no drawing sheets.” above the panes and in Drawings, with Text and PDF open by default.

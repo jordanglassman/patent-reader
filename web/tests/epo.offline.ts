@@ -84,7 +84,7 @@ test('reference numerals use drawing detection without implying PDF page numbers
 
 test('confirmed absence and out-of-collection links', async ({ page }) => {
   await page.goto('/#EP0143580A1?view=drawings')
-  await expect(page.locator('article')).toContainText('No drawing sheets in this edition.')
+  await expect(page.locator('.noDrawingSheets')).toHaveText('This document has no drawing sheets.')
   await expect(page.getByRole('button', { name: 'Drawings', exact: true })).toBeDisabled()
   await expect(page.locator('#description .label')).toHaveCount(0)
   await page.getByLabel('Patent number or URL').fill('EP0000000B1')

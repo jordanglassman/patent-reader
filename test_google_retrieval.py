@@ -357,6 +357,10 @@ def test_saved_chemistry_report_recovers_all_reviewed_links(tmp_path):
     expected = {'EMI-C00385': 201, 'EMI-C00386': 201, 'EMI-C00387': 202, 'EMI-C00388': 203,
                 'CUSTOM-CHARACTER-00015': 202, 'CUSTOM-CHARACTER-00016': 203}
 
+    claims_only = expected.copy()
+    for i, page in enumerate((24, 49, 49, 50, 50, 56, 56, 57, 57, 70, 186, 187, 188, 191), 1):
+        expected[f'CUSTOM-CHARACTER-{i:05d}'] = page
+
     def links(data, pdf):
         entries = chemistry.catalog(data, edition, digest(pdf))
         return {token: a.page for token, a in entries.items() if a.page}
@@ -365,6 +369,10 @@ def test_saved_chemistry_report_recovers_all_reviewed_links(tmp_path):
     for pdf in (public, google):
         assert links(source, pdf) == expected
         assert links((root / (edition + '.html')).read_bytes(), pdf) == expected
+    modified = source.replace(b'itemprop="description" itemscope>', b'itemprop="description" itemscope>edit', 1)
+    assert links(modified, google) == claims_only
+    duplicate = source + b'<div id="CUSTOM-CHARACTER-00001"></div>'
+    assert 'CUSTOM-CHARACTER-00001' not in links(duplicate, google)
     assert not links(source, google + b'changed')
     changed = source.replace(b'itemprop="claims" itemscope>', b'itemprop="claims" itemscope>altered', 1)
     assert changed != source and not links(changed, google)

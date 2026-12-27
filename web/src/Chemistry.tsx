@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { ZoomIn } from 'lucide-react'
 import { ChemicalViewer } from './ChemicalViewer'
 import { read, type Manifest } from './model'
 import { sessionHeaders } from './private'
@@ -67,7 +68,18 @@ class Queue {
     const signal = this.controller.signal
     try {
       if (!this.pending.size) return
-      this.index ??= read<Record<string, Entry>>(this.base + 'index', undefined, signal)
+      // A large structure loading above a symbol can move it out of view
+      // before its transfer starts. Page navigation needs only the index.
+      this.index ??= read<Record<string, Entry>>(this.base + 'index', undefined, signal).then(entries => {
+        if (!signal.aborted) {
+          for (const { path, update } of this.items.values()) {
+            const entry = entries[path]
+            if (entry?.page && entry.token.startsWith('CUSTOM-CHARACTER-'))
+              update({ entry, pending: true })
+          }
+        }
+        return entries
+      })
       const index = await this.index
       while (this.pending.size && !signal.aborted) {
         const visible = Array.from(this.pending)
@@ -201,12 +213,14 @@ export function ChemicalImage({ path, symbol }: { path: string; symbol: boolean 
   }, [path, queue])
   const label = symbol ? 'Chemical symbol' : 'Chemical structure'
   const page = state.entry?.page
+  const direct = symbol && page && !state.candidate
+  const enlarge = state.src && !direct
   const correction = state.correction
   const end = state.entry?.excerptEnd
   const pages = end && page && end > page ? page + '–' + end : page
   const nextPage = state.split && page && end && end > page ? end : undefined
   const message = state.pending
-    ? 'Loading ' + label.toLowerCase() + '…'
+    ? direct ? 'Chemical symbol · PDF p. ' + page : 'Loading ' + label.toLowerCase() + '…'
     : label + ' unavailable' + (page ? '' : ' · Check PDF')
   const content =
     state.src && state.entry ? (
@@ -234,18 +248,18 @@ export function ChemicalImage({ path, symbol }: { path: string; symbol: boolean 
       {(state.src || page) && ctx ? (
         <button
           type="button"
-          data-enlarge={state.src ? '' : undefined}
-          aria-haspopup={state.src ? 'dialog' : undefined}
-          title={state.src
+          data-enlarge={enlarge ? '' : undefined}
+          aria-haspopup={enlarge ? 'dialog' : undefined}
+          title={enlarge
             ? 'Enlarge ' + label.toLowerCase() + (page
               ? (state.candidate ? ' · Possible match · verify on PDF page ' : ' · View on PDF page ') + page
               : '')
             : 'Open the original ' + label.toLowerCase() + ' on PDF page ' + page}
-          aria-label={state.src
+          aria-label={enlarge
             ? (state.candidate ? 'Possible match · ' : '') + 'Enlarge ' + label.toLowerCase()
             : label + ' · Open PDF page ' + page}
           data-page={page}
-          onClick={() => state.src ? expand(true) : page && ctx.open(page)}
+          onClick={() => enlarge ? expand(true) : page && ctx.open(page)}
         >
           {content}
           {state.fromPdf && (
@@ -266,6 +280,13 @@ export function ChemicalImage({ path, symbol }: { path: string; symbol: boolean 
         </button>
       ) : (
         content
+      )}
+      {direct && state.src && ctx && (
+        <button type="button" className="symbolZoom" data-enlarge="" aria-haspopup="dialog"
+          title="Enlarge chemical symbol" aria-label="Enlarge chemical symbol"
+          onClick={() => expand(true)}>
+          <ZoomIn size={15} aria-hidden="true" />
+        </button>
       )}
       {nextPage && ctx && (
         <button

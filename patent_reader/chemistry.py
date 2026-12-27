@@ -34,6 +34,14 @@ REVIEWED = {
 }
 
 
+# Visually checked in printed context, including repeated symbols. Only use
+# these page numbers with the reviewed claims and PDF pair above.
+DESCRIPTION_SYMBOLS = {
+    ('US11597701B2', '40483af90654b7ae7f2855105ea022fa44d7ecba8dd5d6f8b5fbb32d4f90f802'):
+        (24, 49, 49, 50, 50, 56, 56, 57, 57, 70, 186, 187, 188, 191),
+}
+
+
 def reviewed_pages(root: html.HtmlElement, edition: str, pdf: str) -> dict[str, int]:
     if not pdf or not any(ed == edition for ed, _ in REVIEWED):
         return {}
@@ -46,7 +54,17 @@ def reviewed_pages(root: html.HtmlElement, edition: str, pdf: str) -> dict[str, 
         return {}
     # An extra copy outside the claims would make a token ambiguous.
     ids = root.xpath('//*[@id]/@id')
-    return review[1] if all(ids.count(token) == 1 for token in review[1]) else {}
+    if any(ids.count(token) != 1 for token in review[1]):
+        return {}
+    pages = review[1].copy()
+    description = root.xpath('//section[@itemprop="description"]')
+    if len(description) == 1:
+        key = edition, digest(etree.tostring(description[0], with_tail=False))
+        for i, page in enumerate(DESCRIPTION_SYMBOLS.get(key, ()), 1):
+            token = f'CUSTOM-CHARACTER-{i:05d}'
+            if ids.count(token) == 1:
+                pages[token] = page
+    return pages
 
 
 @dataclass(frozen=True)

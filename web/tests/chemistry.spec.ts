@@ -60,6 +60,9 @@ test('saved grant loads only visible images, links the scan and marks copied gap
   }
   const symbol = claims.locator('.chemical.symbol img').first()
   await symbol.click()
+  await expect(page.getByLabel('Page number', { exact: true })).toHaveValue('202')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await claims.getByRole('button', {name:'Enlarge chemical symbol'}).first().click()
   const symbolViewer = page.getByRole('dialog', {name:'Chemical symbol'})
   await expect(symbolViewer).toBeVisible()
   await symbolViewer.getByRole('button', {name:'Close image'}).click()
@@ -84,6 +87,31 @@ test('saved grant loads only visible images, links the scan and marks copied gap
   expect(await page.evaluate(() => document.body.dataset.copied)).toContain('Chemical images are omitted')
   expect(requests.length).toBeLessThan(30)
   expect(requests.some((url) => url.includes('googleapis.com'))).toBe(false)
+})
+
+test('saved grant opens the PDF and links inline symbols by occurrence', async ({ page }) => {
+  await page.goto('/#US11597701B2')
+  const number = page.getByLabel('Page number', { exact: true })
+  await expect(number).toBeVisible()
+  await expect(page.locator('.noDrawingSheets')).toHaveText('This document has no drawing sheets.')
+  await page.getByRole('button', {name:'Drawings', exact:true}).click()
+  await expect(page.locator('.pane .notice', {hasText:'This document has no drawing sheets.'})).toBeVisible()
+  await page.getByRole('button', {name:'Drawings', exact:true}).click()
+  await page.getByRole('button', {name:'PDF', exact:true}).click()
+  await expect(number).toBeHidden()
+  const symbols = page.locator('.chemical.symbol')
+  const pages = [24,49,49,50,50,56,56,57,57,70,186,187,188,191,202,203]
+  await expect(symbols).toHaveCount(pages.length)
+  for (const [i, target] of pages.entries()) {
+    const symbol = symbols.nth(i)
+    await symbol.scrollIntoViewIfNeeded()
+    const jump = symbol.locator('button[data-page]')
+    await expect(jump).toHaveAttribute('title', new RegExp('PDF page ' + target + '$'))
+    await jump.press('Enter')
+    await expect(number).toBeVisible()
+    await expect(number).toHaveValue(String(target))
+    await expect(symbol.locator('button:not([title])')).toHaveCount(0)
+  }
 })
 
 test('denied application stops transfers and keeps verified PDF links', async ({ page }) => {

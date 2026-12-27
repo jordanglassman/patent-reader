@@ -16,7 +16,7 @@ export function linkedEdition() {
 
 // Only serialize known reader positions. Never copy query strings, access tokens,
 // personal labels, or arbitrary fragments into a shared URL.
-export function readerLink(edition: string) {
+export function readerLink(edition: string, noSheets = false) {
   const params = new URLSearchParams(location.hash.split('?').slice(1).join('?'))
   const view = params.get('view')?.split(',')
   const visible = panes.flatMap((name, i) => (view?.includes(name) ? [i] : []))
@@ -64,7 +64,7 @@ export function readerLink(edition: string) {
     const layout = (citation && !shown.includes(0) ? [0, ...shown] : shown)
       .map((i) => panes[i])
       .join(',')
-    if (layout && layout !== 'text,drawings') fields.set('view', layout)
+    if (layout && (noSheets || layout !== 'text,drawings')) fields.set('view', layout)
     return (
       location.origin +
       '/#' +

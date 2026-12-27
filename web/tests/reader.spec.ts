@@ -161,7 +161,10 @@ test('preserves reviewed equation, table, chemical and grouped claim structure',
   await expect(
     page.locator('.paragraph').filter({ hasText: '[0029]' }).locator('sub').first(),
   ).toBeVisible()
-  await expect(page.getByText('No drawing sheets in this edition.')).toBeVisible()
+  await expect(page.locator('.noDrawingSheets')).toHaveText('This document has no drawing sheets.')
+  await expect(page.getByLabel('Page number', {exact:true})).toBeVisible()
+  await page.getByRole('button', {name:'Drawings', exact:true}).click()
+  await expect(page.locator('.pane .notice', {hasText:'This document has no drawing sheets.'})).toBeVisible()
   await library.selectOption('US20050000001A1')
   await page.getByLabel('Jump to claim').selectOption({ label: 'Claim 8-10' })
   await expect(page.locator('.claim').nth(7)).toHaveText('8-10. (Cancelled)')

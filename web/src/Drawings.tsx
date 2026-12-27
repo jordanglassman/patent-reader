@@ -9,6 +9,8 @@ import { IssueBanner } from './IssueBanner'
 import { adjacentIndex, limitZoom, wheelZoom, ViewerNavigation, useRotations, rotatedBox } from './ViewerControls'
 import './drawings.css'
 
+export const noDrawingSheets = 'This document has no drawing sheets.'
+
 type Props = { doc: Manifest; figures: Figures; request?: { item: Target } }
 export function Drawings({ doc, figures, request }: Props) {
   const cover = useCover(doc)
@@ -17,7 +19,7 @@ export function Drawings({ doc, figures, request }: Props) {
     return (
       <div className="notice">
         {doc.status.drawings === 'confirmed_absent'
-          ? 'No drawing sheets in this edition.'
+          ? noDrawingSheets
           : 'No verified sheets available. Check the PDF.'}
       </div>
     )

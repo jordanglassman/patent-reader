@@ -171,3 +171,7 @@ For US chemistry, distinguish supported image references from failed loads. Keep
 ### Reviewed chemistry links across revisions
 
 A reviewed claim image may link to its printed page across HTML revisions only when the entire parsed claims section matches the reviewed fingerprint, the edition matches and all reviewed IDs remain unique. Accept only specifically reviewed PDF hashes. An automatic location stays a suggestion. Cropped image regions retain their original exact input requirements.
+
+A verified inline chemical symbol opens its printed PDF page directly. Offer enlargement separately. For reviewed description symbols also require an exact parsed description fingerprint and unique symbol ID. Never guess the page from a repeated icon.
+
+When drawing sheets are confirmed absent, show a neutral notice above the panes and in the Drawings pane. Default to Text and PDF when available. Respect explicit pane choices and retain warnings for unverified drawings.

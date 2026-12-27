@@ -30,7 +30,7 @@ import { RequestFailure, read, openDocument, type EarlyText, type Manifest, type
 import { EditionTools, formattedNumber } from './EditionTools'
 import { TextPane, readingPosition } from './TextPane'
 import { FigureContext, useFigures, type Target } from './figures'
-import { Drawings } from './Drawings'
+import { Drawings, noDrawingSheets } from './Drawings'
 import { Pages } from './Pages'
 import { pickEdition } from './randomEdition'
 import testEditions from './randomEditions.json'
@@ -46,9 +46,10 @@ const icons = [FileText, Images, File]
 function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; early?: EarlyText }) {
   const edition = early?.tree.edition ?? doc!.edition
   const pending = !!early
+  const noSheets = doc?.status.drawings === 'confirmed_absent'
   const layout = useMemo(
-    () => privateMode || (pending && linkedEdition() !== edition) ? null : readerLink(edition),
-    [edition, pending],
+    () => privateMode || (pending && linkedEdition() !== edition) ? null : readerLink(edition, noSheets),
+    [edition, pending, noSheets],
   )
   const link = early ? null : layout
   const [selection, setVisible] = useState<number[]>()
@@ -57,7 +58,7 @@ function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; 
       const allowed = [true, !!doc.drawings?.sheets.length, !!doc.pdf]
       const requested = layout?.visible.filter(i => allowed[i])
       if (requested?.length) return requested
-      if (layout?.initial.page && doc.pdf) return [0, 2]
+      if ((noSheets || layout?.initial.page) && doc.pdf) return [0, 2]
       if (doc.drawings?.sheets.length) return [0, 1]
       return doc.edition.startsWith('WO') && doc.pdf ? [0, 2] : [0]
     }
@@ -65,14 +66,10 @@ function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; 
     if (layout?.initial.page) return layout.initial.drawing ? [0, 1, 2] : [0, 2]
     if (!doc) return [0, 1]
     if (!tree && (doc.pdf || doc.preview)) return [2]
-    if (
-      doc.preview ||
-      (doc.pdf && !doc.drawings?.sheets.length && doc.status.drawings !== 'confirmed_absent')
-    )
-      return [0, 2]
+    if (doc.preview || (doc.pdf && !doc.drawings?.sheets.length)) return [0, 2]
     if (!doc.pdf && !doc.drawings?.sheets.length) return [0]
     return [0, 1]
-  }, [doc, layout, tree])
+  }, [doc, layout, tree, noSheets])
   const visible = selection ?? defaults
   useEffect(() => link?.update({}, visible), [link, visible])
   const supportsCitations = tree && doc?.pdf && /^US\d+(?:A|B[12])$/.test(doc.edition)
@@ -150,6 +147,7 @@ function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; 
           })}
         </div>
       </div>
+      {noSheets && <div className="noDrawingSheets" role="status">{noDrawingSheets}</div>}
       <GrantNotices notices={index?.map.notices} open={openPage} />
       {link?.invalidCitation && <span className="previewLabel" role="alert">Invalid citation link. Check the column and line range.</span>}
       {link?.requested && !supportsCitations && <span className="previewLabel" role="alert">Printed citations are unavailable for this edition.</span>}
