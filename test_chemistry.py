@@ -68,6 +68,7 @@ def test_synthetic_api_offline_and_reopen(tmp_path, monkeypatch):
     api = LocalClient(Reader(cache, offline=True))
     url = base + TOKEN
     monkeypatch.setattr(chem, 'download', lambda a: pytest.fail('network'))
+    assert LocalClient(Reader(cache)).get(url + '/cached').status_code == 404
     assert api.post(url).status_code == 404
     assert api.post(base + 'EMI-C00009').status_code == 404
     assert URL not in api.get(base + 'index').text
@@ -75,6 +76,11 @@ def test_synthetic_api_offline_and_reopen(tmp_path, monkeypatch):
     response = LocalClient(Reader(cache)).post(url)
     assert response.status_code == 200
     assert response.headers['content-type'] == 'image/png'
+    monkeypatch.setattr(chem, 'download', lambda a: pytest.fail('network'))
+    cached = LocalClient(Reader(cache)).get(url + '/cached')
+    assert cached.content == response.content
+    assert 'no-store' in cached.headers['cache-control']
+    assert api.get(url.replace(record['revision'], '0'*64) + '/cached').status_code == 404
     assert api.post(url).content == response.content
     assert api.post(url.replace(record['revision'], '0'*64)).status_code == 404
 

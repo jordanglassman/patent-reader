@@ -477,6 +477,18 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
             raise HTTPException(404, 'PDF excerpt unavailable')
         return Response(png, media_type='image/png', headers=headers)
 
+    @documents.get('/documents/{edition}/{revision}/chemistry/{token}/cached')
+    def cached_chemical_image(edition: str, revision: str, token: str,
+                              cache: Cache = Depends(protected_cache)) -> Response:
+        record = cache.find(edition, revision)
+        if not record or record['edition'] != edition:
+            raise HTTPException(404)
+        try:
+            png = images.load(cache, record, token, offline=True, charge=lambda: None)
+        except Unavailable as exc:
+            raise HTTPException(exc.status, 'Image not cached') from exc
+        return Response(png, media_type='image/png', headers={'Cache-Control': 'no-store'})
+
     @documents.post('/documents/{edition}/{revision}/chemistry/{token}')
     def chemical_image(request: Request, edition: str, revision: str, token: str,
                        cache: Cache = Depends(protected_cache)) -> Response:

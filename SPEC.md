@@ -177,3 +177,5 @@ A verified inline chemical symbol opens its printed PDF page directly. Offer enl
 When drawing sheets are confirmed absent, show a neutral notice above the panes and in the Drawings pane. Default to Text and PDF when available. Respect explicit pane choices and retain warnings for unverified drawings.
 
 Click a chemical structure to visit its reviewed page or labeled candidate. Keep enlargement separate when navigation is available. For unmapped grant images, compare against a bounded set of PDF pages between mapped text runs in the same document. Label visual suggestions and distinguish surrounding text from an image match. Keep enlargement available when no reliable search window exists.
+
+After an image transfer is denied or limited, continue checking the active revision’s cache for later visible images. Never retry upstream through a cache lookup. Require a distinct visual match even when the surrounding text is on one page. Leave the PDF position and pane selection unchanged on ambiguous or missing matches. An estimated page range is guidance for manual inspection only.

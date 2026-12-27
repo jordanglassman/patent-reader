@@ -257,3 +257,7 @@ Set PATENT_READER_OFFLINE=1 for cache-only use. Regular and private sessions rep
 The [offline integration checks](test_combined.py) replay sources using WO, EP and the M1 snapshot. Run `./node_modules/.bin/playwright test tests/combined.spec.ts` from web with the mixed sample in runs/m3-pair. The tests require US12500000B2, US20140019331A1, EP3785419B1, EP3820579A1, WO2020012442A1 and WO2023108697A1. No documents or credentials are included in Git.
 
 The local chemistry review job is local.citedref.chemistry-live-8000 and uses runs/chem/review8000. The shared deployment marker is runs/current-production.commit in the main checkout. Require the production commit as an ancestor before starting the local review server. After a successful deployment, update this marker atomically, integrate the release in the local checkout, and verify the running reader before reporting completion. Never overwrite local edits to synchronize a release.
+
+### Cache-only chemical images
+
+`GET /v1/documents/{edition}/{revision}/chemistry/{token}/cached` returns a saved PNG or 404 without scheduling a transfer. The corresponding private route uses only the requesting session’s memory cache. Both routes enforce document access. A denial or rate limit on the transfer route switches subsequent visible images to cache-only reads while retaining PDF fallbacks.

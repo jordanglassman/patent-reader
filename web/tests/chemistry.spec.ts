@@ -181,3 +181,56 @@ test('saved grant finds repeated formulas without reviewed page metadata', async
     await expect(page.locator('.paper[data-page="' + target + '"]')).toBeInViewport({ratio:0.4})
   }
 })
+
+test('saved grant retains cache access after denial and holds position on an unmatchable image', async ({ page }) => {
+  let posts = 0
+  let cacheReads = 0
+  await page.route('**/chemistry/*', route => {
+    if (route.request().method() === 'GET') return route.continue()
+    posts++
+    return route.fulfill({status:403})
+  })
+  await page.route('**/chemistry/*/cached', route => {
+    cacheReads++
+    // Synthetic blank image with no usable strokes.
+    if (route.request().url().endsWith('/EMI-C00011/cached'))
+      return route.fulfill({contentType:'image/png', body:Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')})
+    return route.continue()
+  })
+  await page.goto('/#US11597701B2')
+  const figures = page.locator('.chemical.structure')
+  await figures.first().scrollIntoViewIfNeeded()
+  await expect.poll(() => posts).toBe(1)
+  const claim = page.locator('#claims-body .structure').first()
+  await claim.scrollIntoViewIfNeeded()
+  await claim.locator('img').click()
+  const number = page.getByLabel('Page number', {exact:true})
+  await expect(number).toHaveValue('201')
+  const blank = figures.nth(9)
+  await blank.scrollIntoViewIfNeeded()
+  const btn = blank.locator('button[data-location]')
+  await btn.locator('img').click()
+  await expect(btn).toHaveAttribute('data-location', /No reliable match/)
+  await expect(number).toHaveValue('201')
+  await expect(page.locator('.paper[data-page="201"]')).toBeInViewport({ratio:0.4})
+  expect(cacheReads).toBeGreaterThan(1)
+  expect(posts).toBe(1)
+})
+
+test('saved grant checks grouped fragments and distinguishes Structure 30 from 30b', async ({page}) => {
+  // Never fetch upstream. The first refusal exercises subsequent cache-only navigation.
+  await page.route('**/chemistry/*', r => r.request().method() === 'POST'
+    ? r.fulfill({status:403}) : r.continue())
+  await page.goto('/#US11597701B2')
+  const structures = page.locator('.chemical.structure')
+  await structures.first().scrollIntoViewIfNeeded()
+  await expect(structures.first().locator('.missingStructure')).toHaveAttribute('aria-label', /unavailable/)
+  for (const [ordinal, target] of [[14,12],[108,43]]) {
+    const item = structures.nth(ordinal-1)
+    await item.scrollIntoViewIfNeeded()
+    await item.locator('img').click()
+    await expect(item.locator('button[data-location]')).toHaveAttribute('data-location','Possible match · Check PDF p. '+target)
+    await expect(page.locator('.paper[data-page="'+target+'"]')).toBeInViewport({ratio:0.4})
+  }
+})

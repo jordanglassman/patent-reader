@@ -45,6 +45,7 @@ class Queue {
   private index?: Promise<Record<string, Entry>>
   private running = false
   private stopped = false
+  private cacheOnly = false
   private observer = new IntersectionObserver((entries) => {
     for (const row of entries) {
       if (row.isIntersecting && this.items.has(row.target)) this.pending.add(row.target)
@@ -97,15 +98,16 @@ class Queue {
           result = { entry }
           if (!this.stopped && entry && /^(EMI-C|CUSTOM-CHARACTER-)\d{5}$/.test(entry.token)) {
             update({ entry, pending: true })
-            const url = this.base + entry.token
+            const url = this.base + entry.token + (this.cacheOnly ? '/cached' : '')
             try {
               const response = await fetch(url, {
-                method: 'POST',
+                method: this.cacheOnly ? 'GET' : 'POST',
                 headers: sessionHeaders(url),
                 signal,
                 redirect: 'error',
               })
-              if ([401, 403, 410, 429, 503].includes(response.status)) this.stopped = true
+              if ([401, 410].includes(response.status)) this.stopped = true
+              if ([403, 429, 503].includes(response.status)) this.cacheOnly = true
               if (response.ok && response.headers.get('content-type') === 'image/png') {
                 const blob = await response.blob()
                 if (signal.aborted) return
@@ -242,19 +244,21 @@ export function ChemicalImage({ path, symbol }: { path: string; symbol: boolean 
     const controller = new AbortController()
     ctx.search.current = controller
     let match
-    if (first !== last && img) {
+    if (img) {
       setFeedback('Checking PDF…')
       try {
         match = await possiblePage(ctx.pdf, img, first, last, controller.signal)
       } catch {
-        // The surrounding text remains usable if comparison fails.
+        // Leave the PDF alone if the image cannot be compared.
       }
       if (controller.signal.aborted) return setFeedback('')
     }
-    setFeedback(match ? 'Possible match · Check PDF p. ' + match
-      : first === last ? 'Surrounding text · PDF p. ' + first
-      : 'Exact location unknown · Check PDF pp. ' + first + '–' + last)
-    ctx.open(match ?? first)
+    if (!match) {
+      setFeedback('No reliable match · Check PDF ' + (first === last ? 'p. ' + first : 'pp. ' + first + '–' + last))
+      return
+    }
+    setFeedback('Possible match · Check PDF p. ' + match)
+    ctx.open(match)
   }
   const correction = state.correction
   const end = state.entry?.excerptEnd

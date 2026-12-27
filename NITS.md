@@ -167,3 +167,7 @@ A linked symbol opens its printed page. Use its magnifier to enlarge it. Show â€
 ### Chemical structure clicks
 
 Use the image to navigate and the magnifier to enlarge. Restrict visual search to the surrounding printed passage so repeated formulas in different sections remain distinct.
+
+### Chemical links after a denial
+
+One refused image must not hide later cached images. A failed visual search leaves the PDF where it was. Keep the search range visible and retain the magnifier for manual comparison.
