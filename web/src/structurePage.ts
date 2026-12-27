@@ -30,7 +30,7 @@ function ink(source: CanvasImageSource, w: number, h: number): Raster {
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h
-  const ctx = canvas.getContext('2d')!
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!
   ctx.fillStyle = 'white'
   ctx.fillRect(0, 0, w, h)
   ctx.imageSmoothingQuality = 'high'
@@ -64,6 +64,9 @@ async function preview(pdf: PDFDocumentProxy, n: number, signal: AbortSignal) {
   const canvas = document.createElement('canvas')
   canvas.width = Math.ceil(viewport.width)
   canvas.height = 1650
+  // Initialize the context before PDF.js so both sides use the same
+  // CPU readback path. GPU resampling can change fine stroke geometry.
+  canvas.getContext('2d', { willReadFrequently: true })
   await page.render({ canvas, viewport }).promise
   signal.throwIfAborted()
   const result = ink(canvas, Math.round(viewport.width / 4), 413)
@@ -73,11 +76,94 @@ async function preview(pdf: PDFDocumentProxy, n: number, signal: AbortSignal) {
   return result
 }
 
-// White gutters can separate independent diagrams on different printed
-// pages. Never treat the last diagram alone as the start of the group.
-function pieces(image: HTMLImageElement) {
-  const w = Math.round(image.naturalWidth / 8),
-    h = Math.round(image.naturalHeight / 8)
+// A short isolated line of ink at the right margin can identify the start
+// of each diagram even when the gap between neighboring diagrams is narrow.
+// Retain the label pixels as evidence. No characters are transcribed.
+type Label = { y: number; w: number; h: number; ink: Uint8Array }
+function labels(image: HTMLImageElement) {
+  const width = image.naturalWidth,
+    height = image.naturalHeight
+  const strip = Math.min(256, Math.floor(width / 3))
+  if (strip < 120) return []
+  const canvas = document.createElement('canvas')
+  canvas.width = strip
+  canvas.height = height
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+  ctx.drawImage(image, strip - width, 0)
+  const rgba = ctx.getImageData(0, 0, strip, height).data
+  const found: Label[] = []
+  let start = -1,
+    end = -1,
+    left = strip,
+    right = -1
+  for (let y = 0; y <= height; y++) {
+    let lo = strip,
+      hi = -1
+    if (y < height)
+      for (let x = 0; x < strip; x++)
+        if (rgba[4 * (y * strip + x)] < 128) {
+          lo = Math.min(lo, x)
+          hi = x
+        }
+    if (hi >= 0) {
+      if (start < 0) start = y
+      end = y
+      left = Math.min(left, lo)
+      right = Math.max(right, hi)
+    }
+    if (start < 0 || (y < height && y - end < 6)) continue
+    const w = right - left + 1,
+      h = end - start + 1
+    if (
+      left > 0 &&
+      right >= strip - 10 &&
+      h >= 15 &&
+      h <= 38 &&
+      w >= 4 * h &&
+      w <= 10 * h
+    ) {
+      const ink = new Uint8Array(w * h)
+      for (let j = 0; j < h; j++)
+        for (let i = 0; i < w; i++)
+          ink[j * w + i] = 255 - rgba[4 * ((start + j) * strip + left + i)]
+      found.push({ y: start, w, h, ink })
+    }
+    start = -1
+    left = strip
+    right = -1
+  }
+  return found[0]?.y < 24 ? found : []
+}
+
+function split(image: HTMLImageElement, captions: Label[]) {
+  const parts: Raster[] = []
+  for (const [i, caption] of captions.entries()) {
+    const end = captions[i + 1]?.y ?? image.naturalHeight
+    const h = end - caption.y
+    if (h < 150) return []
+    const canvas = document.createElement('canvas')
+    canvas.width = image.naturalWidth
+    canvas.height = h
+    canvas
+      .getContext('2d', { willReadFrequently: true })!
+      .drawImage(image, 0, -caption.y)
+    const part = pieces(canvas, true)
+    if (part.length !== 1) return []
+    parts.push(part[0])
+  }
+  return parts
+}
+
+// White gutters provide a fallback when captions are absent.
+function pieces(image: HTMLImageElement | HTMLCanvasElement, whole = false) {
+  const w = Math.round(
+      (image instanceof HTMLImageElement ? image.naturalWidth : image.width) /
+        8,
+    ),
+    h = Math.round(
+      (image instanceof HTMLImageElement ? image.naturalHeight : image.height) /
+        8,
+    )
   if (Math.min(w, h) < 8 || w > 320 || h > 512) return []
   const { data, fine } = ink(image, w, h)
   const bands: Raster[] = []
@@ -90,7 +176,7 @@ function pieces(image: HTMLImageElement) {
       if (start < 0) start = y
       end = y
     }
-    if (start < 0 || (y < h && (h < 115 || y - end < 8))) continue
+    if (start < 0 || (y < h && (whole || h < 115 || y - end < 8))) continue
     let left = w,
       right = 0
     for (let i = start * w; i < (end + 1) * w; i++)
@@ -271,10 +357,135 @@ function choose(parts: Raster[], matches: Hit[][]) {
   const ranked = [...starts].sort((a, b) => b[1] - a[1])
   if (
     ranked.length &&
-    ranked[0][1] >= 0.975 &&
-    ranked[0][1] - (ranked[1]?.[1] ?? 0) > 0.007
+    ranked[0][1] >= minimum &&
+    ranked[0][1] - (ranked[1]?.[1] ?? 0) > margin
   )
     return ranked[0][0]
+}
+
+const minimum = 0.975
+const margin = 0.007
+type Location = Hit & { width: number; height: number }
+type Neighbor = (offset: number) => Promise<HTMLImageElement | undefined>
+
+function before(a: Location, b: Location) {
+  if (a.page !== b.page) return a.page < b.page
+  // Two narrow illustrations can run down separate columns. Wide diagrams
+  // share the page, so require vertical separation for those.
+  if (a.width < 130 && b.width < 130) {
+    const rightA = a.x + a.width / 2 >= 160
+    const rightB = b.x + b.width / 2 >= 160
+    if (rightA !== rightB) return rightB
+  }
+  return a.y + a.height <= b.y + 2
+}
+
+function contenders(part: Raster, hits: Hit[]): Location[] {
+  const best = Math.max(...hits.map((h) => h.score))
+  if (best < minimum) return []
+  return hits
+    .filter((h) => best - h.score <= margin)
+    .map((h) => ({ ...h, width: part.w, height: part.h }))
+}
+
+// Keep every plausible alignment between the nearest independent anchors.
+// A missing image, conflict or unresolved boundary prevents a jump.
+async function inOrder(
+  current: Location[],
+  adjacent: (offset: number) => Promise<Location[]>,
+) {
+  let viable = current
+  for (const direction of [-1, 1]) {
+    const chain: Location[][] = []
+    for (let distance = 1; distance <= 6; distance++) {
+      const choices = await adjacent(direction * distance)
+      if (!choices.length) return
+      chain.push(choices)
+      if (choices.every((hit) => hit.page === choices[0].page)) break
+      if (distance === 6) return
+    }
+    let edge = chain.pop()!
+    for (const group of [...chain.reverse(), viable]) {
+      edge = group.filter((hit) =>
+        edge.some((other) =>
+          direction < 0 ? before(other, hit) : before(hit, other),
+        ),
+      )
+    }
+    viable = edge
+    if (!viable.length) return
+  }
+  return viable.every((hit) => hit.page === viable[0].page)
+    ? viable[0]
+    : undefined
+}
+
+// Lightly smooth both scans so a subpixel displacement of thin type
+// does not outweigh the shape of a letter or numeral.
+function smooth(input: Uint8Array, w: number) {
+  const out = new Float32Array(input.length)
+  for (let i = 0; i < input.length; i++) {
+    const x = i % w
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        if (x + dx < 0 || x + dx >= w) continue
+        out[i] += (input[i + dx + dy * w] ?? 0) * (dx ? 1 : 2) * (dy ? 1 : 2)
+      }
+  }
+  return out
+}
+
+// Compare the actual caption pixels near the right edge of a candidate.
+// Render only the small registration window, without OCR or stored text.
+async function captionScore(
+  pdf: PDFDocumentProxy,
+  hit: Location,
+  label: Label,
+  signal: AbortSignal,
+) {
+  const page = await pdf.getPage(hit.page)
+  signal.throwIfAborted()
+  const viewport = page.getViewport({
+    scale: 3300 / page.getViewport({ scale: 1 }).height,
+  })
+  const pad = 16,
+    w = label.w + 2 * pad,
+    h = label.h + 2 * pad
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  canvas.getContext('2d', { willReadFrequently: true })
+  const x = (hit.x + hit.width) * 8 - label.w - pad
+  const y = hit.y * 8 - pad
+  await page.render({ canvas, viewport, transform: [1, 0, 0, 1, -x, -y] })
+    .promise
+  signal.throwIfAborted()
+  const rgba = canvas
+    .getContext('2d', { willReadFrequently: true })!
+    .getImageData(0, 0, w, h).data
+  const original = smooth(label.ink, label.w)
+  const region = smooth(
+    Uint8Array.from({ length: w * h }, (_, i) => 255 - rgba[4 * i]),
+    w,
+  )
+  const norm = original.reduce((s, v) => s + v * v, 0)
+  let best = 0
+  for (let j = 0; j <= pad * 2; j++)
+    for (let i = 0; i <= pad * 2; i++) {
+      let dot = 0,
+        sum = 0,
+        index = 0
+      for (let row = 0; row < label.h; row++) {
+        const k = (j + row) * w + i
+        for (let col = 0; col < label.w; col++) {
+          const v = region[k + col]
+          dot += v * original[index++]
+          sum += v * v
+        }
+      }
+      if (sum) best = Math.max(best, dot / Math.sqrt(norm * sum))
+    }
+  return best
 }
 
 export async function possiblePage(
@@ -283,10 +494,12 @@ export async function possiblePage(
   first: number,
   last: number,
   signal: AbortSignal,
+  neighbor?: Neighbor,
 ) {
   if (first < 1 || last > pdf.numPages || last < first || last - first > 16)
     return
-  const parts = pieces(image)
+  const captions = labels(image)
+  const parts = captions.length >= 2 ? split(image, captions) : pieces(image)
   if (!parts.length || parts.length > 10) return
   const templates = parts.map(template)
   const matches: Hit[][] = parts.map(() => [])
@@ -302,5 +515,28 @@ export async function possiblePage(
       matches[i].push(...match(sheet, n))
     }
   }
-  return choose(parts, matches)
+  const independent = choose(parts, matches)
+  if (independent || !neighbor || parts.length !== 1 || captions.length !== 1)
+    return independent
+  const candidates = contenders(parts[0], matches[0])
+  if (!candidates.length) return
+  const selected = await inOrder(candidates, async (offset) => {
+    const image = await neighbor(offset)
+    if (!image) return []
+    const piecesHere = pieces(image)
+    if (piecesHere.length !== 1 || labels(image).length > 1) return []
+    const compare = template(piecesHere[0])
+    if (!compare) return []
+    const hits: Hit[] = []
+    for (let n = first; n <= last; n++) {
+      signal.throwIfAborted()
+      const sheet = await preview(pdf, n, signal)
+      if (!sheet) return []
+      hits.push(...compare(sheet, n))
+    }
+    return contenders(piecesHere[0], hits)
+  })
+  if (!selected || selected.score < minimum) return
+  const score = await captionScore(pdf, selected, captions[0], signal)
+  if (score >= 0.84) return selected.page
 }

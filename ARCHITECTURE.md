@@ -448,3 +448,9 @@ The server checks every page box and scan inventory before accepting a scaled sc
 ### Finding the first printed page of a chemical image
 
 The reader searches only between neighboring mapped text positions in the same grant. It keeps up to 17 reduced scan previews per open PDF in memory. It separates stacked diagrams at blank horizontal bands and uses foreground contrast to shortlist offsets for normalized correlation. A second comparison checks missing and extra strokes at twice the resolution. For a group, require evidence for the fragments in printed order on one page or neighboring pages. Rank distinct starting pages and abstain when there is insufficient agreement or separation. These are suggested locations, never a confirmation of chemical identity. No image or text is sent for matching.
+
+### Caption and order evidence for chemical images
+
+The browser detects isolated right-aligned caption bands in the source PNG. It searches stacked diagrams in printed sequence and reports the first page. No OCR or inferred numbering is used. For a single-caption image that meets the visual minimum but lacks a clear lead, compare up to six adjacent structures on each side within the same section and mapped page window. Use decoded images or revision-scoped cache-only reads with session isolation. Keep all near-tied placements until both sides agree on a single page. Check the selected placement against a small native-resolution PDF crop using smoothed caption pixel similarity. This comparison corroborates order and never selects a page by caption alone.
+
+The matching canvases request CPU readback before rendering. This keeps browser GPU image scaling from changing stroke masks during comparisons. The on-screen PDF renderer remains independent.

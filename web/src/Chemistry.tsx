@@ -66,6 +66,36 @@ class Queue {
     }
   }
 
+  // Additional evidence is strictly cache-only, including in private mode.
+  // Do not advance the visible-image queue or initiate an upstream transfer.
+  async neighbor(el: Element, signal: AbortSignal) {
+    const item = this.items.get(el)
+    const index = await this.index
+    if (!index || !item || this.stopped) return
+    const entry = index[item.path]
+    if (!entry || !/^EMI-C\d{5}$/.test(entry.token)) return
+    const finished = this.finished.get(item.path)
+    let src = finished?.fromPdf ? undefined : finished?.src
+    const local = !src
+    if (!src) {
+      const url = this.base + entry.token + '/cached'
+      const response = await fetch(url, {headers:sessionHeaders(url), signal, redirect:'error'})
+      if (!response.ok || response.headers.get('content-type') !== 'image/png') return
+      const blob = await response.blob()
+      signal.throwIfAborted()
+      src = URL.createObjectURL(blob)
+    }
+    try {
+      const image = new Image()
+      image.src = src
+      await image.decode()
+      signal.throwIfAborted()
+      if (image.naturalWidth === entry.width && image.naturalHeight === entry.height) return image
+    } finally {
+      if (local) URL.revokeObjectURL(src)
+    }
+  }
+
   private async run() {
     if (this.running) return
     this.running = true
@@ -247,7 +277,21 @@ export function ChemicalImage({ path, symbol }: { path: string; symbol: boolean 
     if (img) {
       setFeedback('Checking PDF…')
       try {
-        match = await possiblePage(ctx.pdf, img, first, last, controller.signal)
+        const anchor = ref.current
+        let sequence: Element[] | undefined
+        match = await possiblePage(ctx.pdf, img, first, last, controller.signal, async offset => {
+          if (!queue || !anchor || !ctx.index) return
+          const section = anchor.closest('#description-body, #claims-body')
+          if (!section) return
+          sequence ??= Array.from(section.querySelectorAll('.chemical.structure'))
+          const position = sequence.indexOf(anchor)
+          if (position < 0) return
+          const adjacent = sequence[position + offset]
+          if (!(adjacent instanceof HTMLElement)) return
+          const window = pageWindow(adjacent, ctx.index)
+          if (window?.first !== first || window.last !== last) return
+          return queue.neighbor(adjacent, controller.signal)
+        })
       } catch {
         // Leave the PDF alone if the image cannot be compared.
       }

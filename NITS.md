@@ -171,3 +171,7 @@ Use the image to navigate and the magnifier to enlarge. Restrict visual search t
 ### Chemical links after a denial
 
 One refused image must not hide later cached images. A failed visual search leaves the PDF where it was. Keep the search range visible and retain the magnifier for manual comparison.
+
+### Closely related chemical structures
+
+Use adjacent printed diagrams and caption shapes to distinguish near-identical images. Navigation should also work when the first click is in the middle of a group. Missing evidence should leave the current PDF page unchanged.
