@@ -15,7 +15,7 @@ python -m pip install -r requirements-dev.txt
 OMP_THREAD_LIMIT=1 python -m pytest -q
 export PATENT_READER_CACHE=runs/m3-pair
 export PATENT_READER_OFFLINE=1
-OMP_THREAD_LIMIT=1 python -m uvicorn patent_reader.api:create_app --factory --host 127.0.0.1 --port 8000 --no-access-log
+python -B local_reader.py
 ```
 
 The development machine has a populated runs/m3-pair directory. A fresh checkout has no private files. With the original M1 snapshot, seed a cache without contacting any provider before starting the server.
@@ -107,7 +107,7 @@ Each successful open replaces the tab's document. Online opens bypass the shared
 
 ### Processor changes on a running local reader
 
-After changing Python processors, restart the local API before testing the **Cache** menu. A web rebuild can update the visible controls while the API still runs older code. For a launchd-managed reader, verify that the job points to this checkout and the intended cache, then run `launchctl kickstart -k gui/$(id -u)/local.patent-reader`. Reopen the affected edition using cached mode and verify the returned processor version and diagnostics. Preserve the original revision for comparison.
+Run port 8000 with local_reader.py and the intended cache. It builds the web client before serving, watches both source trees and the generated assets, and stops serving on build failure. Reload already-open tabs after a rebuild. A restart ends private sessions. For multiple worktrees set CITEDREF_DEPLOYED_COMMIT_FILE to a shared local file containing the full deployed Git commit. Update that file after each verified deployment or rollback. The launcher waits offline if the current checkout lacks the marked release. This check does not query production. Confirm the served web asset and document processor after a release.
 
 ## Level 2B local preview
 
@@ -255,3 +255,5 @@ Try [US12500000B2](http://127.0.0.1:18686/#US12500000B2), [EP3785419B1](http://1
 Set PATENT_READER_OFFLINE=1 for cache-only use. Regular and private sessions report woEnabled without europeanPreview in the combined reader. The hosted factory advertises woEnabled after admission and returns an empty shared inventory. The public providers receive uncached and private online requests. Mail delivery remains limited to the existing configured endpoints.
 
 The [offline integration checks](test_combined.py) replay sources using WO, EP and the M1 snapshot. Run `./node_modules/.bin/playwright test tests/combined.spec.ts` from web with the mixed sample in runs/m3-pair. The tests require US12500000B2, US20140019331A1, EP3785419B1, EP3820579A1, WO2020012442A1 and WO2023108697A1. No documents or credentials are included in Git.
+
+The local chemistry review job is local.citedref.chemistry-live-8000 and uses runs/chem/review8000. The shared deployment marker is runs/current-production.commit in the main checkout. Require the production commit as an ancestor before starting the local review server. After a successful deployment, update this marker atomically, integrate the release in the local checkout, and verify the running reader before reporting completion. Never overwrite local edits to synchronize a release.

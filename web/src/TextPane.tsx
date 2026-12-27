@@ -13,7 +13,7 @@ import { TextColumns } from './folio/ColumnNavigation'
 import type { Index } from './folio/reader'
 import { useMouseCopy } from './useMouseCopy'
 import { contentRange, formats, selectRange, writeFormats } from './clipboard'
-import { Reuse, ReuseContext } from './Reuse'
+import { ImageCopyNote, Reuse, ReuseContext } from './Reuse'
 import { IssueBanner, Offline } from './IssueBanner'
 import type { Issue } from './issues'
 import { renderMath } from './math'
@@ -415,6 +415,10 @@ export function TextPane({
     [],
   )
   const [manual, setManual] = useState('')
+  const imageNote = tree?.diagnostics.some(d => d.code === 'chemical_image_reference') ||
+    doc?.text?.warnings.includes('chemical_image_reference')
+    ? ' Chemical images are omitted from copied text. Check the PDF for structures and symbols.'
+    : ''
   async function copyAll() {
     if (early || !doc || !tree) return
     const token = ++attempt.current
@@ -425,7 +429,7 @@ export function TextPane({
     try {
       text = documentCopy(doc, tree)
       await navigator.clipboard.writeText(text)
-      if (token === attempt.current) setFeedback('Copied all available text')
+      if (token === attempt.current) setFeedback('Copied all available text' + (imageNote ? '.' + imageNote : ''))
     } catch {
       if (token !== attempt.current) return
       if (text) setManual(text)
@@ -494,6 +498,7 @@ export function TextPane({
   const meta = early?.preview.metadata ?? doc?.metadata
   const edition = early?.tree.edition ?? doc!.edition
   return (
+    <ImageCopyNote.Provider value={imageNote}>
     <ReuseContext.Provider value={early ? null : perform}>
       <nav className="tools tabs" aria-label="Document sections">
         {sections.map((s) => (
@@ -509,7 +514,7 @@ export function TextPane({
         {index && <TextColumns index={index} pane={pane} />}
         {!!sections.length && (
           <button type="button" className="copyAll" disabled={!!early}
-              title={early ? 'Copy all text after verification' : 'Copy front matter and all available sections as plain text for pasting into an LLM'}
+              title={early ? 'Copy all text after verification' : 'Copy front matter and all available sections as plain text for pasting into an LLM.' + imageNote}
               onClick={copyAll}>
             Copy all
           </button>
@@ -588,7 +593,7 @@ export function TextPane({
             </button>
             {early && (
               <span className="verification" role="status" title="Wait for verification before citing this text">
-                {tree?.diagnostics.length ? 'Source warnings · ' : ''}Wait before citing
+                {tree?.diagnostics.some(d => d.code !== 'chemical_image_reference') ? 'Source warnings · ' : ''}Wait before citing
               </span>
             )}
           </div>
@@ -658,5 +663,6 @@ export function TextPane({
         </article>
       </div>
     </ReuseContext.Provider>
+    </ImageCopyNote.Provider>
   )
 }

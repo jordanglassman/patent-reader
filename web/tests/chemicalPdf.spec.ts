@@ -34,6 +34,7 @@ for (const [edition, pages] of [
     }
     expect(transfers).toBe(1)
     await items.first().getByRole('button').press('Enter')
+    await page.getByRole('dialog').getByRole('button', {name: /View in PDF|Check possible match/}).click()
     await expect(page.getByLabel('Page number', { exact: true })).toHaveValue(String(pages[0]))
   })
 }
@@ -72,6 +73,7 @@ test('automatic suggestion is distinct from a reviewed crop and opens its page',
   const button = first.getByRole('button')
   await expect(button).toHaveAttribute('title', /Possible match.*PDF page 30/)
   await button.press('Enter')
+  await page.getByRole('dialog').getByRole('button', {name: /View in PDF|Check possible match/}).click()
   await expect(page.getByLabel('Page number', { exact: true })).toHaveValue('30')
 })
 
@@ -96,6 +98,7 @@ for (const [edition, claimPage, correctionPage] of [
       await expect(correction).toBeVisible()
       await expect(correction).toHaveAttribute('title', new RegExp('PDF page ' + correctionPage))
       await item.getByRole('button', { name: /Possible match/ }).press('Enter')
+      await page.getByRole('dialog').getByRole('button', {name: /View in PDF|Check possible match/}).click()
       const number = page.getByLabel('Page number', { exact: true })
       await expect(number).toHaveValue(String(claimPage))
       await correction.press('Enter')
@@ -133,6 +136,7 @@ for (const [edition, start, end] of [
       start === end ? /both columns.*35/ : new RegExp(start + '–' + end),
     )
     await open.press('Enter')
+    await page.getByRole('dialog').getByRole('button', {name: /View in PDF|Check possible match/}).click()
     const number = page.getByLabel('Page number', { exact: true })
     await expect(number).toHaveValue(String(start))
     const continuation = item.getByRole('button', { name: /continuation/ })
@@ -159,6 +163,7 @@ test('description suggestions open the earlier occurrence, separate from claim 1
   const button = first.getByRole('button')
   await expect(button).toHaveAttribute('title', /Possible match.*PDF page 8$/)
   await button.press('Enter')
+  await page.getByRole('dialog').getByRole('button', {name: /View in PDF|Check possible match/}).click()
   await expect(page.getByLabel('Page number', { exact: true })).toHaveValue('8')
 })
 
@@ -187,6 +192,7 @@ for (const [edition, indices, pages] of [
         new RegExp('Possible match.*PDF page ' + pages[i]),
       )
       await button.press('Enter')
+      await page.getByRole('dialog').getByRole('button', {name: /View in PDF|Check possible match/}).click()
       await expect(page.getByLabel('Page number', { exact: true })).toHaveValue(String(pages[i]))
     }
   })
@@ -208,6 +214,7 @@ test('multipage certificate links both issued claim diagrams to its first page',
     const correction = item.getByRole('button', { name: /Certificate of Correction/ })
     await expect(correction).toHaveAttribute('title', /PDF page 114/)
     await item.getByRole('button', { name: /Possible match/ }).press('Enter')
+    await page.getByRole('dialog').getByRole('button', {name: /View in PDF|Check possible match/}).click()
     const number = page.getByLabel('Page number', { exact: true })
     await expect(number).toHaveValue('111')
     await correction.press('Enter')
@@ -233,6 +240,7 @@ test('US11459333B2 retains both grouped claim images in order after a denial', a
     const link = item.getByRole('button', { name: /Possible match/ })
     await expect(link).toHaveAttribute('title', new RegExp('PDF page ' + physical + '$'))
     await link.press('Enter')
+    await page.getByRole('dialog').getByRole('button', {name: /View in PDF|Check possible match/}).click()
     await expect(page.getByLabel('Page number', { exact: true })).toHaveValue(String(physical))
   }
 })
@@ -249,6 +257,7 @@ test('padded grant filenames retain uncertain PDF links after a denial', async (
   const link = item.getByRole('button', { name: /Possible match/ })
   await expect(link).toHaveAttribute('title', /PDF page 112$/)
   await link.press('Enter')
+  await page.getByRole('dialog').getByRole('button', {name: /View in PDF|Check possible match/}).click()
   await expect(page.getByLabel('Page number', { exact: true })).toHaveValue('112')
   await page.goto('/#US8309718B2?view=text')
   const unmatched = page.locator('.structure').last()
@@ -275,6 +284,7 @@ for (const [edition, pages] of [
       const link = item.getByRole('button', { name: /Possible match/ })
       await expect(link).toHaveAttribute('title', new RegExp('PDF page ' + physical + '$'))
       await link.press('Enter')
+      await page.getByRole('dialog').getByRole('button', {name: /View in PDF|Check possible match/}).click()
       await expect(page.getByLabel('Page number', { exact: true })).toHaveValue(String(physical))
     }
   })
@@ -298,6 +308,7 @@ test('variable print spacing keeps all four claim images linked to page 52', asy
     const link = item.getByRole('button', { name: /Possible match/ })
     await expect(link).toHaveAttribute('title', /PDF page 52$/)
     await link.press('Enter')
+    await page.getByRole('dialog').getByRole('button', {name: /View in PDF|Check possible match/}).click()
     await expect(page.getByLabel('Page number', { exact: true })).toHaveValue('52')
   }
 })

@@ -14,9 +14,10 @@ test('synthetic interrupted PDF and supported chemistry report separate issues',
   }
   const issue = documentIssue(doc, tree)!
   expect(issue.stage).toBe('Document retrieval and validation')
-  expect(issue.messages.join(' ')).toContain('omitted from copied text')
+  expect(issue.messages.join(' ')).not.toContain('omitted from copied text')
   expect(issue.messages.join(' ')).toContain('interrupted the download')
   expect(issue.messages.join(' ')).not.toContain('cannot display')
+  expect(documentIssue({ ...doc, status: {text:'review', pdf:'ready'}, errors:{} }, tree)).toBeUndefined()
   tree.diagnostics.push({ code: 'unsupported_element', location: '/chemistry/unknown' })
   expect(documentIssue(doc, tree)!.messages.join(' ')).toContain('cannot display')
 })

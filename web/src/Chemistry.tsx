@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { ChemicalViewer } from './ChemicalViewer'
 import { read, type Manifest } from './model'
 import { sessionHeaders } from './private'
 
@@ -191,8 +192,10 @@ export function ChemicalImage({ path, symbol }: { path: string; symbol: boolean 
   const ctx = useContext(Context)
   const queue = ctx?.queue
   const ref = useRef<HTMLSpanElement>(null)
+  const [expanded, expand] = useState(false)
   const [state, update] = useState<Result>({})
   useEffect(() => {
+    expand(false)
     update({})
     if (ref.current) return queue?.watch(ref.current, { path, update })
   }, [path, queue])
@@ -224,25 +227,25 @@ export function ChemicalImage({ path, symbol }: { path: string; symbol: boolean 
     )
   return (
     <span ref={ref} className={symbol ? 'chemical symbol' : 'chemical structure'} data-kind={label}>
-      {page && ctx ? (
+      {expanded && state.src && ctx && (
+        <ChemicalViewer src={state.src} label={label} candidate={state.candidate}
+          page={page} open={ctx.open} dismiss={() => expand(false)} />
+      )}
+      {(state.src || page) && ctx ? (
         <button
           type="button"
-          title={
-            (state.candidate
-              ? 'Possible match · verify in PDF · '
-              : state.fromPdf
-                ? 'PDF excerpt · '
-                : '') +
-            'Open the original ' +
-            label.toLowerCase() +
-            ' on PDF page ' +
-            page
-          }
-          aria-label={
-            (state.candidate ? 'Possible match · verify' : label) + ' · Open PDF page ' + page
-          }
+          data-enlarge={state.src ? '' : undefined}
+          aria-haspopup={state.src ? 'dialog' : undefined}
+          title={state.src
+            ? 'Enlarge ' + label.toLowerCase() + (page
+              ? (state.candidate ? ' · Possible match · verify on PDF page ' : ' · View on PDF page ') + page
+              : '')
+            : 'Open the original ' + label.toLowerCase() + ' on PDF page ' + page}
+          aria-label={state.src
+            ? (state.candidate ? 'Possible match · ' : '') + 'Enlarge ' + label.toLowerCase()
+            : label + ' · Open PDF page ' + page}
           data-page={page}
-          onClick={() => ctx.open(page)}
+          onClick={() => state.src ? expand(true) : page && ctx.open(page)}
         >
           {content}
           {state.fromPdf && (

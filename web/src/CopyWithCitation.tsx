@@ -1,5 +1,6 @@
 import { ChevronDown, Quote } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { ImageCopyNote } from './Reuse'
+import { useContext, useEffect, useRef, useState } from 'react'
 import {
   citedFormats,
   customName,
@@ -90,6 +91,7 @@ export function CopyWithCitation({
     }
   }
   const menu = useRef<HTMLDivElement>(null)
+  const imageNote = useContext(ImageCopyNote)
   const [open, setOpen] = useState(false)
   const [unsaved, setUnsaved] = useState(false)
   function update(next: Preferences) {
@@ -147,7 +149,7 @@ export function CopyWithCitation({
         type="button"
         aria-label="Copy with citation"
         disabled={pending}
-        title={pending ? 'Copy with citation after verification' : 'Copy selected patent text with its citation'}
+        title={pending ? 'Copy with citation after verification' : 'Copy selected patent text with its citation.' + imageNote}
         onClick={copy}
       >
         <Quote aria-hidden="true" />

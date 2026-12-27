@@ -33,7 +33,10 @@ export function documentCopy(doc: Manifest, tree: DocumentTree) {
     notes.push('EPO ' + language + ' text only. Printed citations unavailable.')
     if (doc.metadata?.related_wo) notes.push('Related publication ' + doc.metadata.related_wo + ' is not included.')
   }
-  if (doc.status.text === 'review' || doc.text?.warnings.length || tree.diagnostics.length)
+  const codes = [...(doc.text?.warnings ?? []), ...tree.diagnostics.map(d => d.code)]
+  if (codes.includes('chemical_image_reference'))
+    notes.push('Chemical images are omitted from copied text. Check the PDF for structures and symbols.')
+  if (codes.some(code => code !== 'chemical_image_reference') || (!codes.length && doc.status.text === 'review'))
     notes.push('The reader flagged possible text or formatting issues. Verify against the PDF.')
   for (const kind of ['abstract', 'description', 'claims']) {
     if (!tree.sections.some((s) => s.kind === kind)) notes.push('No ' + kind + ' in the available text.')

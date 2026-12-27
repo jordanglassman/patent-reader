@@ -138,6 +138,8 @@ Show each identified Certificate of Correction or Disclaimer with its physical P
 
 ### US chemical images
 
+Enlarge every loaded structure or symbol in a keyboard-accessible viewer with zoom, pan and fit. Offer View in PDF for confirmed pages. Distinguish uncertain matches. Disclose image omissions on copy controls and in exported text. Supported references alone must not trigger a document warning or bug report. Keep unavailable images and genuine diagnostics explicit.
+
 For supported US Google HTML, load visible structures, table images inside chemistry blocks and custom symbols through the reader server. Prioritize visible claim images. Preserve original text, printed citations and explicit omissions in copies. Keep unresolved images visible as placeholders. Reserve confirmed page links for locations reviewed against both saved inputs. An image response alone cannot clear a document warning.
 
 When the primary image is missing, prefer independently reviewed excerpts for that exact HTML and PDF pair. For isolated structures in claims and the nearby description, allow a distinctly labeled possible match with keyboard navigation to the suggested page. Keep the warning and clipboard omissions. Never infer a match from dimensions alone. Preserve fragment order and open the first printed fragment on activation. Keep the omission marker on extraction failure.

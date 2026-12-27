@@ -1026,7 +1026,7 @@ header.privateHeader {
 .chemical img { display: inline-block; max-width: 100%; background: white; vertical-align: middle; }
 .chemical button { display: inline-block; max-width: 100%; padding: 0; background: transparent; border: 0; cursor: pointer; }
 .chemical button:hover, .chemical button:focus-visible { outline: 2px solid currentColor; }
-.chemical.structure button::after { content: 'PDF p. ' attr(data-page) ' ↗'; display: block; font: 500 12px/1.5 system-ui; }
+.chemical.structure button[data-page]:not(:has(.chemicalSource))::after { content: 'PDF p. ' attr(data-page); display: block; font: 500 12px/1.5 system-ui; }
 
 .openingStatus {
   position: fixed;
@@ -1116,3 +1116,22 @@ header.privateHeader {
   border-radius: 0.25rem;
 }
 .chemical button.chemicalContinuation { color: var(--accent); background: transparent; }
+
+.chemical button[data-enlarge] { cursor: zoom-in; }
+.chemical.structure button[data-enlarge]:not([data-page])::after {
+  content: 'Enlarge'; display: block; font: 500 12px/1.5 system-ui; color: var(--accent);
+}
+.chemicalViewer {
+  color: var(--ink); background: var(--surface); border: 1px solid var(--line);
+  width: min(94vw, 1060px); height: min(88dvh, 820px); padding: 0; border-radius: 12px;
+  box-shadow: 0 16px 60px #0004; overflow: hidden;
+}
+.chemicalViewer[open] { display: flex; flex-direction: column; }
+.chemicalViewer::backdrop { background: rgb(11 24 35 / 58%); }
+.chemicalToolbar { display: flex; align-items: center; gap: 6px; padding: 10px; flex-wrap: wrap; }
+.chemicalToolbar :is(strong,span) { margin-right: auto; }
+.chemicalToolbar button { display: inline-flex; justify-content: center; align-items: center; min-height: 36px; min-width: 36px; }
+.chemicalViewport { flex: 1; min-height: 0; overflow: auto; background: white; overscroll-behavior: contain; }
+.chemicalViewport[data-zoomed=true] { cursor: grab; touch-action: none; }
+.chemicalViewport[data-zoomed=true]:active { cursor: grabbing; }
+.chemicalViewport img { display: block; max-width: none; object-fit: contain; user-select: none; }

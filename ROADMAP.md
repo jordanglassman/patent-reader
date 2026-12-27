@@ -251,3 +251,7 @@ The current fallback uses evidence about the file, with no publication date cuto
 
 - [x] Integrate the earlier full-PDF selection work with the combined reader and chemistry diagnostics. Exercise authenticated routing with simulated services only. Check saved partial revisions, fallback charges, private isolation, printed coordinates, drawing sheets and reviewed claim links.
 - [ ] Rehearse the combined archive, mixed-cache rollback and scaled PDF display in isolated Linux staging before deployment.
+
+### Local chemical image viewer
+
+- [x] Verify enlargement, pan, fit, PDF navigation, warning separation and clipboard omission markers on US11597701B2. Require the managed port 8000 reader to rebuild when the frontend or backend changes.

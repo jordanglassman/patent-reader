@@ -15,8 +15,6 @@ export type Issue = {
 const explanations: Record<string, string> = {
   wo_ocr: 'The source used OCR for this WO publication. Check wording and numbering against the PDF.',
   wo_translation: 'This is a machine translation. Check the original language in the published PDF before quoting.',
-  chemical_image_reference:
-    'Chemical images load as you scroll and are omitted from copied text. Verify structures and symbols against the published document.',
   missing_structure_image:
     'The source references chemical structure images. Images load when visible and are omitted from copied text. Verify formulas and symbols in the PDF.',
   historical_transcription:
@@ -88,6 +86,8 @@ export function documentIssue(doc: Manifest, tree?: DocumentTree): Issue | undef
   for (const code of doc.text?.warnings ?? []) if (!groups.has(code)) groups.set(code, [])
   if (groups.has('check_list_label')) indexLabels(tree?.sections ?? [], labels)
   for (const [code, paths] of groups) {
+    // A supported image is a clipboard limitation, not a normalization failure.
+    if (code === 'chemical_image_reference') continue
     const examples = paths.slice(0, 3)
     if (code === 'inline_claim_boundary') {
       const section = tree?.sections.find((s) => s.kind === 'claims')

@@ -155,3 +155,7 @@ The reader classified supported image links, custom symbols and CDX/MOL metadata
 ### PDF recovery for US11597701B2
 
 Opening the saved text-only edition should retry the PDF using its verified Google link. Keep the chemistry copy disclosure and six reviewed claim links on pages 201–203 when the claims match the reviewed content. [Regression tests](test_google_retrieval.py) also reject altered claims, duplicate IDs and unknown scans.
+
+### Chemical image inspection and local freshness
+
+Click or press Enter on a loaded structure or symbol to inspect it. Escape returns to the text. Only show confirmed PDF links for verified pages. Preserve labeled candidate links. Keep routine image exclusions near copying. Use the watched local launcher for port 8000.
