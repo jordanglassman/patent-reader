@@ -12,7 +12,7 @@ from detect import read_band
 from . import grant_notices, folio_headers, paragraph_labels, sources
 from .folio_fonts import FONT
 
-VERSION = 'no-drawings-5'
+VERSION = 'no-drawings-6'
 
 
 EXTERNAL_FIGURES = re.compile(
@@ -239,6 +239,19 @@ def printed_page(page: Image.Image) -> int | None:
     return value
 
 
+def raised_counter(page: Image.Image, digits: int) -> bool:
+    """Require the isolated, raised numeral shapes of older application headers."""
+    ink = ~np.asarray(page.crop((1170, 282, 1355, 348)))
+    runs = paragraph_labels._runs(ink.any(axis=0))
+    if len(runs) != digits or abs((runs[0][0]+runs[-1][1])/2 - 92.5) > 4:
+        return False
+    for start, end in runs:
+        ys = np.flatnonzero(ink[:, start:end].any(axis=1))
+        if not (13 <= end-start <= 23 and 10 <= ys[0] <= 12 and 43 <= ys[-1] <= 46):
+            return False
+    return True
+
+
 def counter_matches(page: Image.Image, number: int) -> bool:
     counter = page.crop((1170, 282, 1355, 348))
     return all(read_band(counter, mode).strip() == str(number).encode() for mode in ('7', '6'))
@@ -248,6 +261,7 @@ def application_pages(scans: list[Path], edition: str, gaps: list[dict] | None =
     """Accept one corroborated skip only if the caller can preserve the warning."""
     gap = None
     reference = None
+    reference_size = None
     for position, path in enumerate(scans, 1):
         with Image.open(path) as page:
             if page.mode != '1' or page.size not in (folio_headers.SIZE, (2550, 3300)):
@@ -256,24 +270,33 @@ def application_pages(scans: list[Path], edition: str, gaps: list[dict] | None =
             band = page.crop((200, 120, 2300, 282))
             expected = position + int(gap is not None)
             if (gaps is not None and gap is None and number == position + 1
-                    and 1 < position < len(scans) and band.tobytes() == reference):
+                    and 1 < position < len(scans) and page.size == reference_size
+                    and band.tobytes() == reference):
                 with Image.open(scans[position-2]) as previous:
                     if not (counter_matches(previous, position-1) and counter_matches(page, number)):
                         return False
                 gap = dict(beforePage=position, afterPage=position+1,
                            beforePrinted=position-1, afterPrinted=number)
                 continue
-            if number != expected:
-                # A different scan template may occur mid-document. Never
-                # replace a legible conflicting number or infer a missing one.
-                if (number is not None or reference is None or page.size != (2550, 3300)
-                        or band.getextrema()[0] != 0):
+            # Never overrule a readable conflict. On narrower scans verify both
+            # the running header and counter, even if the template recognized it.
+            if number is not None and number != expected:
+                return False
+            if reference is not None and page.size != reference_size:
+                if page.size != (2550, 3300) or band.getextrema()[0] != 0:
                     return False
                 if not counter_matches(page, expected):
                     return False
                 if read_band(band, '6').decode('ascii', 'replace') != header:
                     return False
                 continue
+            if number is None:
+                # Some serif fonts reject a raised 5. Require the original
+                # header, full digit geometry and two exact counter readings.
+                if (reference is None or band.tobytes() != reference
+                        or not raised_counter(page, len(str(expected)))
+                        or not counter_matches(page, expected)):
+                    return False
             if position == 1:
                 if paragraph_labels.page_labels(page)[:2] != ['[0001]', '[0002]']:
                     return False
@@ -283,6 +306,7 @@ def application_pages(scans: list[Path], edition: str, gaps: list[dict] | None =
                 if not re.match(rf'^US {edition[2:6]}/{edition[6:-2]} A[1l]\s', header):
                     return False
                 reference = band.tobytes()
+                reference_size = page.size
             elif band.tobytes() != reference:
                 return False
     if gap and gaps is not None:

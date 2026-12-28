@@ -291,8 +291,11 @@ def test_mixed_scan_sizes_do_not_override_conflicting_digits(tmp_path, monkeypat
     edition = 'US20240000001A1'
     header = b'US 2024/0000001 A1 Jan. 2, 2024'
     monkeypatch.setattr(no_drawings.paragraph_labels, 'page_labels', lambda image: ['[0001]', '[0002]'])
-    for second, read, accepted in [(None, [b'2', b'2', header], True), (3, [], False),
-                                   (None, [b'2', b'3'], False), (None, [b'2', b'2', b'other'], False)]:
+    for second, read, accepted in [
+        (None, [b'2', b'2', header], True), (2, [b'2', b'2', header], True),
+        (3, [], False), (2, [b'2', b'3'], False), (2, [b'2', b'2', b'other'], False),
+        (None, [b'2', b'3'], False), (None, [b'2', b'2', b'other'], False),
+    ]:
         monkeypatch.setattr(no_drawings, 'printed_page', Mock(side_effect=[1, second]))
         monkeypatch.setattr(no_drawings, 'read_band', Mock(side_effect=[header, *read]))
         assert no_drawings.application_pages(pages, edition) is accepted
@@ -394,3 +397,29 @@ def test_isolated_printed_gap_requires_corroboration(tmp_path, monkeypatch, numb
     if accepted:
         monkeypatch.setattr(no_drawings, 'printed_page', Mock(side_effect=numbers))
         assert not no_drawings.application_pages([path]*len(numbers), APP)
+
+
+def test_raised_counter_requires_independent_readings_and_same_header(tmp_path, monkeypatch):
+    # Synthetic shape fixture. Simulate a failed font match without relying on a platform font.
+    first, second = tmp_path/'first.pbm', tmp_path/'second.pbm'
+    page = Image.new('1', (2560, 3300), 1)
+    page.save(first)
+    assert not no_drawings.raised_counter(page, 1)
+    ImageDraw.Draw(page).rectangle((1254, 293, 1270, 326), fill=0)
+    page.save(second)
+    assert no_drawings.raised_counter(page, 1)
+    assert not no_drawings.raised_counter(page, 2)
+    header = b'US 2020/0000001 A1 Jan. 2, 2020'
+    monkeypatch.setattr(no_drawings.paragraph_labels, 'page_labels', lambda _: ['[0001]', '[0002]'])
+
+    def verify(number, readings):
+        monkeypatch.setattr(no_drawings, 'printed_page', Mock(side_effect=[1, number]))
+        monkeypatch.setattr(no_drawings, 'read_band', Mock(side_effect=[header, *readings]))
+        return no_drawings.application_pages([first, second], APP)
+
+    assert verify(None, [b'2', b'2'])
+    assert not verify(None, [b'2', b'3'])
+    assert not verify(3, [])
+    page.putpixel((450, 210), 0)
+    page.save(second)
+    assert not verify(None, [])

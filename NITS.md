@@ -187,3 +187,7 @@ US12364702B2 has two graphs on PDF page 3. Pages 2 and 4 are front matter and sp
 ### Application pagination warnings
 
 US20110178063A1 and US20240208972A1 jump from printed page 103 to 105. The links should open physical PDF pages 104 and 105 even with the PDF hidden. US20200192223A1 must retain both printed claims numbered 8 and the claim warning without a drawing warning.
+
+### Linux application counters
+
+US20050107420A1 and US20050228031A1 use raised digits that the Linux template can reject. In US20240208972A1 and US20240228493A1 narrow pages have different header pixels. Check that all four retain the no-sheets notice and that US20240208972A1 links PDF pages 104 and 105.
