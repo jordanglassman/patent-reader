@@ -404,9 +404,10 @@ class Reader:
             if corroborate:
                 verify_single = partial(unnumbered.verify, edition=edition, published=published,
                                         source=self.cache.read(source) or b'')
+            gaps: list[dict] = []
             verify_layout = None
             if check_absence:
-                verify_layout = partial(no_drawings.verified_layout, edition=edition, published=published,
+                verify_layout = partial(no_drawings.verified_layout, edition=edition, published=published, gaps=gaps,
                                         source=self.cache.read(source) or b'')
             images, warning, absent = sources.sheets(
                 data, verify_single=verify_single, verify_layout=verify_layout, shared=shared)
@@ -422,6 +423,8 @@ class Reader:
         record['drawings'] = dict(version=sheet_version(sheets, warning), warning=warning, sheets=sheets)
         if absent and not sheets and not warning:
             record['drawings']['confirmed_absent'] = True
+            if gaps:
+                record['drawings']['pageGap'] = gaps[0]
 
     @staticmethod
     def status(record: dict) -> dict:
@@ -433,6 +436,8 @@ class Reader:
         drawings = record.get('drawings')
         if drawings and drawings.get('confirmed_absent'):
             states['drawings'] = 'confirmed_absent'
+            if drawings.get('pageGap') and 'pdf' in record:
+                states['pdf'] = 'review'
         elif drawings and (drawings['warning'] or not drawings['sheets']):
             states['drawings'] = 'review'
         return states
@@ -443,6 +448,10 @@ class Reader:
         result = dict(record, status=states, errors=errors,
                       complete=all(state in ('ready', 'confirmed_absent') for state in states.values()))
         result.pop('pdf_issue', None)
+        if states['pdf'] == 'review':
+            result['pdf'] = dict(record['pdf'], pageGap=record['drawings']['pageGap'])
+            result['drawings'] = dict(record['drawings'])
+            result['drawings'].pop('pageGap')
         for kind in ('text', 'pdf', 'preview'):
             if kind in result:
                 result[kind]['href'] = f'{base}/{kind}'

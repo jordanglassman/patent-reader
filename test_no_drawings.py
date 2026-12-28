@@ -12,6 +12,7 @@ import pytest
 from drawings import inspect_scans
 from patent_reader import no_drawings, service, sources
 from patent_reader.cache import Cache, digest
+from patent_reader.contract import Manifest
 
 # Synthetic structural fixtures only.
 EDITION = 'US1234567B2'
@@ -316,10 +317,7 @@ def test_expanded_drawing_replay():
         'US12364702B2': [3], 'US20260360142A1': [2], 'US20260362844A1': [2],
         'US20260383169A1': [2], 'US20260384550A1': [2],
     }
-    unresolved = {
-        'US20090005365A1', 'US20110059951A1', 'US20110178063A1',
-        'US20200192223A1', 'US20240208972A1',
-    }
+    gaps = {'US20110178063A1', 'US20240208972A1'}
     documents = {}
     for batch, size in [('affected', 34), ('unchanged', 131)]:
         queue = json.loads((root/batch/'queue.json').read_bytes())
@@ -327,13 +325,72 @@ def test_expanded_drawing_replay():
         for edition, revision in queue.items():
             doc = json.loads((root/batch/'render'/edition/'document.json').read_bytes())
             assert doc['revision'] == revision
+            assert Manifest.model_validate(doc).model_dump(mode='json', exclude_unset=True) == doc
             documents[edition] = doc
             state = doc['status']['drawings']
             if batch == 'affected':
                 target = 'ready' if edition in expected else 'confirmed_absent'
-                assert state == ('review' if edition in unresolved else target), edition
+                assert state == target, edition
                 assert [s['page'] for s in doc['drawings']['sheets']] == expected.get(edition, [])
             else:
                 assert state in ('ready', 'confirmed_absent')
             assert bool(doc['drawings']['warning']) == (state == 'review')
-    assert expected.keys() | unresolved <= documents.keys()
+            if edition in gaps:
+                assert doc['status']['pdf'] == 'review' and not doc['complete']
+                assert doc['pdf']['pageGap'] == dict(beforePage=104, afterPage=105,
+                                                    beforePrinted=103, afterPrinted=105)
+            else:
+                assert 'pageGap' not in doc['pdf'] and doc['status']['pdf'] == 'ready'
+    assert expected.keys() | gaps <= documents.keys()
+    assert 'claim_sequence_conflict' in documents['US20200192223A1']['text']['warnings']
+
+
+@pytest.mark.parametrize('phrase', [
+    'Illustrated in FIGS. 30-40 of WO05/044354.',
+    'See Figure 2 of EP 1234567 A1.',
+    'See Fig. 4 of US 2021/0000001 A1.',
+    'See Figs. 1–3 of US1234567B2.',
+    'All values in the text and figures are expressed as mean±SEM.',
+    'The details of one or more embodiments of the invention are set forth in the accompanying drawings '
+    'and the description below. Other features, objects, and advantages of the invention will be '
+    'apparent from the description and drawings, and from the claims.',
+])
+def test_application_reference_exceptions_keep_local_evidence(phrase):
+    source = HTML.replace(EDITION.encode(), APP.encode()).replace(b'Example', phrase.encode())
+    assert no_drawings.claim_count(source, APP) == 2
+    for conflict in (b' See FIG. 1.', b' See accompanying drawings.', b'<figref/>',
+                     b' See Figure 2 of US 2020/0000001 A1.', b' See FIG. 4 of WO12/3.'):
+        with_local = source.replace(b'</section>', conflict+b'</section>', 1)
+        assert no_drawings.claim_count(with_local, APP) is None
+
+
+def test_duplicate_claim_needs_matching_printed_number():
+    source = HTML.replace(EDITION.encode(), APP.encode()).replace(
+        b'00002">B', b'00001-1">1. Second claim')
+    assert no_drawings.claim_count(source, APP) == 2
+    assert no_drawings.claim_count(source.replace(b'1. Second', b'2. Second'), APP) is None
+    assert no_drawings.claim_count(source.replace(b'00001-1', b'00001-2'), APP) is None
+
+
+@pytest.mark.parametrize('numbers,readings,accepted', [
+    ([1, 2, 4, 5], [True, True], True),
+    ([1, 2, 4, 5], [True, False], False),
+    ([1, 2, 4, 6], [True, True], False),
+    ([1, 2, 4, 4], [True, True], False),
+    ([1, 2, 5, 6], [], False),
+    ([1, 2, 4], [], False),
+    ([1, 2, None, 4], [], False),
+])
+def test_isolated_printed_gap_requires_corroboration(tmp_path, monkeypatch, numbers, readings, accepted):
+    path = tmp_path/'synthetic.pbm'
+    Image.new('1', (2560, 3300), 1).save(path)
+    monkeypatch.setattr(no_drawings, 'read_band', Mock(return_value=b'US 2020/0000001 A1 Jan. 2, 2020'))
+    monkeypatch.setattr(no_drawings.paragraph_labels, 'page_labels', lambda _: ['[0001]', '[0002]'])
+    monkeypatch.setattr(no_drawings, 'printed_page', Mock(side_effect=numbers))
+    monkeypatch.setattr(no_drawings, 'counter_matches', Mock(side_effect=readings))
+    gaps = []
+    assert no_drawings.application_pages([path]*len(numbers), APP, gaps) is accepted
+    assert gaps == ([dict(beforePage=3, afterPage=4, beforePrinted=2, afterPrinted=4)] if accepted else [])
+    if accepted:
+        monkeypatch.setattr(no_drawings, 'printed_page', Mock(side_effect=numbers))
+        assert not no_drawings.application_pages([path]*len(numbers), APP)

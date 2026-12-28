@@ -261,3 +261,7 @@ The local chemistry review job is local.citedref.chemistry-live-8000 and uses ru
 ### Cache-only chemical images
 
 `GET /v1/documents/{edition}/{revision}/chemistry/{token}/cached` returns a saved PNG or 404 without scheduling a transfer. The corresponding private route uses only the requesting session’s memory cache. Both routes enforce document access. A denial or rate limit on the transfer route switches subsequent visible images to cache-only reads while retaining PDF fallbacks.
+
+### PDF page numbering
+
+An optional `pdf.pageGap` object records an observed jump in printed numbering. The one-based physical positions `beforePage` and `afterPage` are navigation targets. The corresponding `beforePrinted` and `afterPrinted` numbers describe the printed headers. The PDF href remains usable with `status.pdf` set to `review` and `complete` set to false. Drawing status can independently be `confirmed_absent`. Absence of the field does not guarantee completeness.

@@ -266,7 +266,8 @@ The current fallback uses evidence about the file, with no publication date cuto
 
 ### US drawing acceptance
 
-- [x] Replay the 34 drawing warnings offline. Keep the five actual sheets at their reviewed PDF positions, exclude all 12 unrelated pages, and retain review for the five unresolved applications.
-- [ ] Investigate the two printed page jumps from 103 to 105 separately before deciding document completeness.
+- [x] Replay the 34 drawing warnings offline. Keep the five actual sheets at their reviewed PDF positions, exclude all 12 unrelated pages, and retain review for the five applications pending separate pagination and source checks.
+- [x] Inspect both printed page jumps from 103 to 105. Keep completeness unverified and link physical pages 104 and 105 independently of drawing status.
 
 - [x] Verify all 165 saved documents in an offline browser, including the 131 unaffected drawing results and retained historical revisions.
+- [x] Resolve the final five drawing warnings. Confirm 115 documents with drawings and 50 without sheets. Preserve both PDF numbering warnings and the duplicate claim warning.

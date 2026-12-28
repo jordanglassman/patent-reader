@@ -1,7 +1,7 @@
 """Version 1 local response contract. Asset links are revision-specific."""
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, PositiveInt
 
 
 class Source(BaseModel):
@@ -10,8 +10,16 @@ class Source(BaseModel):
     sha256: str
 
 
+class PageGap(BaseModel):
+    beforePage: PositiveInt
+    afterPage: PositiveInt
+    beforePrinted: PositiveInt
+    afterPrinted: PositiveInt
+
+
 class Pdf(Source):
     href: str
+    pageGap: PageGap | None = None
 
 
 class Text(BaseModel):

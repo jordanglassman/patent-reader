@@ -234,6 +234,10 @@ export function documentIssue(doc: Manifest, tree?: DocumentTree): Issue | undef
         messages.add('Some text could not be verified. Compare it with the PDF.')
     }
   }
+  const gap = doc.pdf?.pageGap
+  if (gap) details.push(
+    `PDF pages ${gap.beforePage} and ${gap.afterPage} show printed pages ${gap.beforePrinted} and ${gap.afterPrinted}. Completeness unverified.`,
+  )
   if (doc.drawings?.warning) details.push(doc.drawings.warning)
   for (const [key, value] of Object.entries(doc.errors)) {
     details.push(key + ' — ' + value)

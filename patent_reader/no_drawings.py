@@ -12,7 +12,22 @@ from detect import read_band
 from . import grant_notices, folio_headers, paragraph_labels, sources
 from .folio_fonts import FONT
 
-VERSION = 'no-drawings-4'
+VERSION = 'no-drawings-5'
+
+
+EXTERNAL_FIGURES = re.compile(
+    r'\b(?:figs?\.|figures?)\s*\d+[a-z]?(?:\s*[-–]\s*\d+[a-z]?)?\s+of\s+'
+    r'(?P<publication>WO\s?(?:\d{2}|[12]\d{3})/\d{6}(?:\s?A[12])?'
+    r'|EP\s?\d{7}\s?[AB][12]'
+    r'|US\s?(?:[12]\d{3}/?\d{7}\s?A[19]|\d{7,8}\s?B[12]))\b', re.I)
+
+
+def without_external_figures(text: str, edition: str) -> str:
+    """Only disregard explicit citations to a different publication."""
+    def replace(match: re.Match[str]) -> str:
+        publication = re.sub(r'[\s/]', '', match['publication']).upper()
+        return match[0] if publication[:-2] == edition[:-2] else ''
+    return EXTERNAL_FIGURES.sub(replace, text)
 
 
 def claim_count(source: bytes, edition: str) -> int | None:
@@ -37,6 +52,15 @@ def claim_count(source: bytes, edition: str) -> int | None:
                       r'drawing of a molecule|drawings of the structures)\b', '', text)
         text = re.sub(r'(?i)\bdrawing \(exposure\)(?=\s)', '', text)
         if edition.endswith('A1'):
+            # Exclude only explicit external citations and generic sentences.
+            # Any other figure mention or structured figure evidence still vetoes absence.
+            text = without_external_figures(text, edition)
+            text = text.replace('All values in the text and figures are expressed as mean±SEM.', '')
+            text = text.replace(
+                'The details of one or more embodiments of the invention are set forth in the '
+                'accompanying drawings and the description below. Other features, objects, and '
+                'advantages of the invention will be apparent from the description and drawings, '
+                'and from the claims.', '')
             # Process verbs in lithography, not references to drawing sheets.
             text = re.sub(r'(?i)\belectron beam for drawing without using a mask pattern\b'
                           r'|\bdrawing \(light exposure\) was carried out\b', '', text)
@@ -50,9 +74,15 @@ def claim_count(source: bytes, edition: str) -> int | None:
     if not numbers or len(counts) != 1 or counts[0].text_content().strip() != str(len(numbers)):
         return None
     expected = 1
-    for block, n in zip(blocks, numbers):
+    for i, (block, n) in enumerate(zip(blocks, numbers)):
         if n in (str(expected), f'{expected:05d}'):
             expected += 1
+            continue
+        # A duplicate printed claim carries a disambiguating suffix in HTML.
+        # Leave the text processor's independent claim conflict intact.
+        if (edition.endswith('A1') and i and numbers[i-1] == f'{expected-1:05d}'
+                and n == f'{expected-1:05d}-1'
+                and re.match(rf'^{expected-1}\.\s', block.text_content().strip())):
             continue
         # Some applications group consecutive cancelled claims into one block.
         group = re.fullmatch(r'(\d{1,5})-(\d{1,5})', n)
@@ -209,7 +239,14 @@ def printed_page(page: Image.Image) -> int | None:
     return value
 
 
-def application_pages(scans: list[Path], edition: str) -> bool:
+def counter_matches(page: Image.Image, number: int) -> bool:
+    counter = page.crop((1170, 282, 1355, 348))
+    return all(read_band(counter, mode).strip() == str(number).encode() for mode in ('7', '6'))
+
+
+def application_pages(scans: list[Path], edition: str, gaps: list[dict] | None = None) -> bool:
+    """Accept one corroborated skip only if the caller can preserve the warning."""
+    gap = None
     reference = None
     for position, path in enumerate(scans, 1):
         with Image.open(path) as page:
@@ -217,14 +254,22 @@ def application_pages(scans: list[Path], edition: str) -> bool:
                 return False
             number = printed_page(page)
             band = page.crop((200, 120, 2300, 282))
-            if number != position:
+            expected = position + int(gap is not None)
+            if (gaps is not None and gap is None and number == position + 1
+                    and 1 < position < len(scans) and band.tobytes() == reference):
+                with Image.open(scans[position-2]) as previous:
+                    if not (counter_matches(previous, position-1) and counter_matches(page, number)):
+                        return False
+                gap = dict(beforePage=position, afterPage=position+1,
+                           beforePrinted=position-1, afterPrinted=number)
+                continue
+            if number != expected:
                 # A different scan template may occur mid-document. Never
                 # replace a legible conflicting number or infer a missing one.
                 if (number is not None or reference is None or page.size != (2550, 3300)
                         or band.getextrema()[0] != 0):
                     return False
-                counter = page.crop((1170, 282, 1355, 348))
-                if any(read_band(counter, mode).strip() != str(position).encode() for mode in ('7', '6')):
+                if not counter_matches(page, expected):
                     return False
                 if read_band(band, '6').decode('ascii', 'replace') != header:
                     return False
@@ -240,11 +285,13 @@ def application_pages(scans: list[Path], edition: str) -> bool:
                 reference = band.tobytes()
             elif band.tobytes() != reference:
                 return False
+    if gap and gaps is not None:
+        gaps.append(gap)
     return reference is not None
 
 
 def verify(scans: list[Path], *, edition: str, source: bytes, pdf: Path | None = None,
-           published: str | None = None) -> bool:
+           published: str | None = None, gaps: list[dict] | None = None) -> bool:
     """Only called on an identified cover without any printed sheet labels."""
     if len(scans) < 2 or not re.fullmatch(r'US(?:[1-9][0-9]*B[12]|[12]\d{10}A1)', edition):
         return False
@@ -271,14 +318,14 @@ def verify(scans: list[Path], *, edition: str, source: bytes, pdf: Path | None =
         if matched != edition:
             return False
         if edition.endswith('A1'):
-            return application_pages(scans[1:], edition)
+            return application_pages(scans[1:], edition, gaps)
         return grant_pages(scans[1:], edition, count, declaration(cover, count), pdf)
 
 
 def verified_layout(scans: list[Path], pdf: Path, *, edition: str, source: bytes,
-                    published: str | None) -> list[int] | None:
+                    published: str | None, gaps: list[dict] | None = None) -> list[int] | None:
     """Return verified drawing positions, an empty list for proven absence, or None."""
-    if verify(scans, edition=edition, source=source, pdf=pdf, published=published):
+    if verify(scans, edition=edition, source=source, pdf=pdf, published=published, gaps=gaps):
         return []
     if not published or not re.fullmatch(r'US[1-9][0-9]*B[12]', edition) or len(scans) < 3:
         return None

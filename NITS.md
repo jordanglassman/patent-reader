@@ -183,3 +183,7 @@ Check each page link with the PDF pane hidden. Keep the PDF page number distinct
 ### Sparse pages mistaken for drawings
 
 US12364702B2 has two graphs on PDF page 3. Pages 2 and 4 are front matter and specification. The gallery should show only page 3. Check that unnumbered single-sheet applications still open page 2, verified absence displays the no-sheets explanation, and unresolved page sequences keep the warning.
+
+### Application pagination warnings
+
+US20110178063A1 and US20240208972A1 jump from printed page 103 to 105. The links should open physical PDF pages 104 and 105 even with the PDF hidden. US20200192223A1 must retain both printed claims numbered 8 and the claim warning without a drawing warning.

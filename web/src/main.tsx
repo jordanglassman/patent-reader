@@ -8,6 +8,7 @@ import { privateMode, beginPrivate, endPrivate } from './private'
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { ColumnProvider } from './folio/ColumnLink'
 import { ChemistryProvider } from './Chemistry'
+import { PaginationNotice } from './PaginationNotice'
 import { GrantNotices } from './folio/GrantNotices'
 import { Citations } from './folio/CitationBar'
 import type { Index, Mark } from './folio/reader'
@@ -148,6 +149,7 @@ function Workspace({ doc, tree, early }: { doc?: Manifest; tree?: DocumentTree; 
         </div>
       </div>
       {noSheets && <div className="noDrawingSheets" role="status">{noDrawingSheets}</div>}
+      {doc?.pdf?.pageGap && <PaginationNotice gap={doc.pdf.pageGap} open={openPage} />}
       <GrantNotices notices={index?.map.notices} open={openPage} />
       {link?.invalidCitation && <span className="previewLabel" role="alert">Invalid citation link. Check the column and line range.</span>}
       {link?.requested && !supportsCitations && <span className="previewLabel" role="alert">Printed citations are unavailable for this edition.</span>}

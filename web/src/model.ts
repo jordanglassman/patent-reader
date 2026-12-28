@@ -19,6 +19,12 @@ export interface Sheet {
   printed: [number, number] | null
   href: string
 }
+export interface PageGap {
+  beforePage: number
+  afterPage: number
+  beforePrinted: number
+  afterPrinted: number
+}
 export interface Manifest {
   edition: string
   revision: string
@@ -43,7 +49,7 @@ export interface Manifest {
     grant_date?: string | null
   }
   html?: { url: string }
-  pdf?: { sha256: string; href: string; url: string }
+  pdf?: { sha256: string; href: string; url: string; pageGap?: PageGap }
   preview?: { sha256: string; href: string; url: string }
   text?: { sha256: string; version: string; href: string; warnings: string[] }
   drawings?: { sheets: Sheet[]; warning: string }

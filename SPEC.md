@@ -189,3 +189,7 @@ Link every verified physical page of a Certificate of Correction and both verifi
 ### US drawing evidence
 
 When sheet labels are absent, show only the verified drawing sheet if the cover, page identity and specification boundary establish a single sheet. An application can also use matching figure descriptions and an independently corroborated image inventory. Exclude proven front matter, specification pages and corrections from the gallery. Confirm absence only after accounting for the entire document. Preserve uncertainty when printed numbers skip or source evidence conflicts.
+
+### Application page numbering
+
+Distinguish missing drawing evidence from a printed page jump. When every physical page is accounted for and a single skipped number is independently confirmed, report the jump alongside links to both physical PDF pages. Show the printed number on each link. Keep completeness unverified. Preserve all original claim numbers and independent text warnings, including duplicate claims. Never infer missing wording or renumber pages.
