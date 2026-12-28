@@ -386,7 +386,7 @@ class Reader:
             absence_version += ':' + digit_version(no_drawings.FONT)
 
         def sheet_version(sheets: list[dict], warning: str) -> str:
-            if check_absence and (not sheets or warning):
+            if check_absence and (not sheets or warning or any(s['printed'] is None for s in sheets)):
                 return absence_version
             if warning or (corroborate and any(s['printed'] is None for s in sheets)):
                 return candidate_version
@@ -404,12 +404,12 @@ class Reader:
             if corroborate:
                 verify_single = partial(unnumbered.verify, edition=edition, published=published,
                                         source=self.cache.read(source) or b'')
-            verify_absent = None
+            verify_layout = None
             if check_absence:
-                verify_absent = partial(no_drawings.verify, edition=edition,
+                verify_layout = partial(no_drawings.verified_layout, edition=edition, published=published,
                                         source=self.cache.read(source) or b'')
             images, warning, absent = sources.sheets(
-                data, verify_single=verify_single, verify_absent=verify_absent, shared=shared)
+                data, verify_single=verify_single, verify_layout=verify_layout, shared=shared)
         except FAILURES as exc:
             errors['drawings'] = type(exc).__name__
             if not valid:

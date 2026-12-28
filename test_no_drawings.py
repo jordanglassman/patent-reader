@@ -239,3 +239,101 @@ def test_saved_application_page_digits(tmp_path):
     assert no_drawings.verify(scans, edition=edition, source=source)
     for invalid in (scans[:1]+scans[2:], scans[:2]+scans[1:], scans[:1]+[scans[2], scans[1]]+scans[3:]):
         assert not no_drawings.verify(invalid, edition=edition, source=source)
+
+
+def test_compact_cancelled_claims_require_complete_sequence():
+    edition = 'US20240000001A1'
+    source = HTML.replace(EDITION.encode(), edition.encode()).replace(
+        b'"00001">A', b'"1-3">1-3. (canceled)').replace(b'"00002"', b'"4"')
+    assert no_drawings.claim_count(source, edition) == 2
+    for bad in (source.replace(b'1-3.', b'1-2.'), source.replace(b'"4"', b'"5"'),
+                source.replace(b'Example', b'Significant figures and Fig. 2')):
+        assert no_drawings.claim_count(bad, edition) is None
+
+
+def test_corrections_must_account_for_entire_suffix(tmp_path, monkeypatch):
+    path = tmp_path/'scan.pbm'
+    Image.new('1', (2560, 3300), 1).save(path)
+    detect = Mock()
+    monkeypatch.setattr(no_drawings.grant_notices, 'detect', detect)
+    for notices, ok in [
+        ([], False), ([dict(kind='correction', page=3)], False),
+        ([dict(kind='disclaimer', page=3, endPage=4)], False),
+        ([dict(kind='correction', page=3, endPage=4)], True),
+    ]:
+        detect.return_value = notices
+        monkeypatch.setattr(no_drawings.folio_headers, 'header', Mock(side_effect=[1, None]))
+        assert no_drawings.grant_pages([path]*3, EDITION, 2, True, path) is ok
+
+
+def test_single_grant_requires_sheet_and_following_columns(tmp_path, monkeypatch):
+    path = tmp_path/'scan.pbm'
+    page = Image.new('1', (2560, 3300), 1)
+    ImageDraw.Draw(page).rectangle((900, 900, 1200, 1200), fill=0)
+    page.save(path)
+    source = HTML.replace(b'Example', b'<figref>FIG. 1</figref>')
+    monkeypatch.setattr(no_drawings, 'declaration', lambda image, count, single: single and count == 2)
+    for columns, result in [([None, 1, 1, 3], [2]), ([None, 3], None), ([None, 1, 1, 5], None)]:
+        monkeypatch.setattr(no_drawings.folio_headers, 'header', Mock(side_effect=columns))
+        monkeypatch.setattr(no_drawings, 'read_band', Mock(side_effect=[
+            b'US 1,234,567 B2', b'U.S. Patent Jan. 2, 2024 US 1,234,567 B2']))
+        assert no_drawings.verified_layout([path]*4, path, edition=EDITION, source=source,
+                                           published='2024-01-02') == result
+
+
+def test_mixed_scan_sizes_do_not_override_conflicting_digits(tmp_path, monkeypatch):
+    pages = []
+    for width in (2560, 2550):
+        path = tmp_path/f'{width}.pbm'
+        Image.new('1', (width, 3300), 0).save(path)
+        pages.append(path)
+    edition = 'US20240000001A1'
+    header = b'US 2024/0000001 A1 Jan. 2, 2024'
+    monkeypatch.setattr(no_drawings.paragraph_labels, 'page_labels', lambda image: ['[0001]', '[0002]'])
+    for second, read, accepted in [(None, [b'2', b'2', header], True), (3, [], False),
+                                   (None, [b'2', b'3'], False), (None, [b'2', b'2', b'other'], False)]:
+        monkeypatch.setattr(no_drawings, 'printed_page', Mock(side_effect=[1, second]))
+        monkeypatch.setattr(no_drawings, 'read_band', Mock(side_effect=[header, *read]))
+        assert no_drawings.application_pages(pages, edition) is accepted
+
+
+def test_ambiguous_suffix_cannot_hide_other_identifier(tmp_path, monkeypatch):
+    path = tmp_path/'cover.pbm'
+    Image.new('1', (2560, 3300), 1).save(path)
+    edition = 'US20240000001A1'
+    source = HTML.replace(EDITION.encode(), edition.encode())
+    monkeypatch.setattr(sources, 'verify_pdf', Mock(return_value=edition))
+    monkeypatch.setattr(no_drawings, 'read_band', Mock(return_value=b'US 2024/0000001 Al\nUS 1,234,567 B2'))
+    with pytest.raises(sources.ConflictingEdition):
+        no_drawings.verify([path, path], edition=edition, source=source, pdf=path, published='2024-01-02')
+
+
+@pytest.mark.skipif(not os.getenv('DRAWING_PANEL'), reason='Requires offline drawing replay manifests')
+def test_expanded_drawing_replay():
+    """Check the reader manifests against the independently reviewed PDF positions."""
+    root = Path(os.environ['DRAWING_PANEL'])
+    expected = {
+        'US12364702B2': [3], 'US20260360142A1': [2], 'US20260362844A1': [2],
+        'US20260383169A1': [2], 'US20260384550A1': [2],
+    }
+    unresolved = {
+        'US20090005365A1', 'US20110059951A1', 'US20110178063A1',
+        'US20200192223A1', 'US20240208972A1',
+    }
+    documents = {}
+    for batch, size in [('affected', 34), ('unchanged', 131)]:
+        queue = json.loads((root/batch/'queue.json').read_bytes())
+        assert len(queue) == size and not documents.keys() & queue.keys()
+        for edition, revision in queue.items():
+            doc = json.loads((root/batch/'render'/edition/'document.json').read_bytes())
+            assert doc['revision'] == revision
+            documents[edition] = doc
+            state = doc['status']['drawings']
+            if batch == 'affected':
+                target = 'ready' if edition in expected else 'confirmed_absent'
+                assert state == ('review' if edition in unresolved else target), edition
+                assert [s['page'] for s in doc['drawings']['sheets']] == expected.get(edition, [])
+            else:
+                assert state in ('ready', 'confirmed_absent')
+            assert bool(doc['drawings']['warning']) == (state == 'review')
+    assert expected.keys() | unresolved <= documents.keys()

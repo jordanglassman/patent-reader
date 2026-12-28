@@ -185,3 +185,7 @@ Separate stacked chemical diagrams at repeated, isolated right-margin captions e
 ### Multi-page grant notices
 
 Link every verified physical page of a Certificate of Correction and both verified pages of a Post-Grant Review Certificate. Label each link with its position and PDF page. Keep unresolved pages flagged, and never edit the issued claims based on a notice.
+
+### US drawing evidence
+
+When sheet labels are absent, show only the verified drawing sheet if the cover, page identity and specification boundary establish a single sheet. An application can also use matching figure descriptions and an independently corroborated image inventory. Exclude proven front matter, specification pages and corrections from the gallery. Confirm absence only after accounting for the entire document. Preserve uncertainty when printed numbers skip or source evidence conflicts.

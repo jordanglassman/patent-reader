@@ -100,6 +100,18 @@ def test_us20250213434a1_offline_upgrade(tmp_path):
     reader.fetch.assert_not_called()
 
 
+def assert_text_preserved(cache, old, current):
+    """The saved reports predate printed-labels-4. Compare all content across versions."""
+    import json
+
+    before = json.loads(cache.read(old['text']['sha256']))
+    after = json.loads(cache.read(current['text']['sha256']))
+    assert before.pop('revision') == old['text']['version']
+    assert after.pop('revision') == current['text']['version']
+    assert before == after
+    assert current['text']['warnings'] == old['text']['warnings']
+
+
 # Second, independent capture of the same publication from the stale local worker.
 REPORTED = 'bcb43d2ed4a6e1053ffe1fc169202d4e5d6b9ded3821219b79fc8869847e35d5'
 SNAPSHOT = ROOT / REPORTED
@@ -129,8 +141,9 @@ def test_reported_revision_upgrades_without_refresh(tmp_path: Path) -> None:
     sheet, = current['drawings']['sheets']
     assert sheet['page'] == 2 and sheet['printed'] is None
     assert [hit['label'] for hit in unnumbered.figures.detect(cache.read(sheet['sha256']))] == ['1', '2']
-    for kind in ('html', 'pdf', 'metadata', 'text'):
+    for kind in ('html', 'pdf', 'metadata'):
         assert current[kind] == old[kind]
+    assert_text_preserved(cache, old, current)
     assert cache.find(EDITION, REPORTED)['drawings'] == old['drawings']
     assert reprocess.rebuild(reader, EDITION) == 'unchanged'
     reader.fetch.assert_not_called()
@@ -173,8 +186,31 @@ def test_us20260363976a1_saved_revision(tmp_path):
     assert new['drawings']['sheets'] == [sheet]
     assert sheet['page'] == 2 and sheet['printed'] is None
     assert not new['drawings']['warning']
-    for kind in ('html', 'pdf', 'metadata', 'text'):
+    for kind in ('html', 'pdf', 'metadata'):
         assert new[kind] == old[kind]
+    assert_text_preserved(cache, old, new)
     assert cache.find(edition, revision)['drawings'] == old['drawings']
     assert reprocess.rebuild(reader, edition) == 'unchanged'
     reader.fetch.assert_not_called()
+
+
+def test_unlabelled_diagram_requires_matching_source_inventory(tmp_path, monkeypatch):
+    from PIL import ImageDraw
+    page = tmp_path/'synthetic.pbm'
+    scan = Image.new('1', (2560, 3300), 1)
+    ImageDraw.Draw(scan).rectangle((700, 800, 1600, 2200), fill=0)
+    scan.save(page)
+    monkeypatch.setattr(unnumbered.paragraph_labels, 'HEADER_FONT', page)
+    monkeypatch.setattr(unnumbered.paragraph_labels, 'page_labels', lambda _: ['[0001]', '[0002]'])
+    monkeypatch.setattr(unnumbered, 'read_band', lambda *_: HEADER)
+    monkeypatch.setattr(unnumbered.figures, 'detect', lambda _: [])
+    source = b'''<dd itemprop="publicationNumber">US20250213434A1</dd>
+    <div itemprop="images"><img src="US20250213434A1-20250703-D00000.png">
+    <img src="US20250213434A1-20250703-D00001.png"></div>
+    <description-of-drawings><li>The accompanying drawings constituting a part of this example</li>
+    <li><div><figref>FIG. 1</figref> shows a diagram</div></li></description-of-drawings>
+    <figref>FIG. 1</figref>'''
+    assert unnumbered.verify(page, page, EDITION, '2025-07-03', source)
+    for old, new in [(b'D00001', b'D00002'), (b' shows', b' and 2 show'),
+                     (b'a part', b'2 sheets'), (b'FIG. 1</figref> shows', b'FIG. 3</figref> shows')]:
+        assert not unnumbered.verify(page, page, EDITION, '2025-07-03', source.replace(old, new))

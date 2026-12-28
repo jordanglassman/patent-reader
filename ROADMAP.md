@@ -263,3 +263,10 @@ The current fallback uses evidence about the file, with no publication date cuto
 ### Grant notice acceptance
 
 - [x] Replay the expanded 165-document sample, preserve printed coordinates, and open all 20 identified notice pages across 13 grants by keyboard. Reject incomplete pairs and conflicting page counts.
+
+### US drawing acceptance
+
+- [x] Replay the 34 drawing warnings offline. Keep the five actual sheets at their reviewed PDF positions, exclude all 12 unrelated pages, and retain review for the five unresolved applications.
+- [ ] Investigate the two printed page jumps from 103 to 105 separately before deciding document completeness.
+
+- [x] Verify all 165 saved documents in an offline browser, including the 131 unaffected drawing results and retained historical revisions.

@@ -1,4 +1,5 @@
 """Require evidence for every page before clearing a US drawing warning."""
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 import re
@@ -8,10 +9,10 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from detect import read_band
-from . import folio_headers, paragraph_labels, sources
+from . import grant_notices, folio_headers, paragraph_labels, sources
 from .folio_fonts import FONT
 
-VERSION = 'no-drawings-3'
+VERSION = 'no-drawings-4'
 
 
 def claim_count(source: bytes, edition: str) -> int | None:
@@ -30,6 +31,11 @@ def claim_count(source: bytes, edition: str) -> int | None:
         return None
     for section in (description[0], claims[0]):
         text = ' '.join(section.text_content().split())
+        # Reject real figure references even when process terminology also occurs.
+        text = re.sub(r'(?i)\b(?:drawing with an electron beam|'
+                      r'drawing or the like with an electron beam|significant figures|'
+                      r'drawing of a molecule|drawings of the structures)\b', '', text)
+        text = re.sub(r'(?i)\bdrawing \(exposure\)(?=\s)', '', text)
         if edition.endswith('A1'):
             # Process verbs in lithography, not references to drawing sheets.
             text = re.sub(r'(?i)\belectron beam for drawing without using a mask pattern\b'
@@ -45,7 +51,7 @@ def claim_count(source: bytes, edition: str) -> int | None:
         return None
     expected = 1
     for block, n in zip(blocks, numbers):
-        if n == f'{expected:05d}':
+        if n in (str(expected), f'{expected:05d}'):
             expected += 1
             continue
         # Some applications group consecutive cancelled claims into one block.
@@ -53,13 +59,14 @@ def claim_count(source: bytes, edition: str) -> int | None:
         if not edition.endswith('A1') or not group or int(group[1]) != expected or int(group[2]) <= expected:
             return None
         label = rf'{group[1]}\.-{group[2]}\.\s*\(cancell?ed\)'
-        if not re.fullmatch(label, block.text_content().strip(), re.I):
+        compact = rf'{int(group[1])}-{int(group[2])}\.\s*\(cancell?ed\)'
+        if not re.fullmatch(f'(?:{label}|{compact})', block.text_content().strip(), re.I):
             return None
         expected = int(group[2]) + 1
     return len(numbers)
 
 
-def declaration(cover: Image.Image, count: int) -> bool:
+def declaration(cover: Image.Image, count: int, *, single: bool = False) -> bool:
     """Read only the isolated final line in the cover's right column."""
     w, h = cover.size
     column = cover.crop((w // 2, h // 3, w * 9 // 10, h))
@@ -70,14 +77,15 @@ def declaration(cover: Image.Image, count: int) -> bool:
         return False
     last = breaks[-1]
     top, bottom = int(rows[last + 1]), int(rows[-1]) + 1
-    if top - rows[last] < h * .012 or not h * .007 <= bottom - top <= h * .014:
+    if top - rows[last] < h * .008 or not h * .007 <= bottom - top <= h * .014:
         return False
     xs = np.flatnonzero(ink[top:bottom].any(axis=0))
     center = (xs[0] + xs[-1]) / 2 + w / 2
     if not (.65 * w < center < .72 * w and .12 * w < xs[-1] - xs[0] < .22 * w):
         return False
-    band = column.crop((0, top - 16, column.width, bottom + 16))
-    expected = f"{count} Claim{'s' if count != 1 else ''}, No Drawings".encode()
+    band = column.crop((0, top - 12, column.width, bottom + 12))
+    label = '1 Drawing Sheet' if single else 'No Drawings'
+    expected = f"{count} Claim{'s' if count != 1 else ''}, {label}".encode()
     return all(b' '.join(read_band(band, mode).split()) == expected for mode in ('7', '6'))
 
 
@@ -98,14 +106,17 @@ def continued_declaration(page: Image.Image, count: int) -> bool:
     return False
 
 
-def grant_pages(scans: list[Path], edition: str, count: int, declared: bool) -> bool:
+def grant_pages(scans: list[Path], edition: str, count: int, declared: bool,
+                pdf: Path | None = None) -> bool:
     number = f'US {int(edition[2:-2]):,} {edition[-2:]}'
     expected = 1
     for position, path in enumerate(scans, 2):
         with Image.open(path) as page:
-            if page.mode != '1' or page.size != folio_headers.SIZE:
+            if page.mode != '1':
                 return False
             left = folio_headers.header(page)
+            if page.size not in folio_headers.COLUMN_SHIFT and expected == 1:
+                return False
             if left is None and expected == 1:
                 # A sparse references page may be a drawing candidate. Require
                 # the full publication identifier AND its printed page number.
@@ -116,6 +127,14 @@ def grant_pages(scans: list[Path], edition: str, count: int, declared: bool) -> 
                     declared = continued_declaration(page, count)
                 if not declared:
                     return False
+            elif left is None and expected > 1 and pdf is not None:
+                # Only a fully verified suffix can follow the last column pair.
+                trailing = list(range(position, len(scans) + 2))
+                if len(trailing) > grant_notices.MAX_CERTIFICATE_PAGES:
+                    return False
+                notices = grant_notices.detect(pdf, edition, '', position-1, trailing)
+                return trailing == [n for notice in notices if notice['kind'] == 'correction'
+                                    for n in range(notice['page'], notice.get('endPage', notice['page'])+1)]
             elif left == expected and declared:
                 expected += 2
             else:
@@ -169,10 +188,21 @@ def printed_page(page: Image.Image) -> int | None:
     for i, (start, end) in enumerate(runs):
         glyph = ink[:, start:end]
         ys = np.flatnonzero(glyph.any(axis=1))
-        if not (13 <= end-start <= 23 and 13 <= ys[0] <= 16 and 46 <= ys[-1] <= 49):
+        normal = 13 <= ys[0] <= 16 and 46 <= ys[-1] <= 49
+        raised = 10 <= ys[0] <= 12 and 43 <= ys[-1] <= 46
+        if not (13 <= end-start <= 23 and (normal or raised)):
             return None
         mask = folio_headers._mask(Image.fromarray(glyph))
         digit = page_digit(mask)
+        if digit is None and raised:
+            # The older serif 1 has a flag at upper left, unlike capital I.
+            errors = np.abs(page_templates()-mask).mean(axis=(1, 2))
+            best, second = errors.argsort()[:2]
+            if (best == 1 and errors[1] < .11 and errors[second]-errors[1] > .03
+                    and mask[:5, :7].max() > .5 and mask[:5, -5:].max() < .25):
+                digit = 1
+            elif best == 8 and errors[8] < .15 and errors[second]-errors[8] > .12:
+                digit = 8
         if digit is None or (not i and digit == 0):
             return None
         value = 10*value + digit
@@ -183,9 +213,22 @@ def application_pages(scans: list[Path], edition: str) -> bool:
     reference = None
     for position, path in enumerate(scans, 1):
         with Image.open(path) as page:
-            if page.mode != '1' or page.size != folio_headers.SIZE or printed_page(page) != position:
+            if page.mode != '1' or page.size not in (folio_headers.SIZE, (2550, 3300)):
                 return False
+            number = printed_page(page)
             band = page.crop((200, 120, 2300, 282))
+            if number != position:
+                # A different scan template may occur mid-document. Never
+                # replace a legible conflicting number or infer a missing one.
+                if (number is not None or reference is None or page.size != (2550, 3300)
+                        or band.getextrema()[0] != 0):
+                    return False
+                counter = page.crop((1170, 282, 1355, 348))
+                if any(read_band(counter, mode).strip() != str(position).encode() for mode in ('7', '6')):
+                    return False
+                if read_band(band, '6').decode('ascii', 'replace') != header:
+                    return False
+                continue
             if position == 1:
                 if paragraph_labels.page_labels(page)[:2] != ['[0001]', '[0002]']:
                     return False
@@ -200,7 +243,8 @@ def application_pages(scans: list[Path], edition: str) -> bool:
     return reference is not None
 
 
-def verify(scans: list[Path], *, edition: str, source: bytes) -> bool:
+def verify(scans: list[Path], *, edition: str, source: bytes, pdf: Path | None = None,
+           published: str | None = None) -> bool:
     """Only called on an identified cover without any printed sheet labels."""
     if len(scans) < 2 or not re.fullmatch(r'US(?:[1-9][0-9]*B[12]|[12]\d{10}A1)', edition):
         return False
@@ -208,11 +252,69 @@ def verify(scans: list[Path], *, edition: str, source: bytes) -> bool:
     if not count:
         return False
     with Image.open(scans[0]) as cover:
-        if cover.mode != '1' or cover.size != folio_headers.SIZE:
+        if cover.mode != '1' or cover.size not in folio_headers.COLUMN_SHIFT:
             return False
         band = read_band(cover.crop((1200, 0, 2530, 460)), '6').decode('ascii', errors='replace')
-        if sources.cover_edition(band, edition) != edition:
+        try:
+            matched = sources.cover_edition(band, edition)
+        except sources.ConflictingEdition:
+            # Reuse the PDF verifier's independent literal suffix check
+            # only when the cover has the correct number and ambiguous A1.
+            ids = re.findall(r'US([0-9]+A[1lI])\.?$', re.sub(r'[ ,/]', '', band), re.M)
+            if (not edition.endswith('A1') or not ids or not pdf or not published
+                    or any('US'+v[:-1]+'1' != edition for v in ids)
+                    or not all(v[-1] in 'lI' for v in ids)):
+                raise
+            literal = sources.verify_pdf(pdf.read_bytes(), edition, published)
+            # Keep every constraint from the original crop, including conflicts.
+            matched = sources.cover_edition(band + '\n' + literal, edition, published)
+        if matched != edition:
             return False
         if edition.endswith('A1'):
             return application_pages(scans[1:], edition)
-        return grant_pages(scans[1:], edition, count, declaration(cover, count))
+        return grant_pages(scans[1:], edition, count, declaration(cover, count), pdf)
+
+
+def verified_layout(scans: list[Path], pdf: Path, *, edition: str, source: bytes,
+                    published: str | None) -> list[int] | None:
+    """Return verified drawing positions, an empty list for proven absence, or None."""
+    if verify(scans, edition=edition, source=source, pdf=pdf, published=published):
+        return []
+    if not published or not re.fullmatch(r'US[1-9][0-9]*B[12]', edition) or len(scans) < 3:
+        return None
+    try:
+        root = html.fromstring(source, parser=html.HTMLParser(encoding='utf-8', no_network=True))
+    except etree.LxmlError:
+        return None
+    ids = root.xpath('//dd[@itemprop="publicationNumber"]')
+    claims = root.xpath('//section[@itemprop="claims"]//*[@class="claim" and @num]')
+    counts = root.xpath('//section[@itemprop="claims"]//*[@itemprop="count"]')
+    if (len(ids) != 1 or ids[0].text_content().strip() != edition or not claims
+            or len(counts) != 1 or counts[0].text_content().strip() != str(len(claims))
+            or not root.xpath('//figref')):
+        return None
+    with Image.open(scans[0]) as cover:
+        if (cover.mode != '1' or cover.size != folio_headers.SIZE or
+                not declaration(cover, len(claims), single=True)):
+            return None
+        band = read_band(cover.crop((1200, 0, 2530, 460)), '6').decode('ascii', 'replace')
+        if sources.cover_edition(band, edition) != edition:
+            return None
+    number = f'US {int(edition[2:-2]):,} {edition[-2:]}'
+    for position, path in enumerate(scans[1:-1], 2):
+        with Image.open(path) as page:
+            if page.mode != '1' or page.size != folio_headers.SIZE or folio_headers.header(page):
+                return None
+            header = ' '.join(read_band(page.crop((140, 130, 2420, 350)), '6').decode('ascii', 'replace').split())
+            if header == f'{number} Page {position}':
+                continue
+            issued = date.fromisoformat(published)
+            if (header != f'U.S. Patent {issued:%b}. {issued.day}, {issued.year} {number}'
+                    or page.crop((100, 350, 2460, 3200)).getextrema() != (0, 255)):
+                return None
+        # The sole sheet must immediately precede the first printed column pair.
+        with Image.open(scans[position]) as following:
+            if folio_headers.header(following) != 1:
+                return None
+        return [position] if grant_pages(scans[position:], edition, len(claims), True) else None
+    return None

@@ -458,3 +458,9 @@ The matching canvases request CPU readback before rendering. This keeps browser 
 ### Grant notice spans
 
 Folio stores an optional inclusive endPage for a single notice. Only consecutive unmapped pages after the last printed column qualify. A numbered correction requires agreement across all sheets. For omitted or fused patent rows, verify the identity at another resolution and independently check the counter. Older inset counters require a separate crop. Review certificates require adjacent headers with matching patent number, J code and issue date plus a PGR trial identifier. Only headers are examined. This supports the observed two-page format, without deciding legal status. Changes to grant_notices.py already invalidate the derived map.
+
+### Unnumbered US drawing pages
+
+Before accepting density candidates for an identified cover without sheet labels, the layout check can establish absence, identify a single grant sheet, or leave the original candidates under review. A grant requires a matching claim count and cover declaration, numbered front matter, and consecutive column pairs. For absence, a correction suffix must be verified in full by the grant notice detector. For applications, independently read both the running header and printed counter when the page width changes and template recognition fails. A legible conflicting counter always vetoes absence.
+
+A single application diagram with no detected caption requires corroboration from the dated publication header, following paragraph labels, repeated references to figure 1, visible ink and exactly the expected cover and sheet image names. Conflicting detected labels veto this fallback. Drawing versions include source identity for unnumbered sheets. Changes to these verification rules or their notice dependencies must invalidate those versions.

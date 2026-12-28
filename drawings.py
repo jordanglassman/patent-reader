@@ -30,7 +30,7 @@ class SharedScans:
     paths: tuple[Path, ...] = ()
 
 
-def extract(pdf, dest, *, verify_single=None, verify_absent=None, shared: SharedScans | None = None):
+def extract(pdf, dest, *, verify_single=None, verify_layout=None, shared: SharedScans | None = None):
     info = subprocess.check_output(['pdfinfo', str(pdf)], timeout=15).decode()
     fields = dict(line.split(':', 1) for line in info.splitlines() if ':' in line)
     count = int(fields['Pages'])
@@ -51,7 +51,7 @@ def extract(pdf, dest, *, verify_single=None, verify_absent=None, shared: Shared
         scans = sorted(Path(tmp).glob('scan-*.pbm'))
         if len(scans) != count:
             raise ValueError('Incomplete image extraction')
-        result = inspect_scans(scans, pdf, dest, verify_single=verify_single, verify_absent=verify_absent)
+        result = inspect_scans(scans, pdf, dest, verify_single=verify_single, verify_layout=verify_layout)
         if shared:
             shared.lifetime.enter_context(local.pop_all())
             shared.sha256 = result['pdf_sha256']
@@ -113,7 +113,7 @@ class PageDensities:
         return self.values[index]
 
 
-def inspect_scans(scans, pdf, dest, *, verify_single=None, verify_absent=None):
+def inspect_scans(scans, pdf, dest, *, verify_single=None, verify_absent=None, verify_layout=None):
     with Image.open(scans[0]) as image:
         cover = barcode(image)
     labels = sheet_labels(scans)
@@ -132,9 +132,15 @@ def inspect_scans(scans, pdf, dest, *, verify_single=None, verify_absent=None):
     confirmed_absent = False
     # Density alone can misclassify sparse front matter and chemical
     # formulas. Only a verified full page sequence may override candidates.
-    if verify_absent and warning and cover and not any(labels):
+    if (verify_layout or verify_absent) and warning and cover and not any(labels):
         try:
-            confirmed_absent = verify_absent(scans)
+            if verify_layout:
+                layout = verify_layout(scans, pdf)
+                if layout is not None:
+                    pages, warning = layout, ''
+                    confirmed_absent = not layout
+            else:
+                confirmed_absent = verify_absent(scans)
             if confirmed_absent:
                 pages = []
         except (ValueError, OSError, subprocess.SubprocessError):

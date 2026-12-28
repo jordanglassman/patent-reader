@@ -10,7 +10,7 @@ from PIL import Image
 from detect import read_band
 from . import figures, paragraph_labels
 
-VERSION = 'single-drawing-2'
+VERSION = 'single-drawing-3'
 
 
 def singular_intro(section, lines: list) -> bool:
@@ -44,6 +44,11 @@ def described_figures(source: bytes) -> list[str]:
     if len(sections) != 1:
         return []
     lines = sections[0].xpath('./li')
+    if len(lines) == 2 and not lines[0].xpath('.//figref') and len(lines[1].xpath('.//figref')) == 1:
+        intro = ' '.join(lines[0].text_content().split())
+        if (intro.startswith(('The accompanying drawings constituting ', 'To illustrate the technical solutions '))
+                and not re.search(r'\d|\b(?:figs?|figures?|sheets?)\b', intro, re.I)):
+            lines = lines[1:]
     if singular_intro(sections[0], lines):
         lines = lines[1:]
     if len(lines) != len(sections[0].xpath('.//figref')):
@@ -55,6 +60,8 @@ def described_figures(source: bytes) -> list[str]:
             return []
         match = re.fullmatch(r'FIG\.?\s*(\d+)', refs[0].text_content().strip(), re.I)
         if not match or match[1] != str(len(labels) + 1):
+            return []
+        if re.match(r'\s*(?:(?:and|to|through|or)\s+|[-–,/]\s*)(?:fig\.?\s*)?\d', refs[0].tail or '', re.I):
             return []
         labels.append(match[1])
     return labels
@@ -81,6 +88,24 @@ def verify(sheet: Path, following: Path, edition: str, published: str, source: b
             return False
         if datetime.strptime(f'{match[1]} {match[2]}', '%b %d, %Y').date().isoformat() != published:
             return False
+        ink = page.crop((100, 350, w-100, h-100)).getextrema() if (w, h) == (2560, 3300) else None
         png = BytesIO()
         page.save(png, format='PNG')
-    return [hit['label'] for hit in figures.detect(png.getvalue())] == expected
+    labels = [hit['label'] for hit in figures.detect(png.getvalue())]
+    if labels or expected != ['1']:
+        return labels == expected
+    # A single uncaptioned or rotated diagram can be verified independently
+    # by the exact cover and sheet filenames, plus the structured references.
+    if ink != (0, 255):
+        return False
+    root = html.fromstring(source, parser=html.HTMLParser(encoding='utf-8', no_network=True))
+    prefix = edition + '-' + published.replace('-', '') + '-D'
+    images = root.xpath('//*[@itemprop="images"]//img/@src')
+    refs = root.xpath('//figref')
+    ids = root.xpath('//dd[@itemprop="publicationNumber"]')
+    if len(ids) != 1 or ids[0].text_content().strip() != edition:
+        return False
+    return (len(refs) >= 2 and all(re.fullmatch(r'FIG\.?\s*1', ref.text_content().strip(), re.I)
+                                   for ref in refs)
+            and [url.rsplit('/', 1)[-1] for url in images] ==
+            [prefix+'00000.png', prefix+'00001.png'])

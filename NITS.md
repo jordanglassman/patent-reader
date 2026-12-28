@@ -179,3 +179,7 @@ Use adjacent printed diagrams and caption shapes to distinguish near-identical i
 ### Appended notices
 
 Check each page link with the PDF pane hidden. Keep the PDF page number distinct from the sheet position. Additional post-grant layouts and review proceedings need independent verification.
+
+### Sparse pages mistaken for drawings
+
+US12364702B2 has two graphs on PDF page 3. Pages 2 and 4 are front matter and specification. The gallery should show only page 3. Check that unnumbered single-sheet applications still open page 2, verified absence displays the no-sheets explanation, and unresolved page sequences keep the warning.
