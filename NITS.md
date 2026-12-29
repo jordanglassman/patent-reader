@@ -211,3 +211,7 @@ Keep button padding independent of hover. The toolbar regression checks every se
 ### Malformed citations and numeric distractions
 
 Cases 6–8 now yield six unchecked OCR suggestions, six separator-only matches and no references from the administrative and measurement sample. On port 8000, approving only Seshan and Trang opened exactly those two cached documents.
+
+### Private batch exceeded the session limit
+
+Count confirmed handoffs instead of created windows. Keep excess selections and manual OCR approvals in the original reader for retry. The browser regression covers refusal, dismissal, resuming and retrying without resending the first reference.

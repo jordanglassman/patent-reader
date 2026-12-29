@@ -24,6 +24,13 @@ def snapshot(path):
     return {p.relative_to(path): p.read_bytes() for p in path.rglob('*') if p.is_file()}
 
 
+def test_local_session_limit(reader):
+    client = TestClient(api.create_app(reader), base_url='http://localhost')
+    for _ in range(4):
+        assert client.post(ROOT).json()['sessionLimit'] == 4
+    assert client.post(ROOT).status_code == 429
+
+
 def test_private_routes_do_not_touch_shared_storage(reader, tmp_path, monkeypatch):
     client = TestClient(api.create_app(reader), base_url='http://localhost')
     before = snapshot(tmp_path)
@@ -78,6 +85,11 @@ def test_private_admission_binding(reader, tmp_path):
         assert client.post(ROOT).status_code == 401
         assert client.post('/access/redeem',content=access.issue().split('#')[1]).status_code == 204
     h = start(a)
+    second = a.post(ROOT)
+    assert second.json()['sessionLimit'] == 2
+    assert a.post(ROOT).status_code == 429
+    a.post(ROOT + '/end', headers={'X-Reader-Session': second.json()['token']})
+    start(a)
     assert b.post(OPEN, headers=h, json=BODY).status_code == 410
     doc = a.post(OPEN, headers=h, json=BODY).json()
     assert b.get(doc['text']['href'], headers=h).status_code == 410

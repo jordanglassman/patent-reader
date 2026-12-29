@@ -203,3 +203,5 @@ Keep Enter in the current reader. Shift + Enter and the arrow open a separate wi
 When Open multiple starts from a blank reader, use that reader for the first selected reference and launch only the remainder separately. Preserve readers already showing or loading a document.
 
 In Open multiple, distinguish formatting cleanup from suspected OCR substitutions. Display the source and proposed identifier together. Leave every proposed change unchecked, exclude it from bulk selection and reset approvals after edits. Exclude exhibit numbers and technical quantities from inferred US references.
+
+Private batches count the current reader against the session limit. Confirm each new session and identifier transfer before marking its row opened. Keep refused, blocked and excess selections in memory for retry. Allow resuming the list in the same reader until discarded or the private session ends.

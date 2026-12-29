@@ -336,7 +336,9 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
     @app.post('/v1/private')
     def start_private(request: Request) -> dict:
         try:
-            result = dict(token=sessions.start(owner(request)), offline=reader.offline)
+            visitor = owner(request)
+            result = dict(token=sessions.start(visitor), offline=reader.offline,
+                          sessionLimit=sessions.limit(visitor))
             if reader.ep_preview:
                 result['europeanPreview'] = True
             if getattr(reader, 'wo_enabled', False):

@@ -1,14 +1,26 @@
 import { useEffect, useRef, useState, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowUpRight, Layers, Plus, X } from 'lucide-react'
-import { privateMode } from './private'
+import { privateMode, privateSessionLimit, PrivateCapacity } from './private'
 import { references } from './references'
 import './openReferences.css'
 
 type Target = 'window' | 'tab'
 const blocked =
   'Your browser blocked a new window or tab. Allow pop-ups for this site or open one reference at a time.'
-function launch(target: Target, id = '') {
+type Result = 'accepted' | 'full' | 'failed' | 'blocked'
+function problem(result: Result) {
+  if (result === 'blocked') return blocked
+  if (result === 'full')
+    return (
+      'Up to ' +
+      privateSessionLimit +
+      ' private readers at once, including this one. Close another private reader or wait for space, then retry.'
+    )
+  return 'Private transfer unconfirmed. Check the new reader before retrying.'
+}
+
+function launch(target: Target, id = '', report?: (result: Result) => void) {
   const child = window.open(
     'about:blank',
     '_blank',
@@ -22,12 +34,21 @@ function launch(target: Target, id = '') {
     // Never put private identifiers in history or storage.
     const nonce = crypto.randomUUID()
     const channel = new BroadcastChannel('reader-' + nonce)
-    const timeout = setTimeout(() => channel.close(), 30000)
-    channel.onmessage = (e) => {
-      if (e.data === 'ready') {
+    let sent = false
+    const finish = (result: Result) => {
+      clearTimeout(timeout)
+      channel.close()
+      report?.(result)
+    }
+    const timeout = setTimeout(() => finish('failed'), 30000)
+    channel.onmessage = ({ data }) => {
+      if (data === 'ready' && !sent) {
+        sent = true
         channel.postMessage(id)
-        channel.close()
-        clearTimeout(timeout)
+      } else if (data === 'accepted' && sent) finish(data)
+      else if (data === 'full' || data === 'failed') {
+        if (!sent && report) child.close()
+        finish(data)
       }
     }
     url += '#receive-' + nonce
@@ -35,19 +56,36 @@ function launch(target: Target, id = '') {
   child.location.replace(url)
   return true
 }
-export function receivePrivate(open: (id: string) => void, fail: () => void) {
+function privateChannel() {
   if (!/^#receive-[a-f0-9-]{36}$/.test(location.hash)) return
   const channel = new BroadcastChannel('reader-' + location.hash.slice(9))
   history.replaceState(null, '', '/?private=1')
+  return channel
+}
+
+export function rejectPrivate(error: unknown) {
+  const channel = privateChannel()
+  channel?.postMessage(error instanceof PrivateCapacity ? 'full' : 'failed')
+  channel?.close()
+}
+
+export function receivePrivate(open: (id: string) => void, fail: () => void) {
+  const channel = privateChannel()
+  if (!channel) return
   const timeout = setTimeout(() => {
     channel.close()
     fail()
   }, 8000)
   channel.onmessage = (e) => {
-    channel.close()
     clearTimeout(timeout)
-    if (typeof e.data === 'string' && references(e.data)[0]?.id === e.data) open(e.data)
-    else fail()
+    if (typeof e.data === 'string' && references(e.data)[0]?.id === e.data) {
+      open(e.data)
+      channel.postMessage('accepted')
+    } else {
+      channel.postMessage('failed')
+      fail()
+    }
+    channel.close()
   }
   channel.postMessage('ready')
 }
@@ -63,13 +101,21 @@ export function OpenReferences({
   available: boolean
 }) {
   const [draft, setDraft] = useState<string>()
+  const [hidden, setHidden] = useState(false)
+  useEffect(() => {
+    if (!available) {
+      setDraft(undefined)
+      setHidden(false)
+    }
+  }, [available])
   const [message, setMessage] = useState('')
   const input = useRef<HTMLButtonElement>(null)
   const field = () => input.current?.form?.querySelector('input')
   function single(target: Target) {
     const refs = references(query)
     if (refs.length !== 1 || refs[0].missingKind || refs[0].review) {
-      setDraft(query)
+      if (!hidden) setDraft(query)
+      setHidden(false)
       return
     }
     if (launch(target, refs[0].id)) {
@@ -106,15 +152,20 @@ export function OpenReferences({
         type="button"
         className="refAction"
         aria-label="Open multiple references"
-        title="Paste a list or office action and choose references to open"
+        title={
+          hidden
+            ? 'Resume your remaining private references'
+            : 'Paste a list or office action and choose references to open'
+        }
         disabled={!available}
         onClick={() => {
           setMessage('')
-          setDraft(query)
+          if (!hidden) setDraft(query)
+          setHidden(false)
         }}
       >
         <Layers />
-        <span>Open multiple</span>
+        <span>{hidden ? 'Resume list' : 'Open multiple'}</span>
       </button>
       <button
         type="button"
@@ -142,6 +193,8 @@ export function OpenReferences({
         createPortal(
           <Multiple
             initial={draft}
+            hidden={hidden}
+            hide={() => setHidden(true)}
             openHere={openHere}
             close={(opened) => {
               setDraft(undefined)
@@ -159,10 +212,14 @@ export function OpenReferences({
 
 function Multiple({
   initial,
+  hidden,
+  hide,
   close,
   openHere,
 }: {
   initial: string
+  hidden: boolean
+  hide: () => void
   close: (opened: boolean) => void
   openHere?: (id: string) => void
 }) {
@@ -172,11 +229,13 @@ function Multiple({
   const [approved, setApproved] = useState<Record<string, boolean>>({})
   const [kinds, setKinds] = useState<Record<string, string>>({})
   const [opened, setOpened] = useState<string[]>([])
-  const [error, setError] = useState(false)
+  const [error, setError] = useState('')
+  const [waiting, setWaiting] = useState(false)
   useEffect(() => {
+    if (hidden) return dialog.current?.close()
     dialog.current?.showModal()
     dialog.current?.querySelector('textarea')?.focus()
-  }, [])
+  }, [hidden])
   const refs = useMemo(() => references(text), [text])
   const rows = refs.map((r) => {
     const id = r.id + (kinds[r.id] ?? '')
@@ -191,29 +250,61 @@ function Multiple({
   const allSelected = bulk.length > 0 && bulk.every((r) => r.checked)
   const clear = allSelected || (!bulk.length && chosen.length > 0)
   const reuse = openHere && !opened.length ? chosen[0] : undefined
-  function send(target: Target) {
+  async function send(target: Target) {
     const success = [...opened]
-    // Launch siblings within the click gesture before starting the current reader.
-    // Even if a popup is blocked, keep the first selection here and skip it on retry.
     if (reuse) success.push(reuse.id)
-    for (const r of chosen) {
-      if (r === reuse) continue
-      if (!launch(target, r.id)) break
-      success.push(r.id)
+    const siblings = chosen.filter((r) => r !== reuse)
+    // The current reader already holds one slot. The server decides actual availability.
+    const limit = privateMode ? privateSessionLimit - 1 : siblings.length
+    const pending: Promise<Result>[] = []
+    let failure: Result | undefined
+    // Create all popups inside the user gesture, before awaiting any handoff.
+    for (const r of siblings.slice(0, limit)) {
+      let started = false
+      const result = new Promise<Result>((resolve) => {
+        started = launch(target, r.id, resolve)
+        if (!started) resolve('blocked')
+        else if (!privateMode) resolve('accepted')
+      })
+      pending.push(result)
+      if (!started) break
     }
     if (reuse) openHere?.(reuse.id)
+    setWaiting(true)
+    const results = await Promise.all(pending)
+    results.forEach((result, i) => {
+      if (result === 'accepted') success.push(siblings[i].id)
+      else failure ??= result
+    })
+    setWaiting(false)
     if (success.length === opened.length + chosen.length) close(true)
     else {
       setOpened(success)
-      setError(true)
+      setError(problem(failure ?? 'full'))
     }
   }
   const cancel = () => close(!!opened.length)
   return (
-    <dialog ref={dialog} className="multipleRefs" aria-labelledby="multiTitle" onCancel={cancel}>
+    <dialog
+      ref={dialog}
+      className="multipleRefs"
+      aria-labelledby="multiTitle"
+      onCancel={(e) => {
+        e.preventDefault()
+        if (!waiting) {
+          if (privateMode && error) hide()
+          else cancel()
+        }
+      }}
+    >
       <div className="refLine">
         <h2 id="multiTitle">Open multiple references</h2>
-        <button title="Close and discard the pasted text" aria-label="Close" onClick={cancel}>
+        <button
+          disabled={waiting}
+          title="Close and discard the pasted text"
+          aria-label="Close"
+          onClick={cancel}
+        >
           <X />
         </button>
       </div>
@@ -222,6 +313,7 @@ function Multiple({
         requested. The pasted text stays in this window.
       </p>
       <textarea
+        disabled={waiting}
         aria-label="Reference list or office action"
         title="Paste text to find US, EP and WO references"
         spellCheck={false}
@@ -230,7 +322,7 @@ function Multiple({
         onChange={(e) => {
           setApproved({})
           setText(e.target.value)
-          setError(false)
+          setError('')
         }}
         placeholder="Claims 1–5 are rejected under 35 U.S.C. § 103 over Smith (US 9,542,677 B1) in view of Jones (US 2022/0123456 A1)…"
       />
@@ -244,6 +336,7 @@ function Multiple({
         </strong>
         {(bulk.length > 0 || clear) && (
           <button
+            disabled={waiting}
             title={
               clear
                 ? 'Deselect all references, including approved corrections'
@@ -282,7 +375,7 @@ function Multiple({
                           ? 'Approve this proposed OCR correction and include the reference'
                           : 'Include this reference'
                 }
-                disabled={!r.enabled}
+                disabled={waiting || !r.enabled}
                 checked={r.checked}
                 onChange={(e) =>
                   r.original
@@ -307,6 +400,7 @@ function Multiple({
               <small>Opened</small>
             ) : r.missingKind ? (
               <select
+                disabled={waiting}
                 title="Choose the published EP kind code"
                 aria-label={'Kind for ' + r.key}
                 value={kinds[r.key] ?? ''}
@@ -324,27 +418,43 @@ function Multiple({
         ))}
       </div>
       <p role="status">
-        {error
-          ? opened.length + ' opened. ' + blocked
-          : corrections
-            ? 'Unselected corrections stay closed.'
-            : 'Check the list before opening. Serial numbers and shortened citations may be skipped. Your browser may ask to allow pop-ups.'}
+        {waiting
+          ? 'Waiting for the new readers…'
+          : error
+            ? opened.length + ' opened. ' + error
+            : corrections
+              ? 'Unselected corrections stay closed.'
+              : 'Check the list before opening. Serial numbers and shortened citations may be skipped. Your browser may ask to allow pop-ups.'}
       </p>
       <div className="refActions">
+        {privateMode && error && (
+          <button
+            disabled={waiting}
+            title="Keep your selections in this private reader. Choose Open multiple to resume."
+            onClick={hide}
+          >
+            Keep for later
+          </button>
+        )}
         {(['tab', 'window'] as const).map((target) => (
           <button
             key={target}
-            disabled={!chosen.length}
+            disabled={waiting || !chosen.length}
             title={
-              reuse
-                ? chosen.length === 1
-                  ? 'Open the selected reference here'
-                  : 'Open the first reference here and each remaining reference in a new ' + target
-                : 'Open each selected reference in its own ' + target
+              waiting
+                ? 'Waiting for confirmation'
+                : privateMode && error
+                  ? 'Retry selected references in ' + target + 's'
+                  : reuse
+                    ? chosen.length === 1
+                      ? 'Open the selected reference here'
+                      : 'Open the first reference here and each remaining reference in a new ' +
+                        target
+                    : 'Open each selected reference in its own ' + target
             }
             onClick={() => send(target)}
           >
-            Open in {target}s
+            {privateMode && error ? 'Retry' : 'Open'} in {target}s
           </button>
         ))}
       </div>

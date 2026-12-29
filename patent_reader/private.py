@@ -103,6 +103,13 @@ class PrivateReader(Reader):
 
 
 class Sessions:
+    TOTAL = 4
+    PER_VISITOR = 2
+
+    @classmethod
+    def limit(cls, owner: str) -> int:
+        return cls.PER_VISITOR if owner else cls.TOTAL
+
     def __init__(self, regular: Reader):
         self.regular = regular
         self.lock = Lock()
@@ -117,7 +124,7 @@ class Sessions:
         self.expire()
         token = secrets.token_urlsafe(32)
         with self.lock:
-            if len(self.tabs) >= 4 or (owner and sum(key[0] == owner for key in self.tabs) >= 2):
+            if len(self.tabs) >= self.TOTAL or (owner and sum(key[0] == owner for key in self.tabs) >= self.limit(owner)):
                 raise Capacity
             self.tabs[owner, fingerprint(token)] = monotonic() + IDLE, PrivateReader(self.regular)
         return token

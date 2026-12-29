@@ -482,3 +482,7 @@ Parse pasted text entirely in the browser. Pass only selected publication identi
 ### Reviewing suspected OCR errors
 
 The browser recognizes bounded substitutions in explicitly identified US citations with a complete number and compatible kind. It records the matched source after typography and label normalization, associates it with the proposed spelling by position and gives independent clean citations precedence. Separate checkbox state prevents bulk selection or a previous paste from authorizing a correction. No source text is sent for interpretation.
+
+### Private batch admission
+
+POST /v1/private reports the per-reader session ceiling in sessionLimit. Older responses default to two. Only the server knows current availability and enforces both the visitor and total limits. The dialog budgets one slot for itself. Each sibling acknowledges receipt of a validated identifier over its one-use channel after admission. This confirms transfer only. Retrieval and any document errors belong to that reader. A refusal, timeout or blocked popup leaves the selection pending. No retry runs without a user gesture. Hidden drafts live only in the original reader and are discarded on session expiry or navigation away.

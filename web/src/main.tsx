@@ -1,4 +1,4 @@
-import { OpenReferences, receivePrivate } from './OpenReferences'
+import { OpenReferences, receivePrivate, rejectPrivate } from './OpenReferences'
 import { WoEnabled, OpenFamily } from './FamilyNavigation'
 import { NumeralProvider } from './Numerals'
 import { ReaderFooter, ReaderInfo, type InfoSection } from './ReaderFooter'
@@ -454,11 +454,10 @@ function App() {
           setAvailable(true)
           receivePrivate(id => void open(id), () => setSessionMessage('Could not transfer this reference. Enter the number again.'))
         })
-        .catch(() =>
-          setSessionMessage(
-            'Could not start a private session. Close unused private tabs and reload.',
-          ),
-        )
+        .catch((error) => {
+          rejectPrivate(error)
+          setSessionMessage('Could not start a private session. Close unused private tabs and reload.')
+        })
       return
     }
     // Retire only the old history keys, including malformed values. Older tabs

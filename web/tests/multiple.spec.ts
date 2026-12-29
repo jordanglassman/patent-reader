@@ -233,8 +233,68 @@ test('hovering over search actions keeps the whole toolbar stationary', async ({
       const original = await bounds()
       for (const button of await controls.all()) {
         await button.hover()
-        expect(await bounds(), width + 'px ' + (await button.getAttribute('title'))).toEqual(original)
+        expect(await bounds(), width + 'px ' + (await button.getAttribute('title'))).toEqual(
+          original,
+        )
       }
     }
   }
+})
+
+test('private refusal preserves the remaining selection across dismissal and retry', async ({
+  page,
+  context,
+}) => {
+  const sent: string[] = []
+  context.on('request', (r) => {
+    if (r.url().endsWith('/v1/private/documents')) sent.push(r.postDataJSON().identifier)
+  })
+  await page.goto('/?private=1')
+  const multiple = page.getByRole('button', { name: 'Open multiple references' })
+  await multiple.click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox').fill('US12500000B2; US11597701B2')
+  await context.route('**/v1/private', (r) => r.fulfill({ status: 429 }), { times: 1 })
+  await dialog.getByText('Open in tabs').click()
+  await expect(dialog.getByRole('status')).toContainText('1 opened')
+  await expect.poll(() => context.pages().length).toBe(1)
+  await dialog.getByText('Keep for later').click()
+  await expect(page.locator('article')).toBeVisible()
+  await multiple.click()
+  await expect(dialog.getByRole('checkbox', { name: 'US12500000B2' })).toBeDisabled()
+  await expect(dialog.getByRole('checkbox', { name: 'US11597701B2' })).toBeChecked()
+  await dialog.getByText('Retry in windows').click()
+  await expect(dialog).toBeHidden()
+  await expect.poll(() => sent).toEqual(['US12500000B2', 'US11597701B2'])
+  expect(context.pages()).toHaveLength(2)
+})
+
+test('private batch budgets the occupied reader and preserves manual OCR approval', async ({
+  page,
+  context,
+}) => {
+  // Simulate the hosted ceiling with the offline local server.
+  await context.route('**/v1/private', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), sessionLimit: 2 } })
+  })
+  await page.goto('/?private=1')
+  const input = page.getByLabel('Patent number or URL')
+  await input.fill('US12500000B2')
+  await input.press('Enter')
+  await expect(page.locator('article')).toBeVisible()
+  await page.getByRole('button', { name: 'Open multiple references' }).click()
+  const d = page.getByRole('dialog')
+  await d.getByRole('textbox').fill('US11597701B2; US 2O15/O195767 A1')
+  const correction = d.getByRole('checkbox').last()
+  await expect(correction).not.toBeChecked()
+  await correction.check()
+  await d.getByText('Open in tabs').click()
+  await expect(d.getByRole('status')).toContainText('1 opened. Up to 2')
+  expect(context.pages()).toHaveLength(2)
+  await expect(page.locator('.bar strong')).toHaveAttribute('title', 'US12500000B2')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Open multiple references' }).click()
+  await expect(correction).toBeChecked()
+  await expect(d.getByRole('checkbox').first()).toBeDisabled()
 })
