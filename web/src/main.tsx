@@ -1,3 +1,4 @@
+import { OpenReferences, receivePrivate } from './OpenReferences'
 import { WoEnabled, OpenFamily } from './FamilyNavigation'
 import { NumeralProvider } from './Numerals'
 import { ReaderFooter, ReaderInfo, type InfoSection } from './ReaderFooter'
@@ -317,6 +318,13 @@ function App() {
     return () => window.clearTimeout(timer)
   }, [busy])
   const [query, setQuery] = useState('')
+  const search = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (available && location.hash === '#search') {
+      history.replaceState(null, '', location.pathname + location.search)
+      search.current?.focus()
+    }
+  }, [available])
   const pending = useRef<AbortController | null>(null)
   const previousRandom = useRef('')
   const candidates = useMemo(() => {
@@ -444,6 +452,7 @@ function App() {
         .then((offline) => {
           setOffline(offline)
           setAvailable(true)
+          receivePrivate(id => void open(id), () => setSessionMessage('Could not transfer this reference. Enter the number again.'))
         })
         .catch(() =>
           setSessionMessage(
@@ -473,7 +482,7 @@ function App() {
         setOffline(offline)
         setAvailable(true)
         if (pending.current) return
-        const requested = linkedEdition()
+        const requested = linkedEdition() ?? /^#(US(?:[1-9]\d{0,7}|[12]\d{10})|WO\d{10})$/.exec(location.hash)?.[1]
         if (requested) void open(requested, 'open', !privateLibrary)
         else if (woEnabled && /^#(EP|WO)/i.test(location.hash)) {
           setError({ stage: 'Reader link', messages: ['Invalid publication link. Include the publication kind.'], action: 'Open a reader link.', expected: 'An EP or WO edition with kind code.', details: [] })
@@ -511,8 +520,9 @@ function App() {
           }}
         >
           <input
+            ref={search}
             aria-label="Patent number or URL"
-            title={numberTip}
+            title={numberTip + ' · Enter here · Shift + Enter in a new window · ⌘ / Ctrl + Enter in a new tab'}
             autoComplete="off"
             spellCheck={false}
             disabled={!available}
@@ -524,6 +534,7 @@ function App() {
           <button title="Open the requested document" disabled={busy || !available}>
             Open <ArrowRight />
           </button>
+          <OpenReferences query={query} clear={() => setQuery('')} available={available} />
           {!privateMode && available && (!hosted || !offline) && (
             <button
               type="button"

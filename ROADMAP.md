@@ -272,3 +272,7 @@ The current fallback uses evidence about the file, with no publication date cuto
 - [x] Verify all 165 saved documents in an offline browser, including the 131 unaffected drawing results and retained historical revisions.
 - [x] Resolve the final five drawing warnings. Confirm 115 documents with drawings and 50 without sheets. Preserve both PDF numbering warnings and the duplicate claim warning.
 - [x] Validate raised counters and mixed-width scans on Linux for all four affected applications. Check both sides of the printed numbering jump in the browser.
+
+## Multiple references (R1)
+
+- [x] Locally preview synthetic rejection text, preserve explicit editions, choose tabs or windows and recover from partial pop-up blocking. Verify private opening and shortcuts in [browser tests](web/tests/multiple.spec.ts).

@@ -195,3 +195,7 @@ When sheet labels are absent, show only the verified drawing sheet if the cover,
 Distinguish missing drawing evidence from a printed page jump. When every physical page is accounted for and a single skipped number is independently confirmed, report the jump alongside links to both physical PDF pages. Show the printed number on each link. Keep completeness unverified. Preserve all original claim numbers and independent text warnings, including duplicate claims. Never infer missing wording or renumber pages.
 
 For older raised numerals and mixed-width application scans, verify the running header and printed counter independently. Preserve a verified numbering gap across a later change in page width. Keep uncertain, contradictory or incomplete sequences under review.
+
+## Opening several references (R1)
+
+Keep Enter in the current reader. Shift + Enter and the arrow open a separate window. Command or Control + Enter requests a tab. The plus opens a blank focused reader. Open multiple previews US, EP and WO publication candidates from pasted prose, removes duplicates, preserves different kinds, and lets users include or exclude individual rows before opening. Require a kind for EP. Leave ambiguous bare numbers in prose unchecked.

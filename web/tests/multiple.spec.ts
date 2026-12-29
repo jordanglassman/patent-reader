@@ -1,0 +1,176 @@
+import { test, expect } from '@playwright/test'
+import { references } from '../src/references'
+
+// Synthetic rejection language and formatting fixtures. No assertion of publication existence.
+const rejection = `Application/Control Number: 17/456,789    Art Unit: 2425  Page 4
+Claims 1-3, 7 and 11 are rejected under 35 U.S.C. § 102(a)(1) as anticipated
+by Smith et al. (U.S. Patent No. 9,542,677 B1; “Smith”, col. 3, ll. 22–44).
+Claims 4 – 6 stand rejected under 35 USC 103 over Smith ('677), in view of
+Doe (U.S. Patent Application Publication No. 2022/0123456 A1, ¶¶ [0032]–[0049])
+and further in view of Wang (WO 2019/209925 A1) and EP 3 820 579 B1.
+See also https://patents.google.com/patent/US9542677B1/en?q=US9999999B1
+Filed 10/24/2022. 37 C.F.R. § 1.111. Confidential docket 21345678.`
+test('extract from mixed synthetic office-action prose', () => {
+  expect(references(rejection).map((r) => r.id)).toEqual([
+    'US9542677B1',
+    'US20220123456A1',
+    'WO2019209925A1',
+    'EP3820579B1',
+  ])
+  expect(
+    references(
+      '35 USC 102(a)(1); 103(a); 18/345,678; Serial No. 17456789; 20230101; CN 1234567 B1; JP 2020/123456; GB1234567; $1,000,000; EP1234567B2; US1234567A1; https://example.org/US9542677B1',
+    ),
+  ).toEqual([])
+  expect(references('Smith 9542677')).toEqual([
+    { id: 'US9542677', review: true, missingKind: false },
+  ])
+})
+test('publication variations, explicit kinds, line breaks, and lists', () => {
+  for (const country of [
+    'U.S. Pat. No. ',
+    'U S ',
+    'US-',
+    'United States Patent Number ',
+    'us',
+    '',
+  ]) {
+    for (const num of [
+      '9,542,677',
+      '9, 542, 677',
+      '9 542 677',
+      '9.542.677',
+      '9‑542‑677',
+      '9542677',
+    ]) {
+      for (const code of [' B 1', 'b1', ' (B1)', '-B1', ', B1']) {
+        const s = country + num + code
+        expect(
+          references(s).map((r) => r.id),
+          s,
+        ).toEqual(['US9542677B1'])
+      }
+    }
+  }
+  for (const num of [
+    '2022 / 0123456',
+    '2022-0123456',
+    '20220123456',
+    '2022 0123456',
+    '2022/0,123,456',
+    '2022/0123\n456',
+    '２０２２／０１２３４５６',
+  ]) {
+    for (const code of [' A 1', 'a1', ' (A1)', '-A1']) {
+      const s = 'U.S. Pub. No. ' + num + code
+      expect(
+        references(s).map((r) => r.id),
+        s,
+      ).toEqual(['US20220123456A1'])
+    }
+  }
+  expect(
+    references('US9542677, US9542677B1; US9542677B2; US20220123456A9').map((r) => r.id),
+  ).toEqual(['US9542677B1', 'US9542677B2', 'US20220123456A9'])
+  expect(references('9,542,677,11,597,701').map((r) => r.id)).toEqual(['US9542677', 'US11597701'])
+  expect(references('WO 2020 / 012 442 A2, EP-3 820 579-A2').map((r) => r.id)).toEqual([
+    'WO2020012442A2',
+    'EP3820579A2',
+  ])
+})
+test('preview, selection, blocked opening and retry without duplicates', async ({ page }) => {
+  await page.goto('/')
+  await page.getByLabel('Open multiple references').click()
+  const d = page.getByRole('dialog')
+  await expect(d.getByRole('textbox')).toBeFocused()
+  await d.getByRole('textbox').fill(rejection + ' EP 1234567')
+  await expect(d.getByText('4 of 5 selected')).toBeVisible()
+  await d.getByRole('combobox').selectOption('A2')
+  await d.getByRole('checkbox', { name: 'US9542677B1' }).uncheck({ timeout: 3000 })
+  await page.evaluate(() => {
+    const urls: string[] = []
+    Object.assign(window, {
+      urls,
+      open: () =>
+        urls.length === 1 && !urls.includes('retry')
+          ? null
+          : { location: { replace: (s: string) => urls.push(s) } },
+    })
+  })
+  await d.getByText('Open in windows').click()
+  await expect(d.getByRole('status')).toContainText('1 opened')
+  await expect(d.getByText('3 of 5 selected')).toBeVisible()
+  await page.evaluate(() => (window as any).urls.push('retry'))
+  await d.getByText('Open in tabs').click()
+  expect(await page.evaluate(() => (window as any).urls)).toEqual([
+    '/#US20220123456A1',
+    'retry',
+    '/#WO2019209925A1',
+    '/#EP3820579B1',
+    '/#EP1234567A2',
+  ])
+  await expect(d).toHaveCount(0)
+})
+test('fresh reader focus and separate windows and tabs', async ({ page, context }) => {
+  await page.goto('/')
+  const q = page.getByLabel('Patent number or URL')
+  await expect(q).toBeEnabled()
+  const fresh = context.waitForEvent('page')
+  await page.getByLabel('New reader window').click()
+  const blank = await fresh
+  await expect(blank.getByLabel('Patent number or URL')).toBeFocused()
+  await blank.close()
+  for (const key of ['Shift+Enter', 'Meta+Enter', 'Control+Enter', 'click']) {
+    await q.fill('US 12,500,000 B2')
+    const next = context.waitForEvent('page')
+    if (key === 'click') await page.getByLabel('Open in new window', { exact: true }).click()
+    else await q.press(key)
+    const child = await next
+    await expect(child.locator('article')).toBeVisible({ timeout: 20000 })
+    expect(await child.evaluate(() => window.opener === null)).toBe(true)
+    await expect(q).toHaveValue('')
+    await expect(page.locator('article')).toHaveCount(0)
+    await child.close()
+  }
+})
+test('private windows use a fresh session without putting the reference in the URL', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/?private=1')
+  const q = page.getByLabel('Patent number or URL')
+  await q.fill('US12500000B2')
+  const next = context.waitForEvent('page')
+  await q.press('Shift+Enter')
+  const child = await next
+  await expect(child.locator('article')).toBeVisible({ timeout: 20000 })
+  await expect(child).toHaveURL(/\/?\?private=1$/)
+})
+
+test('batch tabs preserve the source document and pass only unique IDs', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/#US12500000B2?drawing=2')
+  await expect(page.locator('article')).toBeVisible()
+  const source = page.url()
+  const sent: string[] = []
+  context.on('request', (req) => {
+    if (req.method() === 'POST' && req.url().endsWith('/v1/documents'))
+      sent.push(req.postDataJSON().identifier)
+  })
+  await page.getByRole('button', { name: 'Open multiple references' }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('textbox')
+    .fill(
+      'Claim 1 is rejected under 35 U.S.C. § 103 over Smith (US 11,597,701 B2) in view of Baker (US 12,600,000 B2). See also US11597701B2.',
+    )
+  await page.getByText('Open in tabs').click()
+  await expect.poll(() => context.pages().length).toBe(3)
+  for (const child of context.pages().filter((p) => p !== page))
+    await expect(child.locator('article')).toBeVisible({ timeout: 20000 })
+  expect(sent.sort()).toEqual(['US11597701B2', 'US12600000B2'])
+  await expect(page).toHaveURL(source)
+  await expect(page.locator('article')).toBeVisible()
+})

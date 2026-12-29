@@ -474,3 +474,7 @@ The cached drawing analysis owns this evidence so it expires with its source and
 Generic sentences and explicit citations to another US, EP or WO publication are excluded only from the drawing-reference check. Structured figures, image inventories and remaining local references still veto absence. A disambiguated duplicate claim can coexist with a verified page inventory. The independent text processor retains its numbering warning.
 
 Version 6 also checks raised counters when font recognition abstains. On a same-size scan the publication header must match the first body page byte for byte. Require the expected number of isolated digit shapes, raised placement and two exact reads of the cropped counter. With a narrower scan, require the same decoded publication header and two exact counter readings. Do not override an explicit mismatch or infer a missing digit. Only the affected drawing analysis version changes.
+
+## Multi-reference opening
+
+Parse pasted text entirely in the browser. Pass only selected publication identifiers through normal reader opening, with independent verification and existing rate limits. Never resolve an application serial or shorthand into a guessed publication. Request windows synchronously in the click handler, detach the opener and stop at the first blocked popup so a retry skips earlier successes. Browser preferences determine final placement. Private child readers start separate sessions and receive the identifier through a short-lived random BroadcastChannel, keeping private numbers out of URLs and storage.

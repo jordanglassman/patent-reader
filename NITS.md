@@ -191,3 +191,7 @@ US20110178063A1 and US20240208972A1 jump from printed page 103 to 105. The links
 ### Linux application counters
 
 US20050107420A1 and US20050228031A1 use raised digits that the Linux template can reject. In US20240208972A1 and US20240228493A1 narrow pages have different header pixels. Check that all four retain the no-sheets notice and that US20240208972A1 links PDF pages 104 and 105.
+
+### Repeatedly duplicating a reader to compare references
+
+Use the arrow for one reference, plus for a blank reader or Open multiple for pasted rejection text. Check that only selected numbers open, earlier windows are skipped after a blocked launch and the original document remains visible. See [browser checks](web/tests/multiple.spec.ts).

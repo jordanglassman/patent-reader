@@ -1,0 +1,157 @@
+header form {
+  max-width: 800px;
+  min-width: 0;
+  position: relative;
+  gap: 4px;
+}
+header form .refAction {
+  padding: 8px;
+  background: var(--surface);
+  color: var(--accent);
+  white-space: nowrap;
+}
+header form .refAction:hover:not(:disabled) {
+  background: var(--panel, #e3f3f1);
+  color: var(--accent);
+}
+.refAlert {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 30;
+  background: var(--surface);
+  color: var(--ink, #162c3d);
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px #0002;
+}
+.multipleRefs {
+  width: min(540px, 94vw);
+  max-height: 90dvh;
+  color: var(--ink, #162c3d);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 22px;
+  box-shadow: 0 20px 70px #001c3044;
+}
+.multipleRefs::backdrop {
+  background: #05192577;
+}
+.multipleRefs[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.multipleRefs h2 {
+  font-size: 19px;
+  margin: 0;
+  letter-spacing: -0.4px;
+}
+.multipleRefs p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted, #48616e);
+}
+.multipleRefs textarea,
+.multipleRefs select {
+  font: inherit;
+  background: var(--surface);
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 6px;
+}
+.multipleRefs textarea {
+  width: 100%;
+  padding: 12px;
+  min-height: 70px;
+  height: 130px;
+  resize: vertical;
+  line-height: 1.5;
+}
+.refLine,
+.refActions,
+.refLine label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.refLine {
+  justify-content: space-between;
+}
+.refLine button {
+  color: var(--accent);
+  font-size: 13px;
+}
+.refLine label {
+  cursor: pointer;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.refLine input {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+}
+.refList {
+  overflow: auto;
+  min-height: 42px;
+}
+.refList:empty {
+  display: none;
+}
+.refList .refLine {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.refActions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.refActions button {
+  padding: 10px 14px;
+  font-weight: 600;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+}
+.refActions button:last-child {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+@media (max-width: 1250px) {
+  header form .refAction span {
+    display: none;
+  }
+}
+@media (max-width: 650px) {
+  header form {
+    flex-wrap: wrap;
+  }
+  header form input {
+    flex-basis: 100%;
+  }
+  header form .refAction span {
+    display: inline;
+  }
+  header form button {
+    padding-inline: 6px;
+  }
+  .multipleRefs[open] {
+    display: block;
+  }
+  .multipleRefs > * + * {
+    margin-top: 12px;
+  }
+  .refList {
+    max-height: 35dvh;
+  }
+}
+.multipleRefs select {
+  position: static;
+  opacity: 1;
+  width: auto;
+}
