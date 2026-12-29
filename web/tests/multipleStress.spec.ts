@@ -1,0 +1,189 @@
+import { test, expect, type Page } from '@playwright/test'
+import { references } from '../src/references'
+
+// All prose and pairings are synthetic. Never fetch the generated documents.
+const selected = (text: string) =>
+  references(text)
+    .filter((r) => !r.review && !r.missingKind)
+    .map((r) => r.id)
+const noise = [
+  'Application/Control Number: 17/123,456    Art Unit: 3689   Page 3 of 21',
+  '35 U.S.C. §§ 102(a)(1), 102(a)(2), 103 and 112(b). 37 C.F.R. § 1.111.',
+  'Filed 11/28/2023. Mailed 2024-03-08. Response due 20240608.',
+  'See FIGS. 1–12, ¶¶ [0012]–[0018], col. 12, ll. 23–58, claims 1, 5, 11–19.',
+  'Application Serial No. 18/456,789. Priority 63/123,456. PCT/US2021/012345.',
+  'JP 2020/123456, DE 10 2018 123 456 A1, CN 1234567 B1, GB 1234567.',
+  'Examiner (571) 272-1000. Fax 1-800-555-1212. Docket No. 20240001234.',
+  'https://example.org/US9999999B1?patent=US1234567B1 and DOI: 10.1000/1234567',
+  'The ’677 patent, Jones et al. (Smith at 8:15–19), § 103(a), claims 8–10.',
+  'USD 2,000,000.00 and $1,000,000. EP1234567B2 and US D1,234,567 S1.',
+]
+test('synthetic non-publication controls do not generate requests', () => {
+  for (const line of noise) expect(selected(line), line).toEqual([])
+  expect(selected(noise.join('\n'))).toEqual([])
+})
+test('1,200 synthetic rejection combinations retain the exact two references', () => {
+  const grants = [
+    'U.S. Pat. No. 9,542,677 B1',
+    'US9542677B1',
+    'us-9-542-677-b1',
+    'US 9,542,\n677 B1',
+    '9 542 677 (B1)',
+    'US\u00a09,542,677\u00a0B1',
+  ]
+  const apps = [
+    'US20220123456A1',
+    '2022/0123456 A1',
+    'U.S. Pat. App. Pub. No. 2022/0123456 A1',
+    'US 2022/0123\n456 A1',
+    'US ２０２２／０１２３４５６ Ａ１',
+  ]
+  const separators = [' in view of ', '\r\nand further in view of ', ' ;\t', ' — combined with ']
+  for (const n of noise)
+    for (const g of grants)
+      for (const a of apps)
+        for (const sep of separators) {
+          const text = [
+            n,
+            'Claims 2–8 are rejected under 35 U.S.C. § 103 over Smith (' +
+              g +
+              ')' +
+              sep +
+              'Doe (' +
+              a +
+              ').',
+            'Smith (US9542677B1) also teaches the limitation.',
+          ].join('\n')
+          expect(selected(text), text).toEqual(['US9542677B1', 'US20220123456A1'])
+        }
+})
+test('every split within a seven-digit publication serial and all supported explicit kinds', () => {
+  const digits = '0123456'
+  for (let i = 1; i < digits.length; i++)
+    for (const sep of ['\n', '\r\n', '\t', '\u00a0'])
+      for (const kind of ['A1', 'A9']) {
+        const input = 'US 2020/' + digits.slice(0, i) + sep + digits.slice(i) + ' ' + kind
+        expect(selected(input), input).toEqual(['US20200123456' + kind])
+      }
+  for (const [id, kinds] of [
+    ['EP3820579', ['A1', 'A2', 'B1']],
+    ['WO2020012442', ['A1', 'A2']],
+    ['US9542677', ['B1', 'B2']],
+    ['US20220123456', ['A1', 'A9']],
+  ] as const) {
+    const ids = kinds.map((k) => id + k)
+    expect(selected([id, ...ids, ...ids].join('; '))).toEqual(ids)
+  }
+})
+test('1,000 distinct candidates interleaved with 4,000 duplicates and noise', () => {
+  const ids = Array.from({ length: 1000 }, (_, i) => 'US' + (9100000 + i) + 'B2')
+  const input = ids
+    .map((id, i) => noise[i % noise.length] + '\n' + (id + '; ').repeat(5))
+    .join('\n')
+  expect(selected(input)).toEqual(ids)
+})
+
+// Each red case documents one observed defect. An unexpected pass prompts
+// removal of the marker when the corresponding parser fix lands.
+const defects: [string, string, string[]][] = [
+  [
+    'adjacent applications',
+    '2019/0123456A1,2020/0123456A1',
+    ['US20190123456A1', 'US20200123456A1'],
+  ],
+  ['adjacent grants', 'US 9,542,677 B1,11,597,701 B2', ['US9542677B1', 'US11597701B2']],
+  ['page locator', 'US 9,542,677 p 5', ['US9542677']],
+  ['author initial', 'US 9,542,677\nA. Smith', ['US9542677']],
+  ['foreign publication', 'JP Patent No. 9,542,677', []],
+  ['technical quantity', 'The oscillator runs at 1,000,000 Hz.', []],
+  ['administrative ID', 'Application No. 17/123,456; Customer Number 20240001234', []],
+]
+for (const [name, text, expected] of defects)
+  test('known recognition problem — ' + name, () => {
+    const actual = selected(text)
+    test.fail(true, 'Reproduced in the original multiple-reference reader')
+    expect(actual, text).toEqual(expected)
+  })
+
+async function preview(page: Page) {
+  const requests: string[] = []
+  await page.route('**/*', (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (
+      url.hostname !== '127.0.0.1' ||
+      request.method() !== 'GET' ||
+      (url.pathname.startsWith('/v1/') && url.pathname !== '/v1/library')
+    ) {
+      requests.push(request.method() + ' ' + url.pathname)
+      return route.abort()
+    }
+    return route.continue()
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Open multiple references' }).click()
+  const dialog = page.getByRole('dialog')
+  const box = dialog.getByRole('textbox')
+  await expect(box).toBeFocused()
+  return { dialog, box, requests }
+}
+test('large paste, edits, clearing, escape and reopening send no office action', async ({
+  page,
+}) => {
+  const { dialog, box, requests } = await preview(page)
+  const rows = Array.from({ length: 250 }, (_, i) => 'US' + (8100000 + i) + 'B2')
+  await box.fill(
+    rows.map((r, i) => noise[i % noise.length] + '\n' + (r + '; ').repeat(10)).join('\n'),
+  )
+  const checks = dialog.getByRole('checkbox')
+  await expect(checks).toHaveCount(250)
+  await dialog.getByText('Clear selection').click()
+  await expect(dialog.getByText('Open in windows')).toBeDisabled()
+  await dialog.getByText('Select all').click()
+  await checks.last().uncheck()
+  await expect(dialog.getByText('249 of 250 selected')).toBeVisible()
+  await box.fill('Smith 9542677; EP 3 820 579')
+  await expect(dialog.getByText('0 of 2 selected')).toBeVisible()
+  await expect(dialog.getByText('Open in tabs')).toBeDisabled()
+  await dialog.getByRole('combobox').selectOption('B1')
+  await expect(dialog.getByText('1 of 2 selected')).toBeVisible()
+  await box.clear()
+  await expect(checks).toHaveCount(0)
+  await box.fill('SYNTHETIC-PRIVATE-NOTE US9542677B1')
+  await box.press('Escape')
+  await page.getByRole('button', { name: 'Open multiple references' }).click()
+  await expect(box).toHaveValue('')
+  expect(
+    await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, location.href])),
+  ).not.toContain('SYNTHETIC-PRIVATE-NOTE')
+  expect(requests).toEqual([])
+})
+test('block after two successes and retry six references without duplicating earlier windows', async ({
+  page,
+}) => {
+  const { dialog, box, requests } = await preview(page)
+  const ids = [
+    'US9542677B1',
+    'US11597701B2',
+    'US20220123456A1',
+    'WO2019209925A1',
+    'EP3820579B1',
+    'US12500000B2',
+  ]
+  await box.fill([...ids, ...ids].join('\n'))
+  await page.evaluate(() => {
+    const urls: string[] = []
+    let calls = 0
+    Object.assign(window, {
+      urls,
+      open: () =>
+        ++calls === 3 ? null : { location: { replace: (url: string) => urls.push(url) } },
+    })
+  })
+  await dialog.getByText('Open in windows').click()
+  await expect(dialog.getByText('4 of 6 selected')).toBeVisible()
+  await expect(dialog.getByText('Opened', { exact: true })).toHaveCount(2)
+  await dialog.getByText('Open in tabs').click()
+  expect(await page.evaluate(() => Reflect.get(window, 'urls'))).toEqual(ids.map((id) => '/#' + id))
+  expect(requests).toEqual([])
+})
