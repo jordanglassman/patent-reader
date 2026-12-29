@@ -169,6 +169,7 @@ function Multiple({
   const dialog = useRef<HTMLDialogElement>(null)
   const [text, setText] = useState(initial)
   const [selected, setSelected] = useState<Record<string, boolean>>({})
+  const [approved, setApproved] = useState<Record<string, boolean>>({})
   const [kinds, setKinds] = useState<Record<string, string>>({})
   const [opened, setOpened] = useState<string[]>([])
   const [error, setError] = useState(false)
@@ -181,11 +182,14 @@ function Multiple({
     const id = r.id + (kinds[r.id] ?? '')
     const done = opened.includes(id)
     const enabled = !done && (!r.missingKind || !!kinds[r.id])
-    return { ...r, key: r.id, id, done, enabled, checked: enabled && (selected[r.id] ?? !r.review) }
+    const checked = r.original ? !!approved[id] : (selected[r.id] ?? !r.review)
+    return { ...r, key: r.id, id, done, enabled, checked: enabled && checked }
   })
   const chosen = rows.filter((r) => r.checked)
-  const enabledRows = rows.filter((r) => r.enabled)
-  const allSelected = chosen.length === enabledRows.length
+  const bulk = rows.filter((r) => r.enabled && !r.original)
+  const corrections = rows.some((r) => r.original && !r.done)
+  const allSelected = bulk.length > 0 && bulk.every((r) => r.checked)
+  const clear = allSelected || (!bulk.length && chosen.length > 0)
   const reuse = openHere && !opened.length ? chosen[0] : undefined
   function send(target: Target) {
     const success = [...opened]
@@ -224,6 +228,7 @@ function Multiple({
         autoComplete="off"
         value={text}
         onChange={(e) => {
+          setApproved({})
           setText(e.target.value)
           setError(false)
         }}
@@ -237,21 +242,29 @@ function Multiple({
               ? 'No references recognized'
               : 'US · EP · WO'}
         </strong>
-        {enabledRows.length > 0 && (
+        {(bulk.length > 0 || clear) && (
           <button
             title={
-              allSelected
-                ? 'Deselect all references'
-                : 'Select every available reference, including uncertain numbers'
+              clear
+                ? 'Deselect all references, including approved corrections'
+                : corrections
+                  ? 'Select references without OCR corrections. Check each proposed correction separately.'
+                  : 'Select all available references'
             }
-            onClick={() =>
-              setSelected(Object.fromEntries(enabledRows.map((r) => [r.key, !allSelected])))
-            }
+            onClick={() => {
+              if (clear) setApproved({})
+              setSelected(Object.fromEntries(bulk.map((r) => [r.key, !clear])))
+            }}
           >
-            {allSelected ? 'Clear selection' : 'Select all'}
+            {clear ? 'Clear selection' : corrections ? 'Select uncorrected' : 'Select all'}
           </button>
         )}
       </div>
+      {corrections && (
+        <p className="ocrHint">
+          Check each proposed OCR correction against the source. Select corrections individually.
+        </p>
+      )}
       <div className="refList">
         {rows.map((r) => (
           <div className="refLine" key={r.key}>
@@ -265,13 +278,30 @@ function Multiple({
                       ? 'Choose the publication kind first'
                       : r.checked
                         ? 'Exclude this reference'
-                        : 'Include this reference'
+                        : r.original
+                          ? 'Approve this proposed OCR correction and include the reference'
+                          : 'Include this reference'
                 }
                 disabled={!r.enabled}
                 checked={r.checked}
-                onChange={(e) => setSelected({ ...selected, [r.key]: e.target.checked })}
+                onChange={(e) =>
+                  r.original
+                    ? setApproved({ ...approved, [r.id]: e.target.checked })
+                    : setSelected({ ...selected, [r.key]: e.target.checked })
+                }
               />
-              {r.key}
+              {r.original ? (
+                <span className="ocrPair">
+                  <small>
+                    Original <bdi>{r.original}</bdi>
+                  </small>
+                  <span>
+                    Proposed <bdi>{r.id}</bdi>
+                  </span>
+                </span>
+              ) : (
+                r.key
+              )}
             </label>
             {r.done ? (
               <small>Opened</small>
@@ -287,7 +317,7 @@ function Multiple({
                   <option key={k}>{k}</option>
                 ))}
               </select>
-            ) : r.review ? (
+            ) : r.original ? null : r.review ? (
               <small>Check number</small>
             ) : null}
           </div>
@@ -296,7 +326,9 @@ function Multiple({
       <p role="status">
         {error
           ? opened.length + ' opened. ' + blocked
-          : 'Check the list before opening. Serial numbers and shortened citations may be skipped. Your browser may ask to allow pop-ups.'}
+          : corrections
+            ? 'Unselected corrections stay closed.'
+            : 'Check the list before opening. Serial numbers and shortened citations may be skipped. Your browser may ask to allow pop-ups.'}
       </p>
       <div className="refActions">
         {(['tab', 'window'] as const).map((target) => (

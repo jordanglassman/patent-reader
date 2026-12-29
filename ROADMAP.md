@@ -276,3 +276,5 @@ The current fallback uses evidence about the file, with no publication date cuto
 ## Multiple references (R1)
 
 - [x] Locally preview synthetic rejection text, preserve explicit editions, choose tabs or windows and recover from partial pop-up blocking. Verify private opening and shortcuts in [browser tests](web/tests/multiple.spec.ts).
+
+- [x] Verify individual approval of OCR corrections, separator cleanup and numeric distractors in [multiple-reference stress tests](web/tests/multipleStress.spec.ts).

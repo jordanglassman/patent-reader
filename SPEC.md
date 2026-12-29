@@ -201,3 +201,5 @@ For older raised numerals and mixed-width application scans, verify the running 
 Keep Enter in the current reader. Shift + Enter and the arrow open a separate window. Command or Control + Enter requests a tab. The plus opens a blank focused reader. Open multiple previews US, EP and WO publication candidates from pasted prose, removes duplicates, preserves different kinds, and lets users include or exclude individual rows before opening. Require a kind for EP. Leave ambiguous bare numbers in prose unchecked.
 
 When Open multiple starts from a blank reader, use that reader for the first selected reference and launch only the remainder separately. Preserve readers already showing or loading a document.
+
+In Open multiple, distinguish formatting cleanup from suspected OCR substitutions. Display the source and proposed identifier together. Leave every proposed change unchecked, exclude it from bulk selection and reset approvals after edits. Exclude exhibit numbers and technical quantities from inferred US references.

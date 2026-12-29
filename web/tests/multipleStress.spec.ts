@@ -280,3 +280,136 @@ test('actual dialog checks all seven regressions and a sample across the new mat
   }
   expect(requests).toEqual([])
 })
+
+// Synthetic OCR errors. Proposed spellings are test expectations, not authoritative records.
+const ocrText = `US 11,374,85B B2
+US 1O,542,O7O B2
+US 2O15/O195767 A1
+US 2017/02651OO A1
+US 2023/0008565 Al
+US 2008/0221970 A!`
+const separatorText = `US 11 , 374 , 858 B2
+US_10542070_B2
+US 8,543,-499 B2
+US 2015 / 019 57 67 A1
+US2017/0265-100A1
+US 2001 / 0011245 (A-1)`
+const nonReferences = `Attorney Docket No. 20240001234
+Application No. 18/111,222
+Serial No. 17/456,789
+Customer No. 20150195767
+Exhibit 12345678
+Memory: 8,000,000 bytes
+Throughput: 2,000,000 packets per second
+Image resolution: 3,000,000 pixels
+Cost: $9,542,677
+35 USC 102(a)(1); 37 CFR 1.132`
+const suggestions = [
+  'US11374858B2',
+  'US10542070B2',
+  'US20150195767A1',
+  'US20170265100A1',
+  'US20230008565A1',
+  'US20080221970A1',
+]
+const formatted = [
+  'US11374858B2',
+  'US10542070B2',
+  'US8543499B2',
+  'US20150195767A1',
+  'US20170265100A1',
+  'US20010011245A1',
+]
+test('cases 6–8 keep proposed changes separate from separator cleanup', () => {
+  expect(references(ocrText).map((r) => r.original)).toEqual(ocrText.split('\n'))
+  expect(references(ocrText).map((r) => r.id)).toEqual(suggestions)
+  expect(selected(ocrText)).toEqual([])
+  expect(selected(separatorText)).toEqual(formatted)
+  expect(references(nonReferences)).toEqual([])
+  for (const item of [ocrText + '\n' + separatorText, separatorText + '\n' + ocrText]) {
+    expect(selected(item).sort()).toEqual([...formatted].sort())
+    expect(
+      references(item)
+        .filter((r) => r.original)
+        .map((r) => r.id),
+    ).toEqual(suggestions.slice(-2))
+  }
+})
+test('mixed office actions never approve OCR guesses or lose adjacent clean citations', () => {
+  let count = 0
+  for (const prefix of ['US ', 'U.S. ', 'U.S. Patent No. ', 'US-', 'US_'])
+    for (const [n, raw] of ocrText.split('\n').entries())
+      for (const sep of [',', '; ', '\n', ' in view of '])
+        for (const noise of [
+          'Exhibit 20010011245',
+          'Throughput: 2,000,000 packets/s',
+          '12,000,000 frames per second',
+          'APPENDIX 12345678',
+          '3,000,000 transactions per minute',
+          '2,000,000 records',
+          '8,000,000 requests/sec',
+          'Exh. No. 12345678',
+          '4,000,000 events/s',
+          'Customer number: 20150195767',
+        ]) {
+          const text =
+            noise +
+            '\nClaims 2–6 rejected under 35 USC 103 over ' +
+            prefix +
+            raw.slice(3) +
+            sep +
+            'US12500000B2.'
+          const refs = references(text)
+          expect(
+            refs.map((r) => r.id),
+            text,
+          ).toEqual([suggestions[n], 'US12500000B2'])
+          expect(selected(text), text).toEqual(['US12500000B2'])
+          count++
+        }
+  expect(count).toBe(1200)
+})
+test('editing a paste invalidates OCR approvals and bulk selection cannot grant them', async ({
+  page,
+}) => {
+  const { dialog, box, requests } = await preview(page)
+  await box.fill(nonReferences)
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0)
+  await box.fill(separatorText)
+  await expect(dialog.getByText('6 of 6 selected')).toBeVisible()
+  await box.fill(ocrText)
+  await expect(dialog.getByText('0 of 6 selected')).toBeVisible()
+  await expect(dialog.getByText('Open in windows')).toBeDisabled()
+  await expect(dialog.getByText('Open in tabs')).toBeDisabled()
+  await expect(dialog.locator('.ocrPair small bdi')).toHaveText(ocrText.split('\n'))
+  await expect(dialog.locator('.ocrPair span bdi')).toHaveText(suggestions)
+  const first = dialog.getByRole('checkbox', { name: /US11374858B2/ })
+  await first.check()
+  await expect(dialog.getByText('1 of 6 selected')).toBeVisible()
+  await box.fill(ocrText + '\nUS12500000B2')
+  await expect(first).not.toBeChecked()
+  await dialog.getByText('Clear selection').click()
+  await dialog.getByText('Select uncorrected').click()
+  await expect(dialog.getByText('1 of 7 selected')).toBeVisible()
+  await expect(first).not.toBeChecked()
+  await dialog.getByText('Clear selection').click()
+  await first.check()
+  await dialog.getByRole('checkbox', { name: /US20170265100A1/ }).check()
+  const sent: string[] = []
+  await page.route('**/v1/bug-reports', (r) => r.fulfill({ json: { automatic: false } }))
+  await page.route('**/v1/documents', (r) => {
+    sent.push(r.request().postDataJSON().identifier)
+    return r.abort()
+  })
+  await page.evaluate(() => {
+    const urls: string[] = []
+    Object.assign(window, {
+      urls,
+      open: () => ({ location: { replace: (s: string) => urls.push(s) } }),
+    })
+  })
+  await dialog.getByText('Open in tabs').click()
+  await expect.poll(() => sent).toEqual(['US11374858B2'])
+  expect(await page.evaluate(() => Reflect.get(window, 'urls'))).toEqual(['/#US20170265100A1'])
+  expect(requests).toEqual([])
+})

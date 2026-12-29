@@ -1,17 +1,54 @@
 // Parse locally. A match is a candidate, never evidence that a document exists.
-export type Reference = { id: string; review: boolean; missingKind: boolean }
+export type Reference = { id: string; review: boolean; missingKind: boolean; original?: string }
 const pattern =
   /(?<![\p{L}\d])(?:(US|EP|WO)[\s:#-]*)?([12]\d{3}(?:\s*[\/.-]\s*|\s+)?(?:\d[ ,.-]+\d{3}[ ,.-]+\d{3}|\d{7}|\d{3}[ ,.-]+\d{3}|\d{6})|\d{1,2}(?:[.,-]\s*|\s+)\d{3}(?:[.,-]\s*|\s+)\d{3}|\d{1,3}[,.]\s*\d{3}|\d{1,11})(?:,?[\s-]*\(?((?!P\s*\d)[A-Z]\s*\d{1,2}|A(?![a-z]))\)?)?(?![\p{L}\d])/giu
 // Test the local context before treating a number without an authority as US.
 const foreign =
   /\b(?:CN|JP|KR|GB|DE|FR|CA|AU|ES|RU|TW|CH|IT|BR|MX|PCT|D|RE|USD|Japanese|Chinese|German|Korean|Canadian|British|French|Australian|Indian)(?:\s+(?:pat(?:ent)?|app(?:l(?:ication)?)?|pub(?:lication)?|laid-open)\.?){0,4}[\s.:#-]*(?:(?:nos?|number)\.?\s*[:#-]?\s*)?$/i
 const administrative =
-  /\b(?:ISBN|ISSN|TEL|FAX|DOCKET|SERIAL|CUSTOMER|CONFIRMATION|CONTROL|APPLICATION\s*\/\s*CONTROL|ATTORNEY\s+REF|FILE|CASE|ORDER|PHONE|ART UNIT|APPLICATION\s+(?:NO|NUMBER))[\s.:#-]*(?:(?:no|number|id)\.?\s*[:#-]?\s*)?$/i
+  /\b(?:ISBN|ISSN|EXHIBIT|EXH|APPENDIX|TEL|FAX|DOCKET|SERIAL|CUSTOMER|CONFIRMATION|CONTROL|APPLICATION\s*\/\s*CONTROL|ATTORNEY\s+REF|FILE|CASE|ORDER|PHONE|ART UNIT|APPLICATION\s+(?:NO|NUMBER))[\s.:#-]*(?:(?:no|number|id)\.?\s*[:#-]?\s*)?$/i
 const measurement =
-  /^\s*(?:[kmgtµμn]?(?:hz|bytes?|bits?|bps|w|v|ohms?|pa|joules?|watts?|volts?|amps?|seconds?|meters?|grams?)|pixels?|cycles?|samples?|rpm|operations?|[kmgt]b|[cmµμn]m|kg|ms|ns|kwh)\b/i
+  /^\s*(?:[kmgtµμn]?(?:hz|bytes?|bits?|bps|w|v|ohms?|pa|joules?|watts?|volts?|amps?|seconds?|meters?|grams?)|packets?|frames?|requests?|transactions?|records?|events?|pixels?|cycles?|samples?|rpm|operations?|[kmgt]b|[cmµμn]m|kg|ms|ns|kwh)\b/i
+
+// Only repair US citations with an explicit authority, a complete number
+// and a compatible kind. Never substitute letters in surrounding prose.
+const grant = /([\dOILB]{1,2}[ \t,._-]{1,6}[\dOILB]{3}[ \t,._-]{1,6}[\dOILB]{3}|[\dOILB]{7,8})/
+const publication = /([\dOILB]{4}[ \t/_-]{1,5}[\dOILB](?:[ \t_-]{0,3}[\dOILB]){6}|[\dOILB]{11})/
+const kindGap = /[ \t_,\-]{0,5}\(?/
+const repairable = new RegExp(
+  String.raw`(?<![\p{L}\d])US[ \t_:#-]{0,6}(?:` +
+    grant.source +
+    kindGap.source +
+    '(B[ _-]?[12Il!])|' +
+    publication.source +
+    kindGap.source +
+    '(A[ _-]?[19Il!])' +
+    String.raw`)\)?(?![\p{L}\d])`,
+  'giu',
+)
+
+function normalizeCitations(source: string) {
+  const proposals = new Map<number, string>()
+  let shift = 0
+  const input = source.replace(repairable, (match, g, b, p, a, index) => {
+    const rawNumber = (g ?? p).replace(/[ \t,._/-]/g, '').toUpperCase()
+    const rawKind = (b ?? a).replace(/[ _-]/g, '').toUpperCase()
+    const number = rawNumber.replace(/O/g, '0').replace(/[IL]/g, '1').replace(/B/g, '8')
+    const kind = rawKind.replace(/[IL!]/g, '1')
+    const changes = (rawNumber.match(/[OILB]/g)?.length ?? 0) + Number(rawKind !== kind)
+    if (changes > 3 || (p && !/^[12]/.test(number))) return match
+    const canonical = 'US' + number + kind
+    // Record the source against its position, so an independent clean
+    // citation can still be selected, regardless of order.
+    if (changes) proposals.set(index + shift, match)
+    shift += canonical.length - match.length
+    return canonical
+  })
+  return { input, proposals }
+}
 
 export function references(raw: string): Reference[] {
-  const input = raw
+  const source = raw
     .normalize('NFKC')
     .replace(/[\u00ad\u200b]/g, '')
     .replace(/[‐‑‒–—−]/g, '-')
@@ -33,6 +70,7 @@ export function references(raw: string): Reference[] {
     .replace(/(\b\d{4}\s*\/\s*)(\d{1,6})\s+(\d{1,6})(?!\d)/g, (m, year, a, b) =>
       a.length + b.length === 7 ? year + a + b : m,
     )
+  const { input, proposals } = normalizeCitations(source)
   const found = new Map<string, Reference>()
   const trimmed = input.trim()
   let lastEnd = -1
@@ -106,11 +144,17 @@ export function references(raw: string): Reference[] {
     }
     lastEnd = m.index! + m[0].length
     const id = office + value + kind
-    if (!found.has(id) || !review)
+    const original = proposals.get(m.index!)
+    if (original) {
+      if (!found.has(id)) found.set(id, { id, review: true, missingKind: false, original })
+    } else if (!found.has(id) || !review || found.get(id)?.original)
       found.set(id, { id, review, missingKind: office === 'EP' && !kind })
   }
   const explicit = new Set(
-    [...found.keys()].filter((id) => /[AB]\d?$/.test(id)).map((id) => id.replace(/[AB]\d?$/, '')),
+    [...found.keys()]
+      .filter((id) => !found.get(id)?.original)
+      .filter((id) => /[AB]\d?$/.test(id))
+      .map((id) => id.replace(/[AB]\d?$/, '')),
   )
   return [...found.values()].filter((r) => !explicit.has(r.id))
 }

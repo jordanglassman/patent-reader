@@ -155,3 +155,24 @@ header form .refAction:hover:not(:disabled) {
   opacity: 1;
   width: auto;
 }
+
+.multipleRefs .ocrHint {
+  border-left: 3px solid var(--accent);
+  padding-left: 10px;
+  color: inherit;
+}
+.refLine .ocrPair {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.ocrPair small {
+  color: var(--muted, #48616e);
+  font-weight: 400;
+}
+.ocrPair bdi {
+  font-family: ui-monospace, monospace;
+}
+.ocrPair span {
+  color: var(--accent);
+}

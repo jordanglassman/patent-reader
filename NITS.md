@@ -207,3 +207,7 @@ Reuse an empty reader for the first selection. Verified with the two-reference S
 ### Search field shifted when hovering over reference actions
 
 Keep button padding independent of hover. The toolbar regression checks every search action with empty and filled inputs at three viewport widths.
+
+### Malformed citations and numeric distractions
+
+Cases 6–8 now yield six unchecked OCR suggestions, six separator-only matches and no references from the administrative and measurement sample. On port 8000, approving only Seshan and Trang opened exactly those two cached documents.

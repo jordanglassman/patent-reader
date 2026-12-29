@@ -478,3 +478,7 @@ Version 6 also checks raised counters when font recognition abstains. On a same-
 ## Multi-reference opening
 
 Parse pasted text entirely in the browser. Pass only selected publication identifiers through normal reader opening, with independent verification and existing rate limits. Never resolve an application serial or shorthand into a guessed publication. Request windows synchronously in the click handler, detach the opener and stop at the first blocked popup so a retry skips earlier successes. Browser preferences determine final placement. Private child readers start separate sessions and receive the identifier through a short-lived random BroadcastChannel, keeping private numbers out of URLs and storage.
+
+### Reviewing suspected OCR errors
+
+The browser recognizes bounded substitutions in explicitly identified US citations with a complete number and compatible kind. It records the matched source after typography and label normalization, associates it with the proposed spelling by position and gives independent clean citations precedence. Separate checkbox state prevents bulk selection or a previous paste from authorizing a correction. No source text is sent for interpretation.
