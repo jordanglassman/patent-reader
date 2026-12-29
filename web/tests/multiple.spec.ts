@@ -151,7 +151,10 @@ test('batch tabs preserve the source document and pass only unique IDs', async (
   page,
   context,
 }) => {
-  await page.goto('/#US12500000B2?drawing=2')
+  // Page 2 precedes the drawings. Pin an actual sheet so late cover
+  // detection cannot change the source URL during the batch.
+  await page.goto('/#US12500000B2?drawing=5&sheet=full')
+  await expect(page.locator('.gallery img')).toHaveAttribute('alt', 'Drawing from page 5')
   await expect(page.locator('article')).toBeVisible()
   const source = page.url()
   const sent: string[] = []

@@ -1,9 +1,15 @@
 // Parse locally. A match is a candidate, never evidence that a document exists.
 export type Reference = { id: string; review: boolean; missingKind: boolean }
 const pattern =
-  /(?<![\p{L}\d])(?:(US|EP|WO)[\s:#-]*)?([12]\d{3}(?:\s*[\/.-]\s*|\s+)?(?:\d[ ,.-]+\d{3}[ ,.-]+\d{3}|\d{7}|\d{3}[ ,.-]+\d{3}|\d{6})|\d{1,2}(?:[.,-]\s*|\s+)\d{3}(?:[.,-]\s*|\s+)\d{3}|\d{1,3}[,.]\s*\d{3}|\d{1,11})(?:,?[\s-]*\(?([A-Z]\s*\d{1,2}|A(?![a-z]))\)?)?(?![\p{L}\d])/giu
+  /(?<![\p{L}\d])(?:(US|EP|WO)[\s:#-]*)?([12]\d{3}(?:\s*[\/.-]\s*|\s+)?(?:\d[ ,.-]+\d{3}[ ,.-]+\d{3}|\d{7}|\d{3}[ ,.-]+\d{3}|\d{6})|\d{1,2}(?:[.,-]\s*|\s+)\d{3}(?:[.,-]\s*|\s+)\d{3}|\d{1,3}[,.]\s*\d{3}|\d{1,11})(?:,?[\s-]*\(?((?!P\s*\d)[A-Z]\s*\d{1,2}|A(?![a-z]))\)?)?(?![\p{L}\d])/giu
+// Test the local context before treating a number without an authority as US.
 const foreign =
-  /\b(?:CN|JP|KR|GB|DE|FR|CA|AU|IN|ES|RU|TW|CH|IT|BR|MX|PCT|D|RE|USD|ISBN|ISSN|TEL|FAX|DOCKET|SERIAL(?:\s+NUMBER)?|APPLICATION\s+(?:NO|NUMBER)|CONTROL\s+NO)[\s.:#-]*(?:NO\.?\s*)?$/i
+  /\b(?:CN|JP|KR|GB|DE|FR|CA|AU|ES|RU|TW|CH|IT|BR|MX|PCT|D|RE|USD|Japanese|Chinese|German|Korean|Canadian|British|French|Australian|Indian)(?:\s+(?:pat(?:ent)?|app(?:l(?:ication)?)?|pub(?:lication)?|laid-open)\.?){0,4}[\s.:#-]*(?:(?:nos?|number)\.?\s*[:#-]?\s*)?$/i
+const administrative =
+  /\b(?:ISBN|ISSN|TEL|FAX|DOCKET|SERIAL|CUSTOMER|CONFIRMATION|CONTROL|APPLICATION\s*\/\s*CONTROL|ATTORNEY\s+REF|FILE|CASE|ORDER|PHONE|ART UNIT|APPLICATION\s+(?:NO|NUMBER))[\s.:#-]*(?:(?:no|number|id)\.?\s*[:#-]?\s*)?$/i
+const measurement =
+  /^\s*(?:[kmgtµμn]?(?:hz|bytes?|bits?|bps|w|v|ohms?|pa|joules?|watts?|volts?|amps?|seconds?|meters?|grams?)|pixels?|cycles?|samples?|rpm|operations?|[kmgt]b|[cmµμn]m|kg|ms|ns|kwh)\b/i
+
 export function references(raw: string): Reference[] {
   const input = raw
     .normalize('NFKC')
@@ -24,21 +30,21 @@ export function references(raw: string): Reference[] {
       /\b(US|EP|WO)\s+(?:(?:pat(?:ent)?s?|app(?:l(?:ication)?)?|pub(?:lication)?s?|pgpub|nos?|numbers?)\.?[\s:#-]+){1,6}(?=\d)/gi,
       '$1 ',
     )
-    // Split adjacent list entries without disturbing thousands separators.
-    .replace(/(\d{1,2},\d{3},\d{3}|\d{7,11}),(?=\d{1,2},\d{3},\d{3}\b|\d{7,11}\b)/g, '$1; ')
     .replace(/(\b\d{4}\s*\/\s*)(\d{1,6})\s+(\d{1,6})(?!\d)/g, (m, year, a, b) =>
       a.length + b.length === 7 ? year + a + b : m,
     )
   const found = new Map<string, Reference>()
   const trimmed = input.trim()
+  let lastEnd = -1
   for (const m of input.matchAll(pattern)) {
     const [, prefix, number, code] = m
     const start = m.index! + m[0].indexOf(number)
     const before = input.slice(Math.max(0, start - 75), start)
     const after = input.slice(start + number.length, start + number.length + 22)
-    // Do not treat a statutory subsection such as 102(a) as a grant.
+    // A separated initial in an author name is not a legacy grant kind.
+    // Preserve a compact kind followed by sentence punctuation.
     const kind =
-      code?.toUpperCase() === 'A' && !/^A/i.test(after) && !/^\s+A\b/.test(after)
+      code?.toUpperCase() === 'A' && !/^A/i.test(after) && !/^[ \t]+A\b(?!\.\s*\p{L})/u.test(after)
         ? ''
         : (code ?? '').replace(/\s/g, '').toUpperCase()
     const digits = number.replace(/\D/g, '')
@@ -48,8 +54,25 @@ export function references(raw: string): Reference[] {
       /\b(?:pat(?:ent)?s?|pub(?:lication)?s?|pgpub|uspn)\.?\s*(?:nos?\.?|number)?[\s:#-]*$/i.test(
         before,
       )
-    if (!prefix && (foreign.test(before) || /\d\s*\/\s*$|[$€£]\s*$|\d[.,-]$/.test(before))) continue
-    if (/^[.,]\d{1,3}(?!\d)|^\s*\/\s*\d/.test(after)) continue
+    // A comma immediately after a complete citation may start a new entry.
+    // Don't use a digit from a preceding kind code as part of the next number.
+    const adjacent = start === lastEnd + 1 && before.endsWith(',')
+    if (
+      !prefix &&
+      (foreign.test(before) ||
+        /\bIN\s*(?:Patent\s*)?(?:No\.?\s*)?$/.test(before) ||
+        administrative.test(before) ||
+        /\d\s*\/\s*$|[$€£]\s*$/.test(before) ||
+        (!adjacent && /\d[.,-]$/.test(before)))
+    )
+      continue
+    if (!tagged && !kind && measurement.test(after)) continue
+    if (/^\s*\/\s*\d|^\.\d/.test(after)) continue
+    if (
+      /^,\d/.test(after) &&
+      !/^,(?:\d{1,2},\d{3},\d{3}|\d{4}\/\d{7}|\d{1,3}:\d{1,3}|\d{7,11})(?!\d)/.test(after)
+    )
+      continue
     let value = digits
     let review = false
     if (office === 'EP') {
@@ -81,6 +104,7 @@ export function references(raw: string): Reference[] {
           !(/(?:^|[\n;,])\s*$/.test(before) && /^\s*(?:[\n;,]|$)/.test(after))
       }
     }
+    lastEnd = m.index! + m[0].length
     const id = office + value + kind
     if (!found.has(id) || !review)
       found.set(id, { id, review, missingKind: office === 'EP' && !kind })

@@ -83,8 +83,6 @@ test('1,000 distinct candidates interleaved with 4,000 duplicates and noise', ()
   expect(selected(input)).toEqual(ids)
 })
 
-// Each red case documents one observed defect. An unexpected pass prompts
-// removal of the marker when the corresponding parser fix lands.
 const defects: [string, string, string[]][] = [
   [
     'adjacent applications',
@@ -99,9 +97,8 @@ const defects: [string, string, string[]][] = [
   ['administrative ID', 'Application No. 17/123,456; Customer Number 20240001234', []],
 ]
 for (const [name, text, expected] of defects)
-  test('known recognition problem — ' + name, () => {
+  test('recognition regression — ' + name, () => {
     const actual = selected(text)
-    test.fail(true, 'Reproduced in the original multiple-reference reader')
     expect(actual, text).toEqual(expected)
   })
 
@@ -185,5 +182,91 @@ test('block after two successes and retry six references without duplicating ear
   await expect(dialog.getByText('Opened', { exact: true })).toHaveCount(2)
   await dialog.getByText('Open in tabs').click()
   expect(await page.evaluate(() => Reflect.get(window, 'urls'))).toEqual(ids.map((id) => '/#' + id))
+  expect(requests).toEqual([])
+})
+
+// Adversarial combinations: no private office actions or live retrieval.
+const distractions = [
+  'JP Patent No. 9,542,670; CN Patent Application Publication No. 2020/0123456 A1.',
+  'Customer No.: 20240001234. Confirmation number 20240001235. Attorney Docket # 20340001236.',
+  'Samples at 1,000,000 Hz, 2,500,000 pixels and 3,000,000 bytes.',
+  'Japanese Pat. No. 9,542,670; German Patent No. 8,765,432.',
+  'Application/Control Number 17/123,456. Filed 11/07/2020. See 37 C.F.R. § 1.111.',
+  'PCT/US2021/012345 and https://example.org/US9999999B1?query=US1111111B1',
+]
+const pairs: [string, string[]][] = [
+  ['2019/0123456A1,2020/0123456A1', ['US20190123456A1', 'US20200123456A1']],
+  ['US 9,542,677 B1,11,597,701 B2', ['US9542677B1', 'US11597701B2']],
+  ['9,542,677,2020/0123456 A1', ['US9542677', 'US20200123456A1']],
+  ['EP 3 820 579 B1,WO 2019/209925 A1', ['EP3820579B1', 'WO2019209925A1']],
+  ['US9542677B1,11597701B2', ['US9542677B1', 'US11597701B2']],
+]
+const suffixes = [' p 5', ' (p5)', '\nA. Chen et al.', ',4:10–12', ' at ¶¶ [0020]–[0031]']
+function* adversarial() {
+  for (const noise of distractions)
+    for (const [pair, ids] of pairs)
+      for (const locator of suffixes)
+        for (const law of [
+          '35 U.S.C. § 102(a)(1)',
+          '35 USC 103',
+          '35 U.S.C. § 103(a)',
+          '35 USC § 102(b)',
+        ])
+          for (const sep of ['\n', '\r\n', '\t', ' — ']) {
+            const text = [
+              noise,
+              'Claims 1–7 are rejected under ' +
+                law +
+                ' over Doe (U.S. Patent No. 12,500,000' +
+                locator +
+                ').',
+              'Further references: ' + pair + '. See also US 12,500,000.',
+              noise,
+            ].join(sep)
+            yield { text, expected: ['US12500000', ...ids] }
+          }
+}
+test('2,400 synthetic rejection combinations exclude misleading context and preserve exact kinds', () => {
+  let count = 0
+  for (const { text, expected } of adversarial()) {
+    expect(
+      references(text).map((r) => r.id),
+      text,
+    ).toEqual(expected)
+    expect(selected(text), text).toEqual(expected)
+    count++
+  }
+  expect(count).toBe(2400)
+})
+test('explicit legacy kinds, nested punctuation and neighboring publications remain distinct', () => {
+  for (const [input, expected] of [
+    ['US5123456A. Smith et al.', ['US5123456A']],
+    ['US 5,123,456 A (1992)', ['US5123456A']],
+    ['JP Patent No. 9,542,677; US Patent No. 9,542,677', ['US9542677']],
+    ['See in Patent No. 9,542,677', ['US9542677']],
+    ['US 9,542,677 p. 8; US 9,542,677 p5', ['US9542677']],
+    ['US 2020/0123456\nA. Garcia', ['US20200123456']],
+    ['1,000,000,000 Hz; $1,000,000.00', []],
+    [
+      'US 9,542,677 B1,11,597,701 B2,2020/0123456 A1',
+      ['US9542677B1', 'US11597701B2', 'US20200123456A1'],
+    ],
+  ] as const)
+    expect(selected(input), input).toEqual(expected)
+})
+test('actual dialog checks all seven regressions and a sample across the new matrix', async ({
+  page,
+}) => {
+  const { dialog, box, requests } = await preview(page)
+  const cases = defects.map(([, text, expected]) => ({ text, expected }))
+  let index = 0
+  for (const example of adversarial()) if (index++ % 97 === 0) cases.push(example)
+  for (const { text, expected } of cases) {
+    await box.fill(text)
+    await expect(dialog.getByRole('checkbox')).toHaveCount(expected.length)
+    expect(await dialog.locator('label:has(input:checked)').allTextContents(), text).toEqual(
+      expected,
+    )
+  }
   expect(requests).toEqual([])
 })

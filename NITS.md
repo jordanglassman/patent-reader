@@ -195,3 +195,7 @@ US20050107420A1 and US20050228031A1 use raised digits that the Linux template ca
 ### Repeatedly duplicating a reader to compare references
 
 Use the arrow for one reference, plus for a blank reader or Open multiple for pasted rejection text. Check that only selected numbers open, earlier windows are skipped after a blocked launch and the original document remains visible. See [browser checks](web/tests/multiple.spec.ts).
+
+### Office-action numbers in Open multiple
+
+Keep both publications across a comma with no space. Preserve the cited number beside a page locator or author initial. Exclude unsupported foreign patent labels, technical quantities and customer numbers. The [stress tests](web/tests/multipleStress.spec.ts) exercise all seven original reports in the dialog and check 3,600 synthetic rejection combinations in the parser.
