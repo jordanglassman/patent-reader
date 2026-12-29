@@ -167,6 +167,13 @@ test('block after two successes and retry six references without duplicating ear
     'EP3820579B1',
     'US12500000B2',
   ]
+  // Aborting the simulated first request can trigger a diagnostic settings check.
+  await page.route('**/v1/bug-reports', (route) => route.fulfill({ json: { automatic: false } }))
+  const local: string[] = []
+  await page.route('**/v1/documents', (route) => {
+    local.push(route.request().postDataJSON().identifier)
+    return route.abort()
+  })
   await box.fill([...ids, ...ids].join('\n'))
   await page.evaluate(() => {
     const urls: string[] = []
@@ -174,14 +181,17 @@ test('block after two successes and retry six references without duplicating ear
     Object.assign(window, {
       urls,
       open: () =>
-        ++calls === 3 ? null : { location: { replace: (url: string) => urls.push(url) } },
+        ++calls === 2 ? null : { location: { replace: (url: string) => urls.push(url) } },
     })
   })
   await dialog.getByText('Open in windows').click()
   await expect(dialog.getByText('4 of 6 selected')).toBeVisible()
   await expect(dialog.getByText('Opened', { exact: true })).toHaveCount(2)
   await dialog.getByText('Open in tabs').click()
-  expect(await page.evaluate(() => Reflect.get(window, 'urls'))).toEqual(ids.map((id) => '/#' + id))
+  await expect.poll(() => local).toEqual([ids[0]])
+  expect(await page.evaluate(() => Reflect.get(window, 'urls'))).toEqual(
+    ids.slice(1).map((id) => '/#' + id),
+  )
   expect(requests).toEqual([])
 })
 

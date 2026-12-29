@@ -55,7 +55,9 @@ export function OpenReferences({
   query,
   clear,
   available,
+  openHere,
 }: {
+  openHere?: (id: string) => void
   query: string
   clear: () => void
   available: boolean
@@ -140,6 +142,7 @@ export function OpenReferences({
         createPortal(
           <Multiple
             initial={draft}
+            openHere={openHere}
             close={(opened) => {
               setDraft(undefined)
               if (opened) {
@@ -154,7 +157,15 @@ export function OpenReferences({
   )
 }
 
-function Multiple({ initial, close }: { initial: string; close: (opened: boolean) => void }) {
+function Multiple({
+  initial,
+  close,
+  openHere,
+}: {
+  initial: string
+  close: (opened: boolean) => void
+  openHere?: (id: string) => void
+}) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [text, setText] = useState(initial)
   const [selected, setSelected] = useState<Record<string, boolean>>({})
@@ -175,17 +186,23 @@ function Multiple({ initial, close }: { initial: string; close: (opened: boolean
   const chosen = rows.filter((r) => r.checked)
   const enabledRows = rows.filter((r) => r.enabled)
   const allSelected = chosen.length === enabledRows.length
+  const reuse = openHere && !opened.length ? chosen[0] : undefined
   function send(target: Target) {
     const success = [...opened]
+    // Launch siblings within the click gesture before starting the current reader.
+    // Even if a popup is blocked, keep the first selection here and skip it on retry.
+    if (reuse) success.push(reuse.id)
     for (const r of chosen) {
-      if (!launch(target, r.id)) {
-        setOpened(success)
-        setError(true)
-        return
-      }
+      if (r === reuse) continue
+      if (!launch(target, r.id)) break
       success.push(r.id)
     }
-    close(true)
+    if (reuse) openHere?.(reuse.id)
+    if (success.length === opened.length + chosen.length) close(true)
+    else {
+      setOpened(success)
+      setError(true)
+    }
   }
   const cancel = () => close(!!opened.length)
   return (
@@ -286,7 +303,13 @@ function Multiple({ initial, close }: { initial: string; close: (opened: boolean
           <button
             key={target}
             disabled={!chosen.length}
-            title={'Open each selected reference in its own ' + target}
+            title={
+              reuse
+                ? chosen.length === 1
+                  ? 'Open the selected reference here'
+                  : 'Open the first reference here and each remaining reference in a new ' + target
+                : 'Open each selected reference in its own ' + target
+            }
             onClick={() => send(target)}
           >
             Open in {target}s

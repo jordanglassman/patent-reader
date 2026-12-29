@@ -79,7 +79,8 @@ test('publication variations, explicit kinds, line breaks, and lists', () => {
   ])
 })
 test('preview, selection, blocked opening and retry without duplicates', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#US12500000B2')
+  await expect(page.locator('article')).toBeVisible()
   await page.getByLabel('Open multiple references').click()
   const d = page.getByRole('dialog')
   await expect(d.getByRole('textbox')).toBeFocused()
@@ -176,4 +177,35 @@ test('batch tabs preserve the source document and pass only unique IDs', async (
   expect(sent.sort()).toEqual(['US11597701B2', 'US12600000B2'])
   await expect(page).toHaveURL(source)
   await expect(page.locator('article')).toBeVisible()
+})
+
+for (const target of ['tabs', 'windows']) {
+  test(
+    'blank reader takes the first selected reference for ' + target,
+    async ({ page, context }) => {
+      await page.goto('/')
+      await page.getByRole('button', { name: 'Open multiple references' }).click()
+      const dialog = page.getByRole('dialog')
+      await dialog
+        .getByRole('textbox')
+        .fill('US12600000B2; US12500000B2; US11597701B2; US12500000B2')
+      await dialog.getByRole('checkbox', { name: 'US12600000B2' }).uncheck()
+      const next = context.waitForEvent('page')
+      await dialog.getByText('Open in ' + target).click()
+      const other = await next
+      await expect(page.locator('.bar strong')).toHaveAttribute('title', 'US12500000B2')
+      await expect(other.locator('.bar strong')).toHaveAttribute('title', 'US11597701B2')
+      expect(context.pages()).toHaveLength(2)
+    },
+  )
+}
+test('one selection in a blank private reader stays in that session', async ({ page, context }) => {
+  await page.goto('/?private=1')
+  await page.getByRole('button', { name: 'Open multiple references' }).click()
+  const d = page.getByRole('dialog')
+  await d.getByRole('textbox').fill('US12500000B2; US12500000B2')
+  await d.getByText('Open in tabs').click()
+  await expect(page.locator('article')).toBeVisible({ timeout: 20000 })
+  await expect(page).toHaveURL(/\?private=1$/)
+  expect(context.pages()).toHaveLength(1)
 })

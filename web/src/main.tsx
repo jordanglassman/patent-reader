@@ -534,7 +534,12 @@ function App() {
           <button title="Open the requested document" disabled={busy || !available}>
             Open <ArrowRight />
           </button>
-          <OpenReferences query={query} clear={() => setQuery('')} available={available} />
+          <OpenReferences
+            query={query}
+            clear={() => setQuery('')}
+            available={available}
+            openHere={available && !doc && !early && !busy && !error ? open : undefined}
+          />
           {!privateMode && available && (!hosted || !offline) && (
             <button
               type="button"

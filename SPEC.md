@@ -199,3 +199,5 @@ For older raised numerals and mixed-width application scans, verify the running 
 ## Opening several references (R1)
 
 Keep Enter in the current reader. Shift + Enter and the arrow open a separate window. Command or Control + Enter requests a tab. The plus opens a blank focused reader. Open multiple previews US, EP and WO publication candidates from pasted prose, removes duplicates, preserves different kinds, and lets users include or exclude individual rows before opening. Require a kind for EP. Leave ambiguous bare numbers in prose unchecked.
+
+When Open multiple starts from a blank reader, use that reader for the first selected reference and launch only the remainder separately. Preserve readers already showing or loading a document.
