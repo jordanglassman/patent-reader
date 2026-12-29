@@ -110,13 +110,15 @@ form input {
   padding: 6px 10px;
   font-size: 13px;
 }
+form button {
+  padding: 8px 14px;
+  font-weight: 600;
+  font-size: 13px;
+}
 form button,
 form button:hover {
   background: var(--accent);
   color: var(--on-accent);
-  padding: 8px 14px;
-  font-weight: 600;
-  font-size: 13px;
 }
 .library {
   font-size: 13px;

@@ -203,3 +203,7 @@ Keep both publications across a comma with no space. Preserve the cited number b
 ### Extra blank tab after opening a batch
 
 Reuse an empty reader for the first selection. Verified with the two-reference Seshan and Trang example on port 8000. [Browser tests](web/tests/multiple.spec.ts) cover tabs, windows and private mode.
+
+### Search field shifted when hovering over reference actions
+
+Keep button padding independent of hover. The toolbar regression checks every search action with empty and filled inputs at three viewport widths.

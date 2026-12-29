@@ -209,3 +209,32 @@ test('one selection in a blank private reader stays in that session', async ({ p
   await expect(page).toHaveURL(/\?private=1$/)
   expect(context.pages()).toHaveLength(1)
 })
+
+test('hovering over search actions keeps the whole toolbar stationary', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('cited.theme', 'midnight'))
+  await page.goto('/')
+  const search = page.getByLabel('Patent number or URL')
+  await expect(search).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Random' })).toBeVisible()
+  await page.evaluate(() => document.fonts.ready.then(() => true))
+  const controls = page.locator('header form button')
+  const bounds = () =>
+    page.locator('header form, header form input, header form button').evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const { x, y, width, height } = node.getBoundingClientRect()
+        return [x, y, width, height]
+      }),
+    )
+  for (const width of [1440, 1024, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    for (const value of ['', 'US9542677B1']) {
+      await search.fill(value)
+      await page.mouse.move(0, 0)
+      const original = await bounds()
+      for (const button of await controls.all()) {
+        await button.hover()
+        expect(await bounds(), width + 'px ' + (await button.getAttribute('title'))).toEqual(original)
+      }
+    }
+  }
+})
