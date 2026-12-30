@@ -215,3 +215,7 @@ Cases 6–8 now yield six unchecked OCR suggestions, six separator-only matches 
 ### Private batch exceeded the session limit
 
 Count confirmed handoffs instead of created windows. Keep excess selections and manual OCR approvals in the original reader for retry. The browser regression covers refusal, dismissal, resuming and retrying without resending the first reference.
+
+### Large reader text responses slow opening on limited connections
+
+Local gzip reduced 165 saved text payloads from 329.3 MB to 21.0 MB with identical decoded bytes. Verify progressive delivery through the hosting proxy before rollout.

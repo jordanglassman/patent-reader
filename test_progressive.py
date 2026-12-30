@@ -1,5 +1,6 @@
 """Synthetic publications and offline requests only."""
 import asyncio
+import zlib
 import json
 from threading import Event
 from unittest.mock import Mock
@@ -139,8 +140,15 @@ def test_admitted_stream_uses_one_open_and_two_fetches(pilot):
 def capture_offer(app, offered):
     # HTTPX buffers until the final response. Observe the intermediate ASGI frame.
     async def intercept(scope, receive, send):
+        decoder = None
+
         async def capture(message):
+            nonlocal decoder
+            if message['type'] == 'http.response.start' and dict(message['headers']).get(b'content-encoding') == b'gzip':
+                decoder = zlib.decompressobj(31)
             body = message.get('body', b'')
+            if decoder and body:
+                body = decoder.decompress(body)
             if message['type'] == 'http.response.body' and b'"verifiedPdf"' in body:
                 offered.set_result(json.loads(body)['verifiedPdf'])
             await send(message)

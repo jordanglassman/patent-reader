@@ -37,6 +37,7 @@ from .pdf_pages import render_page
 from .contract import Manifest, Metadata
 from .resources import Busy, jobs
 from .traffic import Limited, Window
+from .text_encoding import MIN_BYTES, PreviewGzip, accepts_gzip, text_response
 from .mail_quota import MailQuota
 from .bug_reports import DiagnosticReport, Mailbox, Report, automatic_enabled, send_once
 from .service import Reader, Unresolved, early_pdf, early_text
@@ -59,7 +60,7 @@ class OpenRequest(BaseModel):
     mode: Literal['open', 'cached', 'retry', 'refresh'] = 'open'
 
 
-async def progressive_open(operation: Callable[[], dict], *,
+async def progressive_open(operation: Callable[[], dict], *, compress: bool = False,
                            pending: dict[str, tuple[str, Reader, bytes]] | None = None,
                            owner_id: str = '', active: Reader | None = None) -> dict | Response:
     """One bounded open. Until text is ready the ordinary HTTP error contract applies."""
@@ -104,26 +105,35 @@ async def progressive_open(operation: Callable[[], dict], *,
     if not first.done():
         return task.result()
 
+    headers = {'Vary': 'Accept-Encoding'}
+    encoder = PreviewGzip() if compress and len(first.result()) >= MIN_BYTES else None
+    if encoder:
+        headers['Content-Encoding'] = 'gzip'
+
     async def frames():
         try:
-            yield first.result()
+            preview = first.result()
+            yield await run_in_threadpool(encoder.preview, preview) if encoder else preview
             if pending is not None and active is not None:
                 await asyncio.wait((verified, task), return_when=asyncio.FIRST_COMPLETED)
                 if verified.done() and not task.done():
                     edition, digest = verified.result()
-                    yield (json.dumps(dict(verifiedPdf=dict(
+                    offer_frame = (json.dumps(dict(verifiedPdf=dict(
                         edition=edition, sha256=digest, ticket=ticket))) + '\n').encode()
+                    yield encoder.store(offer_frame) if encoder else offer_frame
             result = await task
             manifest = Manifest.model_validate(result).model_dump_json(exclude_unset=True)
-            yield b'{"manifest":' + manifest.encode() + b'}\n'
+            last = b'{"manifest":' + manifest.encode() + b'}\n'
         except (HTTPException, Capacity, Busy) as exc:
             status = exc.status_code if isinstance(exc, HTTPException) else 413 if isinstance(exc, Capacity) else 503
-            yield json.dumps(dict(error=status)).encode() + b'\n'
+            last = json.dumps(dict(error=status)).encode() + b'\n'
         finally:
             if not task.done():
                 task.cancel()
 
-    return StreamingResponse(frames(), media_type='application/x-ndjson')
+        yield encoder.store(last, final=True) if encoder else last
+
+    return StreamingResponse(frames(), media_type='application/x-ndjson', headers=headers)
 
 
 def configure_pdf_tools() -> None:
@@ -397,6 +407,7 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
                 and not active.offline):
             return await progressive_open(
                 lambda: resolve_document(request, body, active),
+                compress=accepts_gzip(request),
                 pending=pending_pdfs if request.headers.get('x-reader-pdf') == '1' else None,
                 owner_id=owner(request), active=active)
         return await run_in_threadpool(resolve_document, request, body, active)
@@ -511,7 +522,8 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         return Response(png, media_type='image/png')
 
     @documents.get('/documents/{edition}/{revision}/{asset}')
-    def get_asset(edition: str, revision: str, asset: str, cache: Cache = Depends(protected_cache)) -> Response:
+    def get_asset(request: Request, edition: str, revision: str, asset: str,
+                  cache: Cache = Depends(protected_cache)) -> Response:
         record = cache.find(edition, revision)
         if record is None:
             raise HTTPException(404)
@@ -558,6 +570,8 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         data = cache.read(ref['sha256'])
         if data is None:
             raise HTTPException(409, 'Damaged or missing artifact. Reopen to repair.')
+        if asset == 'text':
+            return text_response(request, data)
         return Response(data, media_type=mime)
 
     @documents.get('/documents/{edition}/{revision}/figures/{page}')
@@ -583,10 +597,11 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         return dict(pdfSha256=record['pdf']['sha256'], page=page, figures=figures)
 
     @documents.get('/documents/{edition}/{revision}/{asset}/pages/{page}')
-    def get_page(edition: str, revision: str, asset: str, page: int, cache: Cache = Depends(protected_cache)) -> Response:
+    def get_page(request: Request, edition: str, revision: str, asset: str, page: int,
+                 cache: Cache = Depends(protected_cache)) -> Response:
         if page < 1 or asset not in ('pdf', 'preview'):
             raise HTTPException(404)
-        pdf = get_asset(edition, revision, asset, cache)
+        pdf = get_asset(request, edition, revision, asset, cache)
         try:
             with jobs.job(object()):
                 image = render_page(bytes(pdf.body), page)

@@ -245,6 +245,10 @@ December 22 local integration on faf75f2 retained full PDF downloads and Google-
 
 Five temporary XML/PDF records built with the prior processor were readable before and after offline reprocessing. The complete manifests matched after excluding revision and drawing version. Prior revisions remained readable. The five rebuilds took 13.31 seconds total locally. The [cache regression](test_odp_fallback.py) also checks idempotence and zero retrievals. Before deployment, repeat comparisons with the Linux OCR build and measure resource use during the one-time cache upgrade.
 
+### Reader text compression
+
+Compress text on demand at gzip level 4 to avoid extra cache versions and cover private reads. Use a worker for the large preview. Flush the preview immediately, then store subsequent records as uncompressed DEFLATE blocks in the same gzip member. This keeps one-use tickets outside the compression dictionary and lets browsers decode records incrementally. Leave binary assets and unrelated endpoints alone. Measure encoding overhead on fast connections alongside transfer savings.
+
 ### Progressive text on uncached opens
 
 The [v1 open contract](LOCAL_API.md) supports a progressive response with two records by default. A request-scoped callback sends a provisional Google tree only after a unique edition match, a valid publication date and the existing usable-text check. The same worker continues under the original job limits, admission and fetch accounting. The preview has no revision URL. Private tabs use their existing memory-only reader. Authenticated XML still goes through the existing policy and publication checks before release. Offline reads, cache hits, retries and refreshes use the ordinary response.

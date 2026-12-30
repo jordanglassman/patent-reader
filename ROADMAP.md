@@ -43,6 +43,7 @@ Documentation review precedes engineering. Each milestone ends with reproducible
 
 - [x] Local PDF scan reuse · Verify one extraction for eligible opens, independent [label validation](test_paragraph_labels.py) and [fallback identity checks](test_odp_fallback.py).
 - [x] Local progressive PDF · Exercise one-use access, failed and mismatched offers, retained viewport and private isolation in [API](test_progressive.py) and [browser](web/tests/progressive.spec.ts) checks. Validate through the staging proxy before rollout.
+- [x] Local text compression · [Transport tests](test_text_encoding.py) verify content integrity, private access and incremental decoding. Compare first readable text and final readiness separately under network throttling.
 - [x] Local progressive opens · [Offline API checks](test_progressive.py) and [browser checks](web/tests/progressive.spec.ts) cover early reading, final verification, private isolation, refresh safety and interrupted streams. Verify delivery through the Linux proxy before rollout.
 
 ## M4 — Working reader (R3, R5, R7–R8)
