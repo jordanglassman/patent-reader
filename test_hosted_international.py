@@ -33,6 +33,7 @@ def test_packaged_factory_capabilities(tmp_path, monkeypatch):
     c = admit(create_hosted_app(), Invitations(tmp_path/'access.db', ORIGIN))
     library = c.get('/v1/library').json()
     assert library['woEnabled'] and library['privateLibrary'] and library['editions'] == []
+    assert c.post("/v1/applications", json={"serial": "18/680,514"}).status_code in (404, 405)
     assert c.post('/v1/private').json()['woEnabled']
     for ed in ('EP3785419B1', 'WO2023108697A1', 'US12500000B2'):
         assert c.post('/v1/documents', json={'identifier': ed}).status_code == 404

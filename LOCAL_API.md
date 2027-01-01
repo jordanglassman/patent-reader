@@ -267,3 +267,11 @@ The local chemistry review job is local.citedref.chemistry-live-8000 and uses ru
 ### PDF page numbering
 
 An optional `pdf.pageGap` object records an observed jump in printed numbering. The one-based physical positions `beforePage` and `afterPage` are navigation targets. The corresponding `beforePrinted` and `afterPrinted` numbers describe the printed headers. The PDF href remains usable with `status.pdf` set to `review` and `complete` set to false. Drawing status can independently be `confirmed_absent`. Absence of the field does not guarantee completeness.
+
+Local-only POST /v1/applications accepts `{"serial":"18/680,514"}` and returns a JSON array of edition identifiers matching the latest local application metadata. No external lookup or cache writes. Never mounted on the hosted or private API.
+
+### Optional local public catalog
+
+Run `python build_filing_catalog.py runs/pv-serial-check/lookup.db runs/weekly-2026 runs/filings.db` with the validated research databases. Set PATENT_READER_FILING_INDEX to override the path. Restart after first installation. The builder is pinned to these snapshots and remains the bootstrap step. See DEPLOYMENT.md for incremental updates.
+
+When library or private session startup returns filingIndex=true, POST the same formatted serial to /v1/filings or /v1/private/filings with the private session header on the latter. Each result contains edition, day and withdrawalUnchecked. An empty array means no supported public match. A 503 signals catalog failure. No serial is placed in the API URL. Document retrieval remains separate.

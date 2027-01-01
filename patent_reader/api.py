@@ -54,6 +54,10 @@ READER_CSP = (
 )
 
 
+class FilingRequest(BaseModel):
+    serial: str = Field(pattern=r'^[0-9]{2}/[0-9]{3},[0-9]{3}$')
+
+
 class OpenRequest(BaseModel):
     identifier: str = Field(min_length=1, max_length=1024)
     related_ep: str | None = Field(default=None, pattern=r'^EP[0-9]{7}(A[12]|B1)@[0-9a-f]{64}$')
@@ -193,6 +197,13 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
             # Wrap only after validating the US provider and wiring its admin controls.
             from .combined import CombinedReader
             reader = CombinedReader(reader.cache, offline=reader.offline, fetch=reader.fetch, us_reader=reader)
+    configured_catalog = os.environ.get('PATENT_READER_FILING_INDEX')
+    catalog = Path(configured_catalog or 'runs/filings.db')
+    if access and configured_catalog and not catalog.is_absolute():
+        raise ValueError('Hosted filing index requires an absolute path')
+    # Keep the route available during an outage. Never substitute reading history.
+    indexed = (bool(configured_catalog) and (access is not None or local_reader)
+               or local_reader and catalog.is_file())
     images = Images()
     sessions = Sessions(reader)
     mail = Mailbox.configured() if access and not reader.offline else None
@@ -265,6 +276,11 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         response.headers['Cache-Control'] = 'private, no-store'
         return response
 
+    if access is None:
+        @app.post('/v1/applications')
+        def applications(body: FilingRequest) -> list[str]:
+            return reader.cache.filing_editions(body.serial)
+
     @app.get('/v1/library')
     def library(request: Request) -> dict:
         if access:
@@ -277,6 +293,8 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
                 result['europeanPreview'] = True
         if getattr(reader, 'wo_enabled', False):
             result['woEnabled'] = True
+        if indexed:
+            result['filingIndex'] = True
         if can_automate(request):
             result['automaticReports'] = True
         return result
@@ -349,6 +367,8 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
             visitor = owner(request)
             result = dict(token=sessions.start(visitor), offline=reader.offline,
                           sessionLimit=sessions.limit(visitor))
+            if indexed:
+                result['filingIndex'] = True
             if reader.ep_preview:
                 result['europeanPreview'] = True
             if getattr(reader, 'wo_enabled', False):
@@ -372,6 +392,17 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
         if token:
             raise HTTPException(400, 'Private requests require a private route')
         return reader
+
+    if indexed:
+        from .filings import choices
+
+        @app.post('/v1/filings', dependencies=[Depends(active_reader)])
+        @app.post('/v1/private/filings', dependencies=[Depends(active_reader)])
+        def public_filings(body: FilingRequest) -> list[dict]:
+            try:
+                return choices(catalog, body.serial)
+            except (ValueError, OSError, sqlite3.Error):
+                raise HTTPException(503, 'Filing catalog unavailable') from None
 
     def protected_cache(active: Reader = Depends(active_reader)):
         cache = active.cache

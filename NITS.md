@@ -223,3 +223,12 @@ Local gzip reduced 165 saved text payloads from 329.3 MB to 21.0 MB with identic
 ### Wrong parent on US20260117133A1 (CR-DF689B3A2D04)
 
 The parent table listed 18/650,514. Paragraph [0001] identifies 18/680,514. The family and priority links agree on US12530348B2. Verify the conflict warning and navigation in the saved-pair browser regression.
+
+### Opening a US filing by serial
+
+Entering 18/680,514 offers the application publication and grant separately. The serial test covers both choices and a missing match. Open multiple continues to ignore administrative serials in pasted correspondence.
+
+### Filing coverage
+The local public catalog covers supported editions through December 2026. Absence does not establish that a filing is unpublished. The September 22 grant choices disclose the missing withdrawal check.
+
+After rollback, an open lookup tab offers Reload reader. A private reload starts a fresh session. An unavailable catalog must show an error without suggesting the filing is absent.

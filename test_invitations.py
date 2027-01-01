@@ -279,3 +279,35 @@ def test_retry_after_covers_both_slots_and_both_windows(monkeypatch):
     now = 63
     limit.take('a', 2)
     assert limit.counts == {'a': 2}
+
+
+def test_hosted_catalog_requires_explicit_configuration_and_admission(store, tmp_path, monkeypatch):
+    import sqlite3
+    reader = Reader(Cache(tmp_path/'cache'), offline=True)
+    path = tmp_path/'runs'/'filings.db'
+    path.parent.mkdir()
+    with sqlite3.connect(path) as db:
+        db.executescript("""
+            PRAGMA user_version=1;
+            CREATE TABLE filings(serial,edition,day,source);
+            INSERT INTO filings VALUES ('09123456','US12345678B2','2026-01-20','synthetic');
+        """)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv('PATENT_READER_FILING_INDEX', raising=False)
+    limited = TestClient(create_app(reader, access=store), base_url=ORIGIN, headers=HEADERS)
+    assert limited.post('/access/redeem', content=code(store)).status_code == 204
+    assert 'filingIndex' not in limited.get('/v1/library').json()
+    assert limited.post('/v1/filings', json={'serial': '09/123,456'}).status_code in (404, 405)
+    monkeypatch.setenv('PATENT_READER_FILING_INDEX', 'runs/filings.db')
+    with pytest.raises(ValueError):
+        create_app(reader, access=store)
+    monkeypatch.setenv('PATENT_READER_FILING_INDEX', str(path))
+    client = TestClient(create_app(reader, access=store), base_url=ORIGIN, headers=HEADERS)
+    body = {'serial': '09/123,456'}
+    assert client.post('/v1/filings', json=body).status_code == 401
+    assert client.post('/access/redeem', content=code(store)).status_code == 204
+    assert client.get('/v1/library').json()['filingIndex']
+    assert client.post('/v1/filings', json=body).json()[0]['edition'] == 'US12345678B2'
+    assert client.post('/v1/private/filings', json=body).status_code == 410
+    path.rename(tmp_path/'offline.db')
+    assert client.post('/v1/filings', json=body).status_code == 503

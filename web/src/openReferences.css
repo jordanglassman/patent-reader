@@ -176,3 +176,20 @@ header form .refAction:hover:not(:disabled) {
 .ocrPair span {
   color: var(--accent);
 }
+
+.applicationChoices .serialChoice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 12px;
+  height: auto;
+  color: inherit;
+}
+.applicationChoices .serialChoice:hover,
+.applicationChoices .serialChoice:focus-visible { border-color: var(--accent); }
+.applicationChoices strong, .applicationChoices a { color: var(--accent); }
+.applicationChoices a { font-size: 13px; }

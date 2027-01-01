@@ -8,13 +8,13 @@ export class PrivateCapacity extends Error {}
 
 let token = ''
 let timer: number
-export async function beginPrivate(expire: () => void, preview?: (active: boolean, wo: boolean) => void): Promise<boolean> {
+export async function beginPrivate(expire: () => void, preview?: (active: boolean, wo: boolean, indexed: boolean) => void): Promise<boolean> {
   const response = await fetch('/v1/private', { method: 'POST', cache: 'no-store' })
   if (response.status === 429) throw new PrivateCapacity()
   if (!response.ok) throw Error('Private mode unavailable')
   const session = await response.json()
   if (!/^[\w-]{43}$/.test(session.token) || typeof session.offline !== 'boolean') throw Error()
-  preview?.(session.europeanPreview === true, session.woEnabled === true)
+  preview?.(session.europeanPreview === true, session.woEnabled === true, session.filingIndex === true)
   if (Number.isSafeInteger(session.sessionLimit) && session.sessionLimit >= 1 && session.sessionLimit <= 4)
     privateSessionLimit = session.sessionLimit
   token = session.token

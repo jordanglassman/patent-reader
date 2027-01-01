@@ -1,3 +1,4 @@
+import { applicationSerial } from './ApplicationLookup'
 import { useEffect, useRef, useState, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowUpRight, Layers, Plus, X } from 'lucide-react'
@@ -78,7 +79,7 @@ export function receivePrivate(open: (id: string) => void, fail: () => void) {
   }, 8000)
   channel.onmessage = (e) => {
     clearTimeout(timeout)
-    if (typeof e.data === 'string' && references(e.data)[0]?.id === e.data) {
+    if (typeof e.data === 'string' && (applicationSerial(e.data) === e.data || references(e.data)[0]?.id === e.data)) {
       open(e.data)
       channel.postMessage('accepted')
     } else {
@@ -112,7 +113,8 @@ export function OpenReferences({
   const input = useRef<HTMLButtonElement>(null)
   const field = () => input.current?.form?.querySelector('input')
   function single(target: Target) {
-    const refs = references(query)
+    const serial = applicationSerial(query)
+    const refs = serial ? [{ id: serial, review: false, missingKind: false }] : references(query)
     if (refs.length !== 1 || refs[0].missingKind || refs[0].review) {
       if (!hidden) setDraft(query)
       setHidden(false)

@@ -492,3 +492,15 @@ The browser recognizes bounded substitutions in explicitly identified US citatio
 ### Private batch admission
 
 POST /v1/private reports the per-reader session ceiling in sessionLimit. Older responses default to two. Only the server knows current availability and enforces both the visitor and total limits. The dialog budgets one slot for itself. Each sibling acknowledges receipt of a validated identifier over its one-use channel after admission. This confirms transfer only. Retrieval and any document errors belong to that reader. A refusal, timeout or blocked popup leaves the selection pending. No retry runs without a user gesture. Hidden drafts live only in the original reader and are discarded on session expiry or navigation away.
+
+### US application serials
+
+Match slash-form input separately from grant and publication normalization. The bundled public index contains filing identifiers from the 165-document public validation sample and the two individually verified publications for 18/680,514. Generate it with build_application_index.py using reviewed public manifest paths or HTML named by exact edition. Exclude conflicting serials for the same publication. Keep private histories and raw documents out of the index.
+
+Only the single-user local reader supplements the index with latest cached filing metadata. Private and hosted readers can use the public index and same-filing links in the open document. Require an explicit choice. A manual Google Patents link is available only in regular online mode.
+
+### Local public filing catalog
+
+The offline builder joins validated PatentsView mappings through 2025 with 2026 weekly records. Keep provenance, exclude withdrawn rows and unsupported kinds, and reject conflicting edition assignments before atomic replacement. The separate September 22 source lacks independent withdrawal reconciliation. A local capability selects the public catalog in both tab modes, independent of history. Hosted readers opt in with an absolute catalog path. Unconfigured hosted readers retain their prior behavior.
+
+Build subsequent versions offline from an immutable snapshot. Check each publication stream independently for missing weeks and require a higher revision to replace a release. Reconcile the report, withdrawal list, document list and XML. Record source hashes for replay detection. Source authenticity still depends on obtaining trusted archives. Keep the updater outside the serving process. Each lookup resolves the active symlink and opens one read-only database, so old requests can finish across an atomic switch.

@@ -52,6 +52,8 @@ Documentation review precedes engineering. Each milestone ends with reproducible
 
 - [x] Verify claim tree navigation, grouped cancellations, multiple references and conflicting links in [claim tree tests](web/tests/claimTree.spec.ts).
 - [x] Check conflicting continuation links with US20260117133A1 and verify the parent opens US12530348B2.
+- [x] Local serial lookup · Verify both choices for 18/680,514, unknown numbers, session isolation and office-action noise.
+- [x] Expand serial coverage beyond the small public index with a verified bulk filing dataset.
 - [x] Local family navigation from saved source links. Test same-filing navigation, browser history, bidirectional continuations-in-part, divisional children, private sessions and conflicting evidence.
 - [x] Check the Related applications tree and collapsed source paragraphs against saved grants and publications, including unheaded opening priority statements and section boundaries. See [browser tests](web/tests/related.spec.ts).
 
@@ -280,3 +282,7 @@ The current fallback uses evidence about the file, with no publication date cuto
 - [x] Locally preview synthetic rejection text, preserve explicit editions, choose tabs or windows and recover from partial pop-up blocking. Verify private opening and shortcuts in [browser tests](web/tests/multiple.spec.ts).
 
 - [x] Verify individual approval of OCR corrections, separator cleanup and numeric distractors in [multiple-reference stress tests](web/tests/multipleStress.spec.ts).
+
+### Local filing lookup
+- Verify exact edition and date against the held-out 2026 records, both choices for 18/680,514, corrections, missing matches, and private isolation.
+- Reconcile the September 22 grant withdrawal report when available. Verify weekly replay, corrections, concurrent index swaps and rollback in both modes before hosted rollout.

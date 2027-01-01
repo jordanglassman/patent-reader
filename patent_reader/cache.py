@@ -144,6 +144,18 @@ class Cache:
                        (revision, record['edition'], record['number'], data))
         return revision
 
+    def filing_editions(self, serial: str) -> list[str]:
+        """Exact latest filing metadata for the single-user local library only."""
+        with closing(sqlite3.connect(self.index)) as db:
+            rows = db.execute("""
+                SELECT edition, revision, manifest FROM revisions
+                WHERE rowid IN (SELECT max(rowid) FROM revisions GROUP BY edition)
+                AND json_extract(CAST(manifest AS TEXT), '$.metadata.application_number') = ?
+                ORDER BY edition""", ('US' + serial,))
+            return [edition for edition, revision, data in rows
+                    if re.fullmatch(r'US(?:[0-9]{11}A[19]|[0-9]{1,8}(?:A|B[12]))', edition)
+                    and digest(data) == revision and json.loads(data).get('edition') == edition]
+
     def find(self, key: str, revision: str | None = None) -> dict | None:
         with closing(sqlite3.connect(self.index)) as db:
             if revision:

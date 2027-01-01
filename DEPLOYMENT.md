@@ -253,3 +253,21 @@ The mail provider must accept authenticated SMTP over implicit TLS on port 465. 
 The hosted factory enables US, EP and WO routes behind the existing admission middleware. The release includes epo_preview.py, epo_live.py and wo_live.py plus only the two international review manifests, evidence/epo-preview.json and evidence/wo-sheets.json. Check the extracted archive with deploy/verify_release.py before startup. Run the smoke test from the release directory without adding checkout paths or supplementary modules.
 
 Keep ep-traffic.sqlite3 and wo-traffic.sqlite3 in the persistent cache directory across service restarts. They store transfer timing, byte reservations and cooldowns. Do not replace them with empty files during a release. Verify the hidden library, US fallback controls, EP-to-WO relationship checks, private session expiry and both hosted and provider limits through the proxy. Rehearse rollback with mixed cached editions before production deployment.
+
+### Optional US application lookup
+
+Keep immutable, versioned SQLite catalogs outside the release, reader cache and web root. Give the service read-only access. Set PATENT_READER_FILING_INDEX to the absolute path of a stable symlink and restart on first configuration. Omit the setting to retain limited hosted coverage. Verify admission, both choices for 18/680,514, correction labels, withdrawal warnings and private session enforcement.
+
+Use trusted, independently verified USPTO bibliographic archives on an offline build host with Python 3.12 and lxml. For example, with a snapshot through December 2026, run the following with the next scheduled archives when available.
+
+    python update_filing_catalog.py current.db next.db ipgb20270105_wk01.zip ipab20270107_wk01.zip
+
+Use a fresh output name and allow space for another complete catalog plus temporary journal files. Never edit the base in place. Exact repeats are safe. Corrections require a higher numbered revision. Unexpected formats or schedule changes require review. The bootstrap September 22, 2026 grant warning remains until replaced with reconciled bibliographic data.
+
+Verify the output digest after transfer and check representative additions, withdrawals and unchanged choices before activation. Atomically rename a temporary symlink over the active link on the same filesystem. Retain the previous file and reverse the switch for rollback. No restart is needed for catalog swaps. If rolling back the application, reload existing reader tabs and start fresh private sessions. A configured catalog outage returns 503. Restore the last known good version.
+
+### Stage it and Ship it
+
+Run `deploy/release.sh stage` or `deploy/release.sh ship` from the reviewed release checkout with its local Python environment, locked web dependencies, offline test cache, Chrome and the validated Docker image. Set READER_CATALOG to the absolute public database path, READER_RUNS to the private operations directory and READER_HOST to the pinned Lightsail IPv4 address for shipping. The operations directory holds lightsail/static-host, current-production.commit and current-production.manifest (SHA-256 of the deployed deploy/release.json). Keep these inputs outside Git.
+
+Ship runs staging first and waits for console verification of the single named snapshot. Keep the terminal alive. Inspect the printed release directory and the server's safe/result if interrupted. Check safe/verified and the live manifest before retrying. The transient unit owns recovery during maintenance. Preserve the previous runtime, prior configuration and protected backup. Roll back code and index together without restoring stale admissions. Push only the verified commit to its reviewed branch. For schema or dependency changes, extend the rehearsal and recovery procedure first.

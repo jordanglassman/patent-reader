@@ -1,3 +1,4 @@
+import { ApplicationLookup, applicationSerial } from './ApplicationLookup'
 import { OpenReferences, receivePrivate, rejectPrivate } from './OpenReferences'
 import { WoEnabled, OpenFamily } from './FamilyNavigation'
 import { NumeralProvider } from './Numerals'
@@ -269,6 +270,7 @@ function App() {
   const [storageWarning, setStorageWarning] = useState(false)
   const [sessionMessage, setSessionMessage] = useState('Starting private session…')
   const [unrestricted, setUnrestricted] = useState(false)
+  const [indexed, setIndexed] = useState(false)
   const [hosted, setHosted] = useState<boolean>()
   const [saved, setSaved] = useState<string[]>([])
   const [info, showInfo] = useState<InfoSection>()
@@ -317,6 +319,7 @@ function App() {
     const timer = window.setTimeout(() => setWaiting(true), 2000)
     return () => window.clearTimeout(timer)
   }, [busy])
+  const [filing, setFiling] = useState<string>()
   const [query, setQuery] = useState('')
   const search = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -344,6 +347,11 @@ function App() {
     void open(identifier)
   }
   async function open(identifier: string, mode = 'open', localInventory = hosted === false) {
+    const serial = applicationSerial(identifier)
+    if (serial && !european) {
+      setFiling(serial)
+      return
+    }
     pending.current?.abort()
     const controller = (pending.current = new AbortController())
     setError(undefined)
@@ -444,11 +452,12 @@ function App() {
         setQuery('')
         setError(undefined)
         setRetryOpen(undefined)
+        setFiling(undefined)
         setSessionMessage(
           'Private session ended after 30 minutes without a request. Reload to start again.',
         )
         void endPrivate()
-      }, (ep, enabled) => { setEuropean(ep); setWo(enabled) })
+      }, (ep, enabled, catalog) => { setEuropean(ep); setWo(enabled); setIndexed(catalog) })
         .then((offline) => {
           setOffline(offline)
           setAvailable(true)
@@ -470,18 +479,19 @@ function App() {
     }
     const navigate = () => location.reload()
     window.addEventListener('popstate', navigate)
-    read<{ woEnabled?: boolean; europeanPreview?: boolean; automaticReports?: boolean; offline: boolean; editions: string[]; privateLibrary?: boolean; unrestricted?: boolean }>('/v1/library')
-      .then(({ woEnabled, europeanPreview, offline, editions, privateLibrary, unrestricted, automaticReports }) => {
+    read<{ filingIndex?: boolean; woEnabled?: boolean; europeanPreview?: boolean; automaticReports?: boolean; offline: boolean; editions: string[]; privateLibrary?: boolean; unrestricted?: boolean }>('/v1/library')
+      .then(({ filingIndex, woEnabled, europeanPreview, offline, editions, privateLibrary, unrestricted, automaticReports }) => {
         setWo(woEnabled === true)
         setEuropean(europeanPreview === true)
         setAutomatic(!offline && automaticReports === true)
+        setIndexed(filingIndex === true)
         setHosted(!!privateLibrary)
         setUnrestricted(unrestricted === true)
         if (!privateLibrary) setSaved(editions)
         setOffline(offline)
         setAvailable(true)
         if (pending.current) return
-        const requested = linkedEdition() ?? /^#(US(?:[1-9]\d{0,7}|[12]\d{10})|WO\d{10})$/.exec(location.hash)?.[1]
+        const requested = applicationSerial(location.hash.slice(1)) ?? linkedEdition() ?? /^#(US(?:[1-9]\d{0,7}|[12]\d{10})|WO\d{10})$/.exec(location.hash)?.[1]
         if (requested) void open(requested, 'open', !privateLibrary)
         else if (woEnabled && /^#(EP|WO)/i.test(location.hash)) {
           setError({ stage: 'Reader link', messages: ['Invalid publication link. Include the publication kind.'], action: 'Open a reader link.', expected: 'An EP or WO edition with kind code.', details: [] })
@@ -521,7 +531,7 @@ function App() {
           <input
             ref={search}
             aria-label="Patent number or URL"
-            title={numberTip + ' · Enter here · Shift + Enter in a new window · ⌘ / Ctrl + Enter in a new tab'}
+            title={numberTip + (!european ? ' · US application serials such as 18/680,514 show available publications' : '') + ' · Enter here · Shift + Enter in a new window · ⌘ / Ctrl + Enter in a new tab'}
             autoComplete="off"
             spellCheck={false}
             disabled={!available}
@@ -530,7 +540,7 @@ function App() {
             onChange={(e) => setQuery(e.target.value)}
             required
           />
-          <button title="Open the requested document" disabled={busy || !available}>
+          <button title={applicationSerial(query) ? "Choose a publication for this US application" : "Open the requested document"} disabled={busy || !available}>
             Open <ArrowRight />
           </button>
           <OpenReferences
@@ -597,6 +607,8 @@ function App() {
         {!privateMode && hosted && <ForgetBrowser unrestricted={unrestricted} />}
         <Appearance />
       </header>
+      {available && filing && <ApplicationLookup key={filing} indexed={indexed} serial={filing} local={hosted === false} offline={offline} doc={doc}
+        close={() => { setFiling(undefined); search.current?.focus() }} open={id => void open(id)} />}
       {storageWarning && <p role="alert">Browser storage unavailable. Previous reading history could not be cleared.</p>}
       {busy && !early && (
         <div role="status" className="openingStatus">
@@ -639,7 +651,7 @@ function App() {
             ) : (
               <>
                 {combined ? <>
-                  <p>Enter a US grant or application, an EP publication with A1, A2 or B1, or a WO number such as WO 2020/012442.</p>
+                  <p>Enter a US patent, publication or application serial (e.g. 18/680,514), an EP publication with A1, A2 or B1, or a WO number such as WO 2020/012442.</p>
                   <p>{offline
                     ? hosted ? 'Enter a previously saved publication. Online retrieval is disabled.'
                       : 'Choose a saved publication from Cache. Online retrieval is disabled.'

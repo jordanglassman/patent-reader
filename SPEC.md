@@ -35,6 +35,7 @@ Require independent, expiring and revocable reader and operator sessions for the
 ## Read and reuse
 
 - Flag conflicting parent serials. Require an explicit continuation statement and corroborating publication links before replacing a disputed link.
+- Accept slash-form US application serials in single-reference search. Offer explicit publication choices for the filing. Preserve bare grant numbers and exclude administrative serials from batch extraction.
 - In Related applications, provide on-demand navigation to explicitly linked US publications, grouped by same filing, parent, child or wider family. Keep private navigation within the current session. Never derive a publication from a serial number or infer a direct relationship from family membership.
 - Offer a collapsed Related applications drawer under the bibliography for recognized opening cross-references. Preserve wording and paragraph labels and link to the original description. Show explicitly stated relationships as a tree above the separately collapsed original paragraphs. Flag partial results, avoid ambiguous links and do not infer priority entitlement.
 - Show applicant, application number, filing date, application publication date and grant date under the title. Qualify applicant names sourced from filing events. Keep unavailable fields explicit. Show the first named inventor with a control to expand and collapse the remaining names in source order.
@@ -207,3 +208,9 @@ When Open multiple starts from a blank reader, use that reader for the first sel
 In Open multiple, distinguish formatting cleanup from suspected OCR substitutions. Display the source and proposed identifier together. Leave every proposed change unchecked, exclude it from bulk selection and reset approvals after edits. Exclude exhibit numbers and technical quantities from inferred US references.
 
 Private batches count the current reader against the session limit. Confirm each new session and identifier transfer before marking its row opened. Keep refused, blocked and excess selections in memory for retry. Allow resuming the list in the same reader until discarded or the private session ends.
+
+### US public filing catalog
+
+Resolve explicit slash-form filing numbers locally using a read-only public catalog when installed. Show separate dated choices, including corrections. Preserve leading zeros and distinguish missing matches from outages. Never query reading history in private mode.
+
+Hosted lookup requires an explicitly configured catalog, admission and existing request limits. Validate weekly updates before activation and retain the previous version. If a rollback removes the endpoint, offer a reload and explain private session loss. Never silently replace a failed indexed lookup with partial results.
