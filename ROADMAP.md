@@ -51,6 +51,7 @@ Documentation review precedes engineering. Each milestone ends with reproducible
 - [x] Verify [wraparound navigation](web/tests/wrap.spec.ts) for drawings and PDF pages using selected final numbers, clicks, Back, Next and arrow keys. Check shared sheets, position links and single-item controls.
 
 - [x] Verify claim tree navigation, grouped cancellations, multiple references and conflicting links in [claim tree tests](web/tests/claimTree.spec.ts).
+- [x] Check conflicting continuation links with US20260117133A1 and verify the parent opens US12530348B2.
 - [x] Local family navigation from saved source links. Test same-filing navigation, browser history, bidirectional continuations-in-part, divisional children, private sessions and conflicting evidence.
 - [x] Check the Related applications tree and collapsed source paragraphs against saved grants and publications, including unheaded opening priority statements and section boundaries. See [browser tests](web/tests/related.spec.ts).
 

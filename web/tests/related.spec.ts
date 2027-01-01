@@ -133,3 +133,20 @@ test('divisional children and private navigation never add private edition URLs'
   await expect(page.locator('.byline')).toContainText('US20250062032A1')
   expect(page.url()).toMatch(/\?private=1$/)
 })
+
+test('reported continuation follows the specification and discloses the conflicting table', async ({ page }) => {
+  const edition = 'US20260117133A1'
+  const library = await page.request.get('/v1/library')
+  expect(library.ok()).toBe(true)
+  const { editions } = await library.json()
+  test.skip(!editions.includes(edition) || !editions.includes('US12530348B2'), 'Saved continuation pair required')
+  await page.goto('/#' + edition)
+  await page.locator('.relatedApplications > summary').click()
+  const family = page.getByRole('navigation', { name: 'Patent family' })
+  await expect(family).toContainText('parent table disagrees')
+  await expect(family.locator('a[href="/#US12516258B2"]')).toHaveCount(0)
+  const row = family.locator('.familyRow').filter({ hasText: '18/680,514' })
+  await expect(row).toContainText('Continuation parent')
+  await row.locator('a[href="/#US12530348B2"]').click()
+  await expect(page.locator('.bar strong')).toHaveAttribute('title', 'US12530348B2')
+})

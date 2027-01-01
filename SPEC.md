@@ -34,6 +34,7 @@ Require independent, expiring and revocable reader and operator sessions for the
 
 ## Read and reuse
 
+- Flag conflicting parent serials. Require an explicit continuation statement and corroborating publication links before replacing a disputed link.
 - In Related applications, provide on-demand navigation to explicitly linked US publications, grouped by same filing, parent, child or wider family. Keep private navigation within the current session. Never derive a publication from a serial number or infer a direct relationship from family membership.
 - Offer a collapsed Related applications drawer under the bibliography for recognized opening cross-references. Preserve wording and paragraph labels and link to the original description. Show explicitly stated relationships as a tree above the separately collapsed original paragraphs. Flag partial results, avoid ambiguous links and do not infer priority entitlement.
 - Show applicant, application number, filing date, application publication date and grant date under the title. Qualify applicant names sourced from filing events. Keep unavailable fields explicit. Show the first named inventor with a control to expand and collapse the remaining names in source order.

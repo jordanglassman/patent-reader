@@ -29,6 +29,21 @@ def supported(value: str) -> bool:
         return False
 
 
+def stated_continuation(root: html.HtmlElement) -> str:
+    """Only an explicit, single direct continuation in the opening paragraph."""
+    opening = root.xpath('(//ul[@class="description"]//div[@class="description-line"])[1]')
+    if not opening:
+        return ''
+    text = ' '.join(opening[0].text_content().split())
+    match = re.match(
+        r'This application is a continuation of (?:and claims priority to )?'
+        r'U\.S\. (?:Ser\.|(?:Patent )?Application(?: Ser\.)?) No\. '
+        r'([0-9]{2}/[0-9]{3},[0-9]{3})\b', text, re.I)
+    if not match or len(re.findall(r'[0-9]{2}/[0-9]{3},[0-9]{3}', text)) != 1:
+        return ''
+    return 'US' + match[1]
+
+
 def publications(data: bytes, edition: str) -> dict:
     root = html.fromstring(data, parser=html.HTMLParser(encoding='utf-8', no_network=True))
     ids = root.xpath('//dd[@itemprop="publicationNumber"]')
@@ -80,4 +95,25 @@ def publications(data: bytes, edition: str) -> dict:
             continue
         group, application, relation = next(iter(specific))
         links.append(dict(edition=target, group=group, application=application, relation=relation))
-    return dict(links=links, incomplete=incomplete)
+    result = dict(links=links, incomplete=incomplete)
+    parents = [item for item in links if item['group'] == 'parent']
+    if len(parents) != 1 or parents[0]['relation'] != 'Continuation':
+        return result
+    stated = stated_continuation(root)
+    if not stated or stated in (serial, parents[0]['application']):
+        return result
+
+    # A conflicting parent row cannot establish the destination. Preserve the
+    # warning even if two separate source tables corroborate the stated serial.
+    links.remove(parents[0])
+    result.update(parentConflict=True, incomplete=True)
+    matches = [item for item in links if item['application'] == stated]
+    if len(matches) == 1 and matches[0]['group'] == 'family' and not incomplete:
+        target = matches[0]['edition']
+        priority = [row for row in root.xpath('//tr[@itemprop="appsClaimingPriority"]')
+                    if field(row, 'applicationNumber') == stated]
+        if (len(priority) == 1 and field(priority[0], 'representativePublication') == target
+                and priority[0].xpath('.//*[@itemprop="representativePublication"]/ancestor::a[1]/@href')
+                == [f'/patent/{target}/en']):
+            matches[0].update(group='parent', relation='Continuation')
+    return result

@@ -301,6 +301,8 @@ The browser matches complete bold numeric tokens with an optional letter in veri
 
 Parse the current revision’s saved HTML on drawer expansion, without a manifest migration, additional provider requests or prefetch of relatives. Require agreement between source publication text and link. Keep explicit parent and child tables distinct from wider family listings and from the independently extracted cross-reference tree. Private navigation uses the existing session and never serializes destinations to browser history.
 
+For a single conflicting continuation, compare the opening description statement with the linked parent serial. Suppress the disputed link and report the conflict. Promote a unique family publication only when its exact serial, edition and link also agree with a unique priority row. The direct relationship comes from the specification.
+
 ### Phase B · European publication replay
 
 [epo_preview.py](epo_preview.py) starts an isolated reader with a new temporary cache and no download implementation. The [catalog](evidence/epo-preview.json) pins the Phase A XML, visually checked PDF covers, available packages, image counts and counts of corroborated printed paragraph labels. Only hashes and counts accompany the IDs and dates in Git. Rebuild from these exact inputs on startup. The offline snapshot hook copies a single record into private memory. No scheduled US reprocessing, mail configuration or provider accounts are needed.

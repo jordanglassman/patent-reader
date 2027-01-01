@@ -18,7 +18,7 @@ type Member = {
   edition: string
   relation: string
 }
-type Family = { edition: string; revision: string; links: Member[]; incomplete: boolean }
+type Family = { edition: string; revision: string; links: Member[]; incomplete: boolean; parentConflict?: boolean }
 
 function valid(item: Member) {
   return (
@@ -74,6 +74,7 @@ export function FamilyNavigation({ doc }: { doc: Manifest }) {
           result.edition !== edition ||
           result.revision !== revision ||
           typeof result.incomplete !== 'boolean' ||
+          (result.parentConflict !== undefined && typeof result.parentConflict !== 'boolean') ||
           !Array.isArray(result.links) ||
           !result.links.every((item) => valid(item) && item.edition !== edition)
         )
@@ -115,10 +116,21 @@ export function FamilyNavigation({ doc }: { doc: Manifest }) {
         )
       })}
       <small>
-        {data.links.length
-          ? 'US publications listed by Google Patents. Verify relationships in the source.'
-          : 'No linked US publications found in this record.'}
-        {data.incomplete && ' Some entries were unsupported or unclear.'}
+        {data.parentConflict ? (
+          <span role="status">
+            The parent table disagrees with the specification.{' '}
+            {data.links.some((item) => item.group === 'parent')
+              ? 'The parent link follows the specification and matching family and priority records.'
+              : 'The disputed parent link is omitted.'}
+          </span>
+        ) : (
+          <>
+            {data.links.length
+              ? 'US publications listed by Google Patents. Verify relationships in the source.'
+              : 'No linked US publications found in this record.'}
+            {data.incomplete && ' Some entries were unsupported or unclear.'}
+          </>
+        )}
       </small>
     </nav>
   )

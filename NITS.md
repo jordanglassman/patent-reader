@@ -219,3 +219,7 @@ Count confirmed handoffs instead of created windows. Keep excess selections and 
 ### Large reader text responses slow opening on limited connections
 
 Local gzip reduced 165 saved text payloads from 329.3 MB to 21.0 MB with identical decoded bytes. Verify progressive delivery through the hosting proxy before rollout.
+
+### Wrong parent on US20260117133A1 (CR-DF689B3A2D04)
+
+The parent table listed 18/650,514. Paragraph [0001] identifies 18/680,514. The family and priority links agree on US12530348B2. Verify the conflict warning and navigation in the saved-pair browser regression.

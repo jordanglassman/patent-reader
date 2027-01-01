@@ -59,3 +59,29 @@ def test_saved_grant_family():
     assert ('US20250062032A1', 'edition') in pairs
     assert ('US11972870B2', 'parent') in pairs
     assert ('US11482335B2', 'family') in pairs
+
+
+def test_reported_continuation_conflict():
+    # CR-DF689B3A2D04. Reduced markup with verified identifiers and opening words.
+    edition = 'US20260117133A1'
+    header = HEADER.replace(EDITION.encode(), edition.encode()).replace(b'18/649,982', b'19/421,552')
+    opening = (b'<ul class="description"><li><div class="description-line">'
+               b'This application is a continuation of and claims priority to U.S. Ser. No. 18/680,514 '
+               b'</div></li></ul>')
+    wrong = row(target='US12516258B2').replace(b'17/971,778', b'18/650,514')
+    member = row('applications', '', 'US12530348B2').replace(b'17/971,778', b'18/680,514')
+    family = b'<section itemprop="family">' + member + b'</section>'
+    priority = member.replace(b'"applications"', b'"appsClaimingPriority"')
+    source = header + opening + wrong + family
+    result = publications(source + priority, edition)
+    assert result == dict(parentConflict=True, incomplete=True, links=[
+        dict(group='parent', application='US18/680,514', edition='US12530348B2', relation='Continuation')])
+
+    # Synthetic boundaries. No guessed parent or promotion from family alone.
+    for extra in (b'', priority + priority, priority.replace(b'12530348', b'12530347', 1)):
+        result = publications(source + extra, edition)
+        assert result['parentConflict'] and result['incomplete']
+        assert [item['group'] for item in result['links']] == ['family']
+    assert not publications(header + opening + wrong + priority, edition)['links']
+    for other in (b'', opening.replace(b'is a continuation of and ', b'')):
+        assert publications(header + other + family + priority, edition)['links'][0]['group'] == 'family'
