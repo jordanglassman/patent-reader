@@ -39,6 +39,7 @@ from .resources import Busy, jobs
 from .traffic import Limited, Window
 from .text_encoding import MIN_BYTES, PreviewGzip, accepts_gzip, text_response
 from .mail_quota import MailQuota
+from .github_reports import GitHubReports
 from .bug_reports import DiagnosticReport, Mailbox, Report, automatic_enabled, send_once
 from .service import Reader, Unresolved, early_pdf, early_text
 from .sources import UnsupportedJurisdiction
@@ -206,9 +207,22 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
                or local_reader and catalog.is_file())
     images = Images()
     sessions = Sessions(reader)
-    mail = Mailbox.configured() if access and not reader.offline else None
+    mail = github = None
+    if access and not reader.offline:
+        if os.environ.get('PATENT_READER_GITHUB_REPORTS') == '1':
+            try:
+                github = GitHubReports.production()
+            except (ValueError, OSError):
+                pass  # Keep reading available without sending to another destination.
+        else:
+            mail = Mailbox.configured()
     if local_reader and not reader.offline:
-        mail = Mailbox.local()
+        try:
+            github = GitHubReports.local()
+            if github is None:
+                mail = Mailbox.local()
+        except (OSError, ValueError):
+            pass  # Invalid queue configuration must never reroute reports to email.
     reports = Window(3600, 30, 5)
     diagnostics = Window(3600, 20, 8 if access else None)
 
@@ -297,13 +311,15 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
             result['filingIndex'] = True
         if can_automate(request):
             result['automaticReports'] = True
+            if github:
+                result['reportDelivery'] = 'github'
         return result
 
     def owner(request: Request) -> str:
         return fingerprint(request.cookies.get(VISITOR, '')) if access else ''
 
-    def mail_available(request: Request) -> bool:
-        if mail is None:
+    def report_available(request: Request) -> bool:
+        if mail is None and github is None:
             return False
         if access:
             return True
@@ -312,20 +328,23 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
                 and request.headers.get('host') in ('127.0.0.1:8000', 'localhost:8000'))
 
     def can_automate(request: Request) -> bool:
-        return (mail_available(request) and 'x-reader-session' not in request.headers
+        return (report_available(request) and 'x-reader-session' not in request.headers
                 and (local_reader or bool(access and access.pilot))
                 and automatic_enabled(access is not None))
 
     @app.get('/v1/bug-reports')
     def report_status(request: Request) -> dict:
-        if mail_available(request) and (local_reader or (access and access.pilot)):
-            return {'enabled': True, 'automatic': can_automate(request)}
-        return {'enabled': mail_available(request)}
+        if report_available(request) and (local_reader or (access and access.pilot)):
+            status = {'enabled': True, 'automatic': can_automate(request)}
+            if github:
+                return {**status, 'delivery': 'github'}
+            return status
+        return {'enabled': report_available(request)}
 
     @app.post('/v1/bug-reports/automatic')
     @app.post('/v1/bug-reports')
     async def submit_report(request: Request) -> Response:
-        if mail is None or not mail_available(request):
+        if not report_available(request):
             return Response(status_code=503)
         automatic = request.url.path.endswith('/automatic')
         if automatic and not can_automate(request):
@@ -351,8 +370,14 @@ def create_app(reader: Reader | None = None, *, access: Invitations | None = Non
             receipts = (access.path if access else reader.cache.index).with_name('automatic-reports.sqlite3')
             quota = MailQuota.hosted(access.path.parent) if access else MailQuota.local()
             limit = diagnostics if automatic else reports
-            reference = await run_in_threadpool(send_once, mail, report, receipts, limit, quota,
-                                                owner(request) if access else 'local')
+            if github:
+                if isinstance(report, Report) and report.edition and 'x-reader-session' in request.headers:
+                    return Response(status_code=403)
+                reference = await run_in_threadpool(github.send, report, quota, limit,
+                                                    owner(request) if access else 'local')
+            else:
+                reference = await run_in_threadpool(send_once, mail, report, receipts, limit, quota,
+                                                    owner(request) if access else 'local')
             if reference is None:
                 return Response(status_code=200)
         except Limited as exc:

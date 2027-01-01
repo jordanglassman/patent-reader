@@ -275,3 +275,11 @@ Local-only POST /v1/applications accepts `{"serial":"18/680,514"}` and returns a
 Run `python build_filing_catalog.py runs/pv-serial-check/lookup.db runs/weekly-2026 runs/filings.db` with the validated research databases. Set PATENT_READER_FILING_INDEX to override the path. Restart after first installation. The builder is pinned to these snapshots and remains the bootstrap step. See DEPLOYMENT.md for incremental updates.
 
 When library or private session startup returns filingIndex=true, POST the same formatted serial to /v1/filings or /v1/private/filings with the private session header on the latter. Each result contains edition, day and withdrawalUnchecked. An empty array means no supported public match. A 503 signals catalog failure. No serial is placed in the API URL. Document retrieval remains separate.
+
+### Local private issue queue
+
+Create a fine-grained GitHub token limited to jordanglassman/citedref-bug-reports with Issues read and write and the default metadata access. Run “Set up local GitHub reports.command” from the local reader checkout in Terminal. Enter the token only at its hidden prompt. It checks the private repository and creates ~/.config/citedref/github-reports.json (0600, parent 0700) without replacing an existing file. Restart the local reader. GET /v1/bug-reports then includes delivery=github. Without that file, existing email configuration applies. An invalid file disables submission. No keychain, browser credential or hosted configuration is used.
+
+Each accepted submission uses the shared report quota. Equivalent diagnostics ignore retry mode, artifact hashes and cache revision. Manual reports compare category, optional edition and whitespace-normalized description. GitHub outage, incomplete listing (more than 20 pages), public visibility or invalid identity prevent confirmation. Copy the report or retry. Do not paste secrets, client information or private publication numbers into the form. Run python -m patent_reader.github_reports in the project environment for a read-only listing of open issues.
+
+For a local launcher with an isolated HOME, an empty ~/.config/citedref/use-owner-github-reports flag in that isolated directory selects only the operating system account's GitHub report credential. Quotas and SMTP settings remain isolated.

@@ -22,7 +22,7 @@ test('footer information and email fallback on a narrow screen', async ({ page }
     await page.keyboard.press('Escape')
   }
   await footer.getByRole('button', { name: 'Submit a bug report' }).click()
-  await expect(page.getByText(/Email reporting is unavailable/)).toBeVisible()
+  await expect(page.getByText(/Report delivery is unavailable/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Copy report' })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Send report' })).toHaveCount(0)
   await expect(page.getByRole('dialog')).toBeInViewport({ ratio: 1 })
@@ -98,4 +98,12 @@ test('shared report limit preserves the draft and gives a retry time', async ({ 
     await expect(dialog.getByText(/submitted|Reference number/)).toHaveCount(0)
   }
   expect(attempts).toBe(3)
+})
+
+test('disclose GitHub delivery before sending a report', async ({ page }) => {
+  await page.route('**/v1/bug-reports', route => route.fulfill({ json: { enabled: true, delivery: 'github' } }))
+  await page.goto('/')
+  await page.getByText('Submit a bug report').click()
+  await expect(page.getByRole('dialog')).toContainText('private Cited References issue tracker on GitHub')
+  await expect(page.getByText('Send report')).toHaveAttribute('title', 'Send this report to Cited References')
 })

@@ -11,3 +11,4 @@ sed -e '1a admin off\n auto_https off' -e '/^www.citedref.com {/,/^}/d' -e 's/^c
 caddy run --config /tmp/Caddyfile >/tmp/proxy.log 2>&1 &
 PATENT_READER_FILING_INDEX=/filings.db python -B /input/lookup_smoke.py stage
 PATENT_READER_FILING_INDEX=/filings.db python -IB /input/lookup_smoke.py
+REPORT_CHECK_ID=synthetic python -IB /input/report_smoke.py stage

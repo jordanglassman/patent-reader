@@ -274,6 +274,7 @@ function App() {
   const [hosted, setHosted] = useState<boolean>()
   const [saved, setSaved] = useState<string[]>([])
   const [info, showInfo] = useState<InfoSection>()
+  const [githubReports, setGithubReports] = useState(false)
   const [automatic, setAutomatic] = useState(false)
   const [wo, setWo] = useState(false)
   const [european, setEuropean] = useState(false)
@@ -479,10 +480,11 @@ function App() {
     }
     const navigate = () => location.reload()
     window.addEventListener('popstate', navigate)
-    read<{ filingIndex?: boolean; woEnabled?: boolean; europeanPreview?: boolean; automaticReports?: boolean; offline: boolean; editions: string[]; privateLibrary?: boolean; unrestricted?: boolean }>('/v1/library')
-      .then(({ filingIndex, woEnabled, europeanPreview, offline, editions, privateLibrary, unrestricted, automaticReports }) => {
+    read<{ filingIndex?: boolean; woEnabled?: boolean; europeanPreview?: boolean; reportDelivery?: string; automaticReports?: boolean; offline: boolean; editions: string[]; privateLibrary?: boolean; unrestricted?: boolean }>('/v1/library')
+      .then(({ filingIndex, woEnabled, europeanPreview, offline, editions, privateLibrary, unrestricted, automaticReports, reportDelivery }) => {
         setWo(woEnabled === true)
         setEuropean(europeanPreview === true)
+        setGithubReports(reportDelivery === 'github')
         setAutomatic(!offline && automaticReports === true)
         setIndexed(filingIndex === true)
         setHosted(!!privateLibrary)
@@ -677,7 +679,7 @@ function App() {
                 )}
                 {automatic && (
                   <p className="reportDisclosure">
-                    Technical errors may be reported automatically, including the affected publication number.
+                    Technical errors may be reported automatically{githubReports ? ' to a private GitHub issue tracker' : ''}, including the affected publication number.
                     Use <strong>Private mode</strong> to disable automatic reporting.{' '}
                     <button title="Read about automatic reports and Private mode" onClick={() => showInfo('Privacy')}>Learn more</button>
                   </p>

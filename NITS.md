@@ -232,3 +232,5 @@ Entering 18/680,514 offers the application publication and grant separately. The
 The local public catalog covers supported editions through December 2026. Absence does not establish that a filing is unpublished. The September 22 grant choices disclose the missing withdrawal check.
 
 After rollback, an open lookup tab offers Reload reader. A private reload starts a fresh session. An unavailable catalog must show an error without suggesting the filing is absent.
+
+Repeated diagnostic emails require manual forwarding. A configured local reader now routes submissions directly to a private issue queue. Keep the copy option for delivery failures.

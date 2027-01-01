@@ -7,6 +7,9 @@ flock -n 9
 D=$PWD
 R=/opt/patent-reader
 drop=/etc/systemd/system/patent-reader.service.d/95-filings.conf
+github=/etc/systemd/system/patent-reader-github.service
+switch=/etc/systemd/system/patent-reader.service.d/87-github.conf
+activate=${4:-0}
 policy() {
   python3 -IB - <<'PY'
 import sqlite3
@@ -39,6 +42,11 @@ recover() {
     if [ -d "$R" ]; then mv "$R" failed; fi
     mv previous "$R"
     if [ -f safe/prior.conf ]; then cp -p safe/prior.conf "$drop"; elif [ -f "$drop" ]; then mv "$drop" safe/rejected.conf; fi
+    if [ "$activate" = 1 ]; then
+      systemctl stop patent-reader-github.service || true
+      if [ -f "$switch" ]; then mv "$switch" safe/rejected-github.conf; fi
+      if [ -f "$github" ]; then mv "$github" safe/rejected-github.service; fi
+    fi
     systemctl daemon-reload
   fi
   systemctl start patent-reader
@@ -58,6 +66,12 @@ test ! -e previous
 if [ -e "$drop" ]; then cp -p "$drop" safe/prior.conf; fi
 smoke "$D/app"
 caddy validate --config maintenance --adapter caddyfile
+if [ "$activate" = 1 ]; then
+  test ! -e "$switch"
+  test ! -e "$github"
+  test -s /etc/credstore.encrypted/patent-reader-github.cred
+  systemd-analyze verify "$D/patent-reader-github.service"
+fi
 trap recover ERR
 caddy reload --config maintenance --adapter caddyfile
 test "$(public)" = 503
@@ -75,6 +89,10 @@ mv "$R" previous
 mv app "$R"
 printf '[Service]\nEnvironment=PATENT_READER_FILING_INDEX=%s/filings.db\n' "$D" >safe/new.conf
 install -m 644 safe/new.conf "$drop"
+if [ "$activate" = 1 ]; then
+  install -m 644 patent-reader-github.service "$github"
+  install -m 644 87-github.conf "$switch"
+fi
 systemctl daemon-reload
 systemctl start patent-reader
 healthy
@@ -82,6 +100,12 @@ check "$2" "$R"
 pid=$(systemctl show patent-reader -p MainPID --value)
 grep -Fzxq "PATENT_READER_FILING_INDEX=$D/filings.db" "/proc/$pid/environ"
 smoke "$R"
+if [ "$activate" = 1 ]; then
+  systemctl is-active --quiet patent-reader-github
+  grep -Fzxq 'PATENT_READER_GITHUB_REPORTS=1' "/proc/$pid/environ"
+  grep -Fzxq 'PATENT_READER_REPORT_MAIL=0' "/proc/$pid/environ"
+  (cd "$R"; sudo -u patent-reader env REPORT_CHECK_ID="${D##*/}" .venv/bin/python -IB "$D/report_smoke.py" live)
+fi
 test "$(policy)" = "$baseline"
 systemctl reload caddy
 test "$(public)" = 401

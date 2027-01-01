@@ -286,3 +286,5 @@ The current fallback uses evidence about the file, with no publication date cuto
 ### Local filing lookup
 - Verify exact edition and date against the held-out 2026 records, both choices for 18/680,514, corrections, missing matches, and private isolation.
 - Reconcile the September 22 grant withdrawal report when available. Verify weekly replay, corrections, concurrent index swaps and rollback in both modes before hosted rollout.
+
+Level 1 report queue acceptance — submit a synthetic diagnostic twice through loopback, check one private issue, a stable reference and a count of two. Check distinct faults, closed recurrences, connection failures, unsafe destinations and private/offline exclusions. Production configuration and historical email import remain separate.

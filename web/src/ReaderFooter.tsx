@@ -30,6 +30,7 @@ function ReportDialog({ edition, close }: { edition?: string; close: () => void 
   const [state, setState] = useState<'checking' | 'disabled' | 'ready' | 'sending' | 'sent'>(
     'checking',
   )
+  const [github, setGithub] = useState(false)
   const [reference, setReference] = useState('')
   const [notice, setNotice] = useState('')
   const sending = state === 'sending'
@@ -44,7 +45,11 @@ function ReportDialog({ edition, close }: { edition?: string; close: () => void 
     const controller = new AbortController()
     const timer = window.setTimeout(() => controller.abort(), 8000)
     fetch(endpoint, { signal: controller.signal, redirect: 'error' })
-      .then(async (r) => setState(r.ok && (await r.json()).enabled === true ? 'ready' : 'disabled'))
+      .then(async (r) => {
+        const status = r.ok ? await r.json() : {}
+        setGithub(status.delivery === 'github')
+        setState(status.enabled === true ? 'ready' : 'disabled')
+      })
       .catch(() => setState('disabled'))
       .finally(() => window.clearTimeout(timer))
     return () => controller.abort()
@@ -70,10 +75,10 @@ function ReportDialog({ edition, close }: { edition?: string; close: () => void 
       setNotice(
         res.status === 429
           ? retryNotice(res.headers.get('Retry-After'))
-          : 'Email submission could not be confirmed. Your draft is still here.',
+          : 'Report submission could not be confirmed. Your draft is still here.',
       )
     } catch {
-      setNotice('Email submission could not be confirmed. Your draft is still here.')
+      setNotice('Report submission could not be confirmed. Your draft is still here.')
     }
     setState('ready')
   }
@@ -117,9 +122,11 @@ function ReportDialog({ edition, close }: { edition?: string; close: () => void 
       ) : (
         <>
           <p>
-            {state === 'disabled'
-              ? 'Email reporting is unavailable. You can copy your report instead.'
-              : 'Your report goes to the Cited References team by email.'}{' '}
+            {state === 'checking' ? 'Checking report delivery…' : state === 'disabled'
+              ? 'Report delivery is unavailable. You can copy your report instead.'
+              : github
+                ? 'Your report goes to the private Cited References issue tracker on GitHub.'
+                : 'Your report goes to the Cited References team by email.'}{' '}
             Leave out confidential information.
           </p>
           <label>
@@ -193,8 +200,8 @@ function ReportDialog({ edition, close }: { edition?: string; close: () => void 
               state === 'disabled'
                 ? 'Copy this report to the clipboard'
                 : sending
-                  ? 'Waiting for email confirmation'
-                  : 'Email this report to Cited References'
+                  ? 'Waiting for a report reference'
+                  : 'Send this report to Cited References'
             }
             onClick={state === 'disabled' ? copy : send}
           >
@@ -284,9 +291,9 @@ export function ReaderInfo({ section, close, wo, european, offline }: { wo?: boo
             </p>
             <h3>Automatic error reporting</h3>
             <p>
-              When automatic reporting is enabled, the online reader emails technical diagnostics to
+              When automatic reporting is enabled, the online reader sends technical diagnostics to
               the operator of Cited References when “Copy bug report” appears. You do not need to
-              click the button. These reports help identify and correct problems.
+              click the button. Reports go to a private GitHub issue tracker or by email, depending on server settings. Recurring problems may share one reference.
             </p>
             <p>
               Reports may include the affected publication number, software version, document
@@ -296,7 +303,7 @@ export function ReaderInfo({ section, close, wo, european, offline }: { wo?: boo
             <p>Automatic reporting is disabled in Private mode and offline.</p>
             <h3>Reports you submit</h3>
             <p>
-              You can send a category and description by email. Including the publication number is
+              You can send a category and description to the destination shown on the form. Including the publication number is
               optional and only available in regular mode. Please do not include confidential,
               privileged or personally identifying information.
             </p>

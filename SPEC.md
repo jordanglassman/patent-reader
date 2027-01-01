@@ -214,3 +214,7 @@ Private batches count the current reader against the session limit. Confirm each
 Resolve explicit slash-form filing numbers locally using a read-only public catalog when installed. Show separate dated choices, including corrections. Preserve leading zeros and distinguish missing matches from outages. Never query reading history in private mode.
 
 Hosted lookup requires an explicitly configured catalog, admission and existing request limits. Validate weekly updates before activation and retain the previous version. If a rollback removes the endpoint, offer a reload and explain private session loss. Never silently replace a failed indexed lookup with partial results.
+
+A configured online local reader sends manual reports and standard diagnostics to the private GitHub issue queue. Disclose this destination, retain copy fallback and return a stable reference. Repeated reports increment one issue and a recurrence reopens it. Preserve private and offline reporting restrictions.
+
+Hosted activation routes both report types to the private issue tracker instead of routine SMTP. Keep local tests separate from production incidents. A missing or invalid credential disables delivery without disabling access to the reader.
